@@ -2,9 +2,11 @@
 
 **Colaí na resenha. O mundo do seu jeito.**
 
-Versão: 0.3 | Direção artística do MVP, consolidada após a P0.1 ([registro](p0.1-motor-grafico.md)), a fundação de avatar da P0.2 ([registro](p0.2-avatar-foundation.md)), o refinamento da P0.2.1 ([registro](p0.2.1-avatar-refinement.md)) e o sistema de customização da P0.3 ([registro](p0.3-avatar-customization.md))
+Versão: 0.4 | Direção artística do MVP, consolidada após a P0.1 ([registro](p0.1-motor-grafico.md)), a fundação de avatar da P0.2 ([registro](p0.2-avatar-foundation.md)), o refinamento da P0.2.1 ([registro](p0.2.1-avatar-refinement.md)) o sistema de customização da P0.3 ([registro](p0.3-avatar-customization.md)) e o primeiro ambiente da P0.4 ([registro](p0.4-world-foundation.md))
 
 > **Identidade dos avatares (consolidada na P0.3):** a **proposta D — Urban Fashion** é a fundação artística dos avatares. A produção é **pixel a pixel**, e a cor é customizada por **paletas indexadas** (seção 04). As propostas A, B e C, e a versão procedural da D, ficam como **referências históricas**: continuam no repositório (`src/avatar/catalog.json`, cena `?scene=compare`), mas não aparecem no editor. Os sprites procedurais não são arte definitiva.
+
+> **Primeiro ambiente (P0.4):** **A Resenha**, bar-café noturno de bairro, layout B — Varanda (seção 06). Salas e cenário seguem um formato declarativo validado no CI ([especificação](world-format.md)).
 
 ---
 
@@ -134,7 +136,28 @@ Características ambientais:
 
 O cenário deve parecer habitado, mesmo quando houver poucos usuários conectados.
 
-Todo objeto declara um **footprint** retangular em tiles (`x, y, w, h`) e se é bloqueante. Objetos de vários tiles (sofá 3×1, balcão 1×4) são uma única imagem e não precisam ser fatiados.
+Todo objeto declara um **footprint** retangular em tiles (`x, y, w, h`) e se é bloqueante. Objetos de vários tiles (sofá 2×1, balcão 1×3) são uma única imagem e não precisam ser fatiados.
+
+### Primeiro ambiente: A Resenha (P0.4)
+
+Bar-café de bairro à noite: um lugar para colar, trabalhar um pouco, jogar e ver o jogo. Layout adotado: **proposta B — Varanda** ([registro](p0.4-world-foundation.md)).
+
+- **Gradiente de energia.** O barulho fica na entrada (café, fliperamas, telão), o lounge no meio, e a calma nas janelas de trabalho e no terraço.
+- **Luz conta a história.** Cada área tem a própria fonte quente ou fria (pendente do café, telas, monitores, luminárias, varal do terraço). Nenhuma área depende só do ambiente.
+- **Materiais:** taco em espinha, ladrilho hidráulico, cimento queimado, deck; tijolinho aparente, parede com lambri petróleo, janela industrial, granilite, madeira.
+- **Brasilidade sem clichê:** chita, rede listrada, espada-de-são-jorge, cardápio de café coado e pão de queijo, lambe-lambes, totó.
+- **Sinalização própria da Vizin:** neon "A Resenha", capacho "Colaí", placar "VZN". Nenhuma marca real.
+- **Animações ambientes discretas:** vapor, telas, neon com uma letra falhando, luzes oscilando de leve. Nada pisca forte nem compete com os avatares.
+- **Escala do MVP:** salas de até ~200 tiles com 55–80% de área andável. Pequenas o bastante para parecerem cheias com poucas pessoas.
+
+### Regras de arte de cenário
+
+- Tile 64×32; parede de 104 px com espessura de 6 px; mesmo pixel do avatar (um avatar em pé ≈ 60 px, encosto de sofá ≈ 30 px, balcão ≈ 36 px).
+- Sombreamento em rampas de 5 tons: topo claro, face +y base, face +x sombra, com realce nas arestas. Luz de cena vem do motor, nunca pintada.
+- Superfícies opacas. Semitransparência só em sombra de contato, vapor e halo (alfa ≤ 160).
+- Brilho (telas, neon, vidro) vai no sprite `.emissive`, com quadros lado a lado.
+- Texto e objetos assimétricos recebem orientação desenhada. Espelho só para o que é simétrico.
+- Formato, âncoras, footprints, nomes e validação: [especificação](world-format.md) e [pipeline](p0.4-world-foundation.md#4-pipeline-de-arte-de-ambiente).
 
 ## 07. Interface
 
@@ -168,6 +191,10 @@ Validados no protótipo da P0.1 (medições e evidências no [registro](p0.1-mot
 | Iluminação | Mapa de luz na resolução do mundo: cor ambiente (**#6A789E**) + luzes radiais em faixas com dither, aplicadas por multiplicação; emissivos (janelas, telas, cúpulas) num passe com oclusão | **Consolidado** |
 | Legibilidade dos avatares à noite | Avatares recebem a luz calculada na sua posição, nunca abaixo de um piso mínimo (#B4B9CC), para que tons de pele e cabelos escuros mantenham detalhe | **Consolidado** |
 | Cor dos avatares | Paleta indexada: troca de cores-chave por rampas, em CPU, com cache de texturas por combinação de cores | **Consolidado** (shader como evolução; ver D12) |
+| Ambientes | Salas declarativas `vizin.room/0.1` + catálogo `vizin.furniture/0.1`, validados no CI; a sala vira o mesmo `TileMap` do motor ([especificação](world-format.md)) | **Consolidado** (P0.4) |
+| Arte de cenário | PNG indexada por orientação, âncora no canto do footprint, espelho troca eixos, emissivo `.emissive` em quadros, manifesto de origem/licença | **Consolidado** (P0.4; retoque final pendente, D17) |
+| Piso e paredes | Compostos uma vez na CPU (`src/world/compose.ts`) em três camadas: piso, paredes e emissivo das paredes | **Consolidado** (P0.4) |
+| Objetos interativos | Realce aditivo sob o ponteiro + rótulo; pontos de acesso declarados no catálogo | **Validado** (P0.4; sistemas por trás pendentes, D18) |
 
 A lógica do mundo permanece separada da renderização gráfica, facilitando futuras evoluções do motor.
 
@@ -196,6 +223,7 @@ Uma entrega artística será considerada adequada quando:
 - Possuir origem e licenciamento documentados.
 - Para itens de avatar: funcionar nas 4 direções e nos 8 tons de pele do catálogo, com e sem iluminação noturna, e em todas as cores das paletas do canal.
 - Para itens de avatar: ter retrato 96×96 quando a peça aparecer do peito para cima.
+- Para itens de cenário: ter footprint, âncora e orientações válidas, passar em `validateWorldAssets`, e não deixar avatar sem leitura no ponto onde fica (luz no peito ≥ piso de legibilidade).
 
 ## 11. Evolução futura
 
@@ -205,7 +233,7 @@ O MVP estabelece a linguagem visual. Não estabelece o limite gráfico definitiv
 
 ## 12. Dívidas técnicas
 
-Limitações restantes das fases P0.1 a P0.3.
+Limitações restantes das fases P0.1 a P0.4.
 
 **Bloqueiam o MVP**
 
@@ -230,6 +258,13 @@ Limitações restantes das fases P0.1 a P0.3.
 | D11 | Modo legibilidade ilumina o avatar por inteiro (sem gradiente sobre o corpo) | Pode parecer "recortado" perto de luzes fortes; avaliar contorno de leitura ou rim light com a arte final |
 | D12 | Troca de paleta em CPU cria uma textura por combinação sheet + cores | Resolvido o problema de cor (P0.3). Com 500 avatares de cores aleatórias: ~730 texturas (estimativa de ~100 MB de VRAM). Migrar para shader com textura de paleta (LUT) quando houver muitos usuários |
 | D13 | Camada de entrada (DOM) sem teste automatizado | Validada no navegador |
+| D16 | Em 1280×720 A Resenha cai para zoom 1× | Consequência de D10; a câmera segue o jogador |
+| D17 | Arte de cenário sem retoque manual num editor de pixel art | Desenhada pixel a pixel em código e revisada em prancha ([P0.4](p0.4-world-foundation.md#7-limitações-e-dívidas)) |
+| D18 | Interações de cenário só anunciadas ("em breve") | Pontos de acesso prontos; sistemas junto com D4 |
+| D19 | Sem objetos sobre mesas como itens separados nem estados de móvel | O formato prevê evolução |
+| D20 | Fora do mapa de luz aparece um retângulo mais escuro que a página em telas largas | Já existia na P0.3 |
+| D21 | `connections` sem transição entre salas | Só há uma sala |
+| D22 | Preview do editor de avatar ainda usa o piso histórico | Editor fora do escopo da P0.4 |
 | D15 | Cache de texturas do avatar (`AvatarArt.frames` em `PixiRenderer.ts`) cresce sem limite explícito: cada combinação sheet + cores vista na sessão fica na memória até a página fechar, sem LRU nem liberação quando nenhum avatar a usa | Registrada no hardening da P0.3, sem otimização por ora. Irrelevante com poucos looks; com muitos usuários trocando de cor, crescimento contínuo de VRAM. Resolver junto com D12 (LUT) ou com contagem de referências + `destroy()` |
 
 ---
