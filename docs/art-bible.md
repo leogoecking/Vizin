@@ -4,7 +4,7 @@
 
 Versão: 0.2 | Direção artística do MVP, consolidada após a P0.1 ([registro](p0.1-motor-grafico.md)) e com a fundação de avatar da P0.2 ([registro](p0.2-avatar-foundation.md))
 
-> **Estado da identidade dos avatares:** existem três propostas (A, B e C) em avaliação. A escolha da proposta final cabe ao proprietário do projeto e precede a produção do catálogo de roupas e acessórios. Este documento fixa apenas as regras comuns às três.
+> **Estado da identidade dos avatares:** nenhuma das propostas A, B e C será adotada integralmente. A proposta D — Urban Fashion ([P0.2.1](p0.2.1-avatar-refinement.md)) é a candidata atual e aguarda aprovação visual do proprietário. Até lá, este documento fixa apenas as regras comuns a todas as propostas. Em avaliação na P0.2.1: luz ambiente mais clara (#6A789E) e rim light sem tint para cabelos escuros.
 
 ---
 
