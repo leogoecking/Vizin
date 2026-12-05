@@ -1,0 +1,141 @@
+# Backlog priorizado
+
+**P0.5 · 2026-12-05**
+
+Os itens estão ordenados por fase do [roadmap](roadmap.md) e, dentro de cada fase, pela ordem sugerida de execução.
+
+**Prioridade:**
+- **P0:** sem isso, a fase não sai.
+- **P1:** esperado na fase.
+- **P2:** desejável; pode deslizar para a fase seguinte.
+
+**Referências:** RF/RNF/CA no [PRD](prd.md), ADR nas [decisões](adr/README.md), R/D/N nas [dívidas](tech-debt.md).
+
+## P1.0 — Prova de conceito multiplayer
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-001 | `server/` com Wrangler, `tsconfig` de Workers, Static Assets com `run_worker_first` em `/api/*` e `/ws/*` | P0 | ADR-0002 |
+| B-002 | `src/core/motion.ts`: avaliação de posição sob demanda (caminho + t0) e validação de segmento de teclado, com testes | P0 | ADR-0004, N2 |
+| B-003 | `src/net/protocol.ts` mínimo + validadores puros + testes | P0 | ADR-0005 |
+| B-004 | `RoomDO`: `acceptWebSocket`, tags, anexos, reconstrução no construtor, auto-resposta `ping` | P0 | ADR-0003 |
+| B-005 | Teste de arquitetura: `src/net` puro; `server/` sem `src/render`/`src/ui`/`src/editor` | P0 | N3 |
+| B-006 | Cliente `?net=staging`: conecta, envia `move.to`/`move.at`, desenha os remotos (interpolação simples) | P0 | — |
+| B-007 | Bots de carga em Node, parametrizados pelos perfis do orçamento | P0 | quality §7 |
+| B-008 | Deploy em staging protegido (Access ou token de convite) | P0 | — |
+| B-009 | Medições: CPU por mensagem, construtor, latência no Brasil, hibernação, consumo × modelo; atualizar `ASSUMPTIONS` | P0 | budget §2 |
+
+## P1.1 — Sincronização de avatares
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-010 | Protocolo v1 completo de movimento e aparência; *golden files* `tests/protocol/` | P0 | ADR-0005 |
+| B-011 | Modo de avatar remoto no `World` (interpolação 150–200 ms) | P0 | N1 |
+| B-012 | Predição local + `move.reject` com *snap* suave | P0 | RF-22, CA-02 |
+| B-013 | Época, `rs`, `resync`, estimativa de relógio | P0 | arquitetura §4 |
+| B-014 | Reconexão com *backoff* e retomada de posição pelo servidor | P0 | RF-23, CA-09 |
+| B-015 | Uma aba por conta (4002) | P1 | RF-24 |
+| B-016 | `look` sincronizado com `sanitizeLook` no servidor | P0 | RF-11, RF-12 |
+| B-017 | Cancelar a interação pendente quando o destino muda (teclado, clique no chão, novo alvo) | P0 | R1 |
+| B-018 | Não processar pendências com o editor aberto (cancelar ao abrir o editor) | P0 | R2 |
+| B-019 | HUD de depuração só com `?debug=1`; HUD do jogador com `textContent` | P0 | R3 |
+| B-020 | NPCs e parâmetros históricos só no modo de depuração | P1 | R5 |
+| B-021 | *Harness* E2E multi-cliente (agent-browser + bots) cobrindo teclado e clique | P0 | D13 |
+| B-022 | Ações da `RoomUI` encaminhadas ao cliente de rede | P1 | N4 |
+
+## P1.2 — Identidade e autenticação
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-030 | D1 + *migrations* `0001` (users, identities, sessions, looks) | P0 | ADR-0007 |
+| B-031 | OAuth com PKCE/state/nonce para o(s) provedor(es) escolhido(s) | P0 | RF-01, ADR-0006 |
+| B-032 | Sessão opaca (hash no D1), cookie `__Host-`, renovação, logout e "sair de todos" | P0 | RF-04 |
+| B-033 | Admissão WebSocket: sessão + `Origin` + identidade interna para o DO | P0 | segurança §3 |
+| B-034 | Cadastro: 18+, nome, @handle, normalização e lista de bloqueio | P0 | RF-02, RF-03 |
+| B-035 | Lista de convidados | P0 | RF-06 |
+| B-036 | Aparência salva na conta; o local vira cache e modo visitante | P0 | RF-10 |
+| B-037 | Exportar e excluir conta (esqueleto + cron de expurgo) | P1 | RF-05, CA-12 |
+| B-038 | Pipeline de deploy de produção (GitHub *environment*, *secrets*) | P0 | arquitetura §8 |
+| B-039 | Preview do editor com o piso novo | P2 | D22 |
+
+## P1.3 — Chat e presença
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-040 | Chat da sala: validação, limites, balão, histórico de sessão, texto puro | P0 | RF-30, RF-31, CA-04 |
+| B-041 | Filtro de termos graves + modo lento automático | P1 | segurança §10 |
+| B-042 | Teste estático contra `innerHTML` com dados externos (CI) | P0 | segurança §6 |
+| B-043 | CSP e cabeçalhos de segurança | P0 | segurança §6 |
+| B-044 | `usage_daily` + modos de orçamento + telas de estado | P0 | ADR-0009, CA-13 |
+| B-045 | Presença global no D1 | P1 | RF-33 |
+| B-046 | Indicador de digitação (desligado no modo econômico) | P2 | RF-34 |
+| B-047 | Chat recente no anexo e gravação ao fechar a conexão (retenção 72 h por alarme) | P0 | ADR-0007 |
+
+## P1.4 — Moderação base
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-050 | Silenciar (cliente) e bloquear (D1 + RPC para a sala) | P0 | RF-32, RF-60, CA-05 |
+| B-051 | Denúncia com contexto automático | P0 | RF-60, CA-06 |
+| B-052 | Silenciar na sala, expulsar e banir; fechamento em tempo real | P0 | RF-61 |
+| B-053 | `audit_log` só de inserção + testes | P0 | RF-62 |
+| B-054 | Painel de moderação atrás de Cloudflare Access + papel | P0 | RF-63, segurança §13 |
+| B-055 | Regras de convivência na entrada e no menu | P0 | RF-64 |
+
+## Entrada da alpha 1
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-060 | Teste de carga com 30 bots (perfil Típico, 15 min) e relatório | P0 | CA-10 |
+| B-061 | Verificação de hibernação em produção | P0 | CA-08 |
+| B-062 | Revisão de segurança geral | P0 | segurança §14 |
+| B-063 | Textos mínimos: termos, privacidade e regras (versão alpha) | P0 | S1, S2, S4 |
+
+## P1.5 — Interações com mobiliário e emotes
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-070 | Sentar e levantar com ocupação autoritativa | P0 | RF-40, CA-03 |
+| B-071 | Arte e animação: sentar (4 direções) | P0 | D4 |
+| B-072 | 6 emotes (arte, protocolo, limites) | P0 | RF-41, D4 |
+| B-073 | Interações `order`/`play`/`watch`/`rest`/`work` com estado visível | P1 | RF-42, D18 |
+
+## P1.6 — Perfis e amizades
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-080 | Perfil curto ao clicar no avatar | P0 | RF-50 |
+| B-081 | Amizades: pedir, aceitar, recusar, desfazer, pedidos cruzados | P0 | RF-51 |
+| B-082 | Lista de amigos com presença e "ir até lá" | P1 | RF-33 |
+| B-083 | Retrato 96×96 final | P1 | D3 |
+| B-084 | Interesses (lista fechada) | P2 | PRD §5 |
+
+## P1.7 — Áudio
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-090 | Trilha ambiente original + manifesto de licença de áudio | P0 | RF-70 |
+| B-091 | Volume e mudo persistentes; política de *autoplay* | P0 | RF-70 |
+| B-092 | Efeitos sonoros discretos | P1 | RF-71 |
+| B-093 | Trilhas por zona | P2 | — |
+
+## P1.8 — Hardening e testes de carga
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-100 | Carga com 50 e 100 bots, picos, *soak* de 2 h, caos (deploy, rede) | P0 | CA-15 |
+| B-101 | Medição em GPU integrada, Firefox e Safari | P0 | D5 |
+| B-102 | Legibilidade e zoom em telas menores | P0 | R4, D10, D16 |
+| B-103 | Cache de texturas com contagem de referências | P1 | D15 |
+| B-104 | Retângulo fora do mapa de luz | P2 | D20 |
+| B-105 | *Rate limiting* na borda, varredura de segredos, `npm audit` no CI | P0 | segurança §9, §12 |
+| B-106 | Plano de incidentes e *runbook* com ensaio | P0 | segurança §8 |
+
+## P1.9 — Lançamento público
+
+| Id | Item | Prio. | Ref. |
+|---|---|---|---|
+| B-110 | Turnstile no cadastro; cadastro aberto para 18+ | P0 | CA-14 |
+| B-111 | Textos jurídicos revisados | P0 | S1–S7 |
+| B-112 | Arte final dos itens piloto | P1 | D14 |
+| B-113 | Página pública de status | P1 | ADR-0009 |
