@@ -1,0 +1,99 @@
+{
+  "schema": "vizin.room/0.1",
+  "id": "a-resenha",
+  "name": "A Resenha",
+  "version": 1,
+  "description": "Proposta B — Varanda: o barulho fica na entrada (café, arcade e telão), o lounge no meio, e a calma nas janelas de trabalho e no terraço com a cidade.",
+  "size": { "w": 14, "h": 11 },
+  "floors": [
+    { "material": "taco", "rect": [0, 0, 14, 11] },
+    { "material": "ladrilho", "rect": [0, 4, 5, 4] },
+    { "material": "cimento", "rect": [0, 8, 4, 3] },
+    { "material": "deck", "rect": [9, 0, 5, 4] }
+  ],
+  "walls": [
+    { "side": "N", "from": 0, "length": 5, "panel": "brick" },
+    { "side": "N", "from": 5, "length": 4, "panel": "window" },
+    { "side": "N", "from": 9, "length": 5, "panel": "terrace" },
+    { "side": "W", "from": 0, "length": 5, "panel": "plaster" },
+    { "side": "W", "from": 5, "length": 3, "panel": "brick" },
+    { "side": "W", "from": 8, "length": 1, "panel": "door" },
+    { "side": "W", "from": 9, "length": 2, "panel": "brick" }
+  ],
+  "furniture": [
+    { "id": "neon", "item": "neon.resenha", "at": [1, 0], "facing": "SW", "wall": "N" },
+    { "id": "lambes", "item": "posters", "at": [4, 0], "facing": "SW", "wall": "N" },
+    { "id": "telao", "item": "telao", "at": [0, 1], "facing": "SE", "wall": "W" },
+    { "id": "prateleira", "item": "shelf.wall", "at": [0, 4], "facing": "SE", "wall": "W" },
+    { "id": "cardapio", "item": "menu.board", "at": [0, 5], "facing": "SE", "wall": "W" },
+
+    { "id": "fliper-1", "item": "arcade", "at": [0, 0], "facing": "SW" },
+    { "id": "fliper-2", "item": "arcade", "at": [1, 0], "facing": "SW" },
+    { "id": "sofa-telao", "item": "sofa", "at": [4, 1], "facing": "NW" },
+    { "id": "puff-telao", "item": "beanbag", "at": [2, 3], "facing": "NW" },
+    { "id": "luz-telao", "item": "lamp.floor", "at": [4, 3], "facing": "SE" },
+
+    { "id": "mesa-1", "item": "workstation", "at": [5, 0], "facing": "SW" },
+    { "id": "mesa-2", "item": "workstation", "at": [6, 0], "facing": "SW" },
+    { "id": "mesa-3", "item": "workstation", "at": [7, 0], "facing": "SW" },
+    { "id": "mesa-4", "item": "workstation", "at": [8, 0], "facing": "SW" },
+    { "id": "estudo", "item": "table.study", "at": [5, 4], "facing": "SW" },
+    { "id": "banqueta-e1", "item": "stool", "at": [5, 3], "facing": "SW" },
+    { "id": "banqueta-e2", "item": "stool", "at": [6, 3], "facing": "SW" },
+    { "id": "banqueta-e3", "item": "stool", "at": [7, 3], "facing": "SW" },
+    { "id": "banqueta-e4", "item": "stool", "at": [5, 5], "facing": "NE" },
+    { "id": "banqueta-e5", "item": "stool", "at": [7, 5], "facing": "NE" },
+
+    { "id": "balcao", "item": "counter.cafe", "at": [1, 4], "facing": "SE" },
+    { "id": "banqueta-c1", "item": "stool", "at": [2, 4], "facing": "NW" },
+    { "id": "banqueta-c2", "item": "stool", "at": [2, 6], "facing": "NW" },
+    { "id": "bistro-cafe", "item": "table.bistro", "at": [4, 6], "facing": "SE" },
+    { "id": "espada-cafe", "item": "plant.snake", "at": [0, 7], "facing": "SE" },
+
+    { "id": "capacho", "item": "doormat", "at": [0, 8], "facing": "SE" },
+    { "id": "estante", "item": "bookshelf", "at": [0, 9], "facing": "SE" },
+
+    { "id": "tapete", "item": "rug.chita", "at": [6, 7], "facing": "SE" },
+    { "id": "mesa-centro", "item": "table.coffee", "at": [7, 7], "facing": "SE" },
+    { "id": "sofa-lounge", "item": "sofa", "at": [6, 9], "facing": "NE" },
+    { "id": "poltrona-1", "item": "armchair", "at": [5, 7], "facing": "SE" },
+    { "id": "poltrona-2", "item": "armchair", "at": [9, 7], "facing": "NW" },
+    { "id": "luz-lounge", "item": "lamp.floor", "at": [5, 9], "facing": "SE" },
+    { "id": "costela-lounge", "item": "plant.monstera", "at": [9, 9], "facing": "SW" },
+
+    { "id": "floreira-1", "item": "planter", "at": [10, 4], "facing": "SW" },
+    { "id": "espada-terraco", "item": "plant.snake", "at": [13, 4], "facing": "SW" },
+    { "id": "toto", "item": "foosball", "at": [11, 7], "facing": "SE" },
+    { "id": "bistro-1", "item": "table.bistro", "at": [12, 10], "facing": "SE" },
+    { "id": "puff-mesas", "item": "beanbag", "at": [13, 6], "facing": "SW" },
+
+    { "id": "rede", "item": "hammock", "at": [11, 0], "facing": "SW" },
+    { "id": "costela-terraco", "item": "plant.monstera", "at": [13, 0], "facing": "SE" },
+    { "id": "banco-terraco", "item": "bench", "at": [9, 1], "facing": "SE" },
+    { "id": "bistro-terraco", "item": "table.bistro", "at": [12, 2], "facing": "SE" },
+    { "id": "puff-terraco", "item": "beanbag", "at": [11, 3], "facing": "SE" }
+  ],
+  "spawns": [
+    { "id": "porta", "tile": [1, 8], "facing": "SE", "default": true },
+    { "id": "terraco", "tile": [10, 3], "facing": "SE" }
+  ],
+  "zones": [
+    { "id": "entrada", "name": "Entrada", "rects": [[0, 8, 5, 3]], "mood": "chegada, porta para a rua" },
+    { "id": "cafe", "name": "Café", "rects": [[0, 4, 5, 4]], "mood": "balcão, ladrilho hidráulico, conversa rápida" },
+    { "id": "jogos", "name": "Arcade & Telão", "rects": [[0, 0, 5, 4]], "mood": "o canto mais agitado" },
+    { "id": "trabalho", "name": "Estudo & Trabalho", "rects": [[5, 0, 4, 6]], "mood": "telas, janelas, foco" },
+    { "id": "lounge", "name": "Lounge", "rects": [[5, 6, 5, 5]], "mood": "sofá, chita, ponto de encontro" },
+    { "id": "mesas", "name": "Mesas & Totó", "rects": [[10, 4, 4, 7]], "mood": "jogo de mesa e mesinhas" },
+    { "id": "terraco", "name": "Terraço", "rects": [[9, 0, 5, 4]], "mood": "rede, plantas e a cidade à noite" }
+  ],
+  "lights": [
+    { "id": "sanca-lounge", "at": [7.5, 8.2], "z": 70, "radius": "big", "color": "#F5B86B", "intensity": 0.32 },
+    { "id": "pendente-cafe", "at": [2.6, 5.5], "z": 64, "radius": "mid", "color": "#F5B86B", "intensity": 0.42, "flicker": 0.02 },
+    { "id": "entrada", "at": [1.6, 9.2], "z": 60, "radius": "mid", "color": "#FFD39A", "intensity": 0.3 },
+    { "id": "mesas", "at": [11.8, 8.2], "z": 66, "radius": "big", "color": "#FFB27A", "intensity": 0.26 },
+    { "id": "varal-terraco", "at": [11.5, 1.6], "z": 46, "radius": "big", "color": "#F5B86B", "intensity": 0.22, "flicker": 0.05 }
+  ],
+  "connections": [
+    { "id": "rua", "label": "Rua (em breve)", "tile": [1, 8], "to": null }
+  ]
+}

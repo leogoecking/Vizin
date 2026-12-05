@@ -1,0 +1,70 @@
+/* Camada de interface da sala (P0.4): rótulos, aviso de interação, área atual. */
+.vz-tip, .vz-prompt, .vz-zone, .vz-toast, .vz-tag {
+  position: fixed;
+  pointer-events: none;
+  font: 600 12px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--creme);
+  z-index: 5;
+}
+.vz-tip {
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgb(17 24 39 / 0.9);
+  border: 1px solid rgb(118 206 212 / 0.35);
+  transform: translate(14px, -50%);
+  white-space: nowrap;
+}
+.vz-tip small { display: block; font-weight: 500; opacity: 0.75; margin-top: 2px; }
+.vz-prompt {
+  padding: 4px 8px 4px 4px;
+  border-radius: 999px;
+  background: rgb(17 24 39 / 0.88);
+  border: 1px solid rgb(245 184 107 / 0.5);
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+  display: flex; align-items: center; gap: 6px;
+}
+.vz-prompt kbd {
+  display: inline-grid; place-items: center;
+  min-width: 18px; height: 18px; border-radius: 6px;
+  background: var(--creme); color: #111827; font: 700 11px/1 system-ui, sans-serif;
+}
+.vz-zone {
+  top: 14px; left: 50%;
+  transform: translate(-50%, -8px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgb(17 24 39 / 0.82);
+  border: 1px solid rgb(182 239 153 / 0.3);
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.vz-zone.on { opacity: 1; transform: translate(-50%, 0); }
+.vz-zone small { font-weight: 500; opacity: 0.7; margin-left: 6px; }
+.vz-toast {
+  bottom: 22px; left: 50%;
+  transform: translate(-50%, 8px);
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgb(17 24 39 / 0.9);
+  border: 1px solid rgb(118 206 212 / 0.35);
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.vz-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.vz-tag {
+  transform: translate(-50%, -50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: rgb(17 24 39 / 0.78);
+  border: 1px solid rgb(244 233 215 / 0.25);
+  white-space: nowrap;
+}
+.vz-tag.zone { font-size: 12px; border-color: rgb(182 239 153 / 0.45); color: var(--lima); }
+.vz-tag.obj { border-color: rgb(245 184 107 / 0.5); }
+#app canvas.vz-pointer { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) {
+  .vz-zone, .vz-toast { transition: none; }
+}

@@ -57,8 +57,8 @@ describe('ordenação de profundidade', () => {
 });
 
 describe('arquitetura', () => {
-  it('src/core e src/avatar não importam renderizador nem DOM', async () => {
-    const files = import.meta.glob(['../src/core/*.ts', '../src/avatar/*.ts'], { query: '?raw', import: 'default', eager: true });
+  it('src/core, src/avatar e src/world não importam renderizador nem DOM', async () => {
+    const files = import.meta.glob(['../src/core/*.ts', '../src/avatar/*.ts', '../src/world/*.ts'], { query: '?raw', import: 'default', eager: true });
     for (const [file, src] of Object.entries(files)) {
       expect(src as string, file).not.toMatch(/from ['"]pixi|\/render\/|\/input\/|document\.|window\./);
     }

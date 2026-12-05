@@ -1,0 +1,448 @@
+{
+  "schema": "vizin.asset-manifest/0.1",
+  "licenses": {
+    "LicenseRef-Vizin-AllRightsReserved": "Arte original do projeto Vizin. Todos os direitos reservados até o proprietário definir uma licença."
+  },
+  "assets": [
+    {
+      "path": "floors/cimento.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/floors.ts",
+      "method": "textura pixel a pixel no espaço da grade (32×32 texels por tile)"
+    },
+    {
+      "path": "floors/deck.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/floors.ts",
+      "method": "textura pixel a pixel no espaço da grade (32×32 texels por tile)"
+    },
+    {
+      "path": "floors/ladrilho.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/floors.ts",
+      "method": "textura pixel a pixel no espaço da grade (32×32 texels por tile)"
+    },
+    {
+      "path": "floors/taco.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/floors.ts",
+      "method": "textura pixel a pixel no espaço da grade (32×32 texels por tile)"
+    },
+    {
+      "path": "furniture/arcade.SW.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — emissivo"
+    },
+    {
+      "path": "furniture/arcade.SW.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/armchair.NE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/armchair.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/beanbag.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/bench.NE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/bench.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/bookshelf.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/counter.cafe.SE.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — emissivo"
+    },
+    {
+      "path": "furniture/counter.cafe.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/doormat.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/foosball.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/hammock.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/lamp.floor.SE.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — emissivo"
+    },
+    {
+      "path": "furniture/lamp.floor.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/menu.board.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/neon.resenha.SW.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — emissivo"
+    },
+    {
+      "path": "furniture/neon.resenha.SW.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/plant.monstera.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/plant.snake.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/planter.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/posters.SW.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/rug.chita.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/shelf.wall.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/sofa.NE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/sofa.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/stool.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/table.bistro.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/table.coffee.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/table.study.SE.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — emissivo"
+    },
+    {
+      "path": "furniture/table.study.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/telao.SE.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — emissivo"
+    },
+    {
+      "path": "furniture/telao.SE.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/workstation.SW.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — emissivo"
+    },
+    {
+      "path": "furniture/workstation.SW.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "walls/brick.N.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "painel pixel a pixel no espaço da parede"
+    },
+    {
+      "path": "walls/brick.W.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "painel pixel a pixel no espaço da parede"
+    },
+    {
+      "path": "walls/door.N.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "emissivo do painel (vidro/cidade)"
+    },
+    {
+      "path": "walls/door.N.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "painel pixel a pixel no espaço da parede"
+    },
+    {
+      "path": "walls/door.W.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "emissivo do painel (vidro/cidade)"
+    },
+    {
+      "path": "walls/door.W.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "painel pixel a pixel no espaço da parede"
+    },
+    {
+      "path": "walls/plaster.N.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "painel pixel a pixel no espaço da parede"
+    },
+    {
+      "path": "walls/plaster.W.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "painel pixel a pixel no espaço da parede"
+    },
+    {
+      "path": "walls/terrace.N.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "emissivo do painel (vidro/cidade)"
+    },
+    {
+      "path": "walls/terrace.N.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "painel pixel a pixel no espaço da parede"
+    },
+    {
+      "path": "walls/terrace.W.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "emissivo do painel (vidro/cidade)"
+    },
+    {
+      "path": "walls/terrace.W.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "painel pixel a pixel no espaço da parede"
+    },
+    {
+      "path": "walls/window.N.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "emissivo do painel (vidro/cidade)"
+    },
+    {
+      "path": "walls/window.N.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "painel pixel a pixel no espaço da parede"
+    },
+    {
+      "path": "walls/window.W.emissive.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "emissivo do painel (vidro/cidade)"
+    },
+    {
+      "path": "walls/window.W.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env/walls.ts",
+      "method": "painel pixel a pixel no espaço da parede"
+    }
+  ]
+}
