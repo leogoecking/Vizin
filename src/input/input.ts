@@ -17,6 +17,8 @@ export interface InputOptions {
   commands: Commands;
   onZoom?(delta: number): void;
   onHover?(tile: Vec2 | null): void;
+  /** false: ignora o teclado (ex.: editor de avatar aberto). */
+  enabled?(): boolean;
 }
 
 const KEYMAP: Record<string, [number, number]> = {
@@ -46,7 +48,7 @@ export class InputController {
 
     on(window, 'keydown', (e) => {
       const code = codeOf(e);
-      if (!(code in KEYMAP)) return;
+      if (!(code in KEYMAP) || opt.enabled?.() === false) return;
       e.preventDefault(); // setas não rolam a página
       this.held.add(code);
       this.emitIntent();
@@ -72,6 +74,12 @@ export class InputController {
       e.preventDefault();
       opt.onZoom?.(e.deltaY < 0 ? 1 : -1);
     }, { passive: false });
+  }
+
+  /** Solta todas as teclas (ao abrir uma janela por cima do mundo). */
+  release(): void {
+    this.held.clear();
+    this.emitIntent();
   }
 
   /** Vetor atual do teclado, em grade. */

@@ -1,0 +1,232 @@
+{
+  "schema": "vizin.asset-manifest/0.1",
+  "licenses": {
+    "LicenseRef-Vizin-AllRightsReserved": "Arte original do projeto Vizin. Todos os direitos reservados até o proprietário definir uma licença."
+  },
+  "assets": [
+    {
+      "path": "urban/body.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/body.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/expr.neutral.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/expressions.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/expr.happy.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/expressions.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/expr.surprised.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/expressions.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/hair.short.hairFront.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/hair.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/hair.short.under-hat.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/hair.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/hair.curly.hairBack.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/hair.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/hair.curly.hairFront.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/hair.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/top.hoodie.top.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/tops.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/top.jacket.top.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/tops.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/bottom.jeans.bottom.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/bottoms.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/bottom.joggers.bottom.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/bottoms.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/shoes.sneakers.shoes.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/bottoms.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/head.cap.head.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/accessories.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/face.glasses.faceAcc.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/accessories.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/torso.crossbody.torso.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/accessories.ts",
+      "method": "pixel a pixel (quadros-chave SE/NE) + rig de idle/caminhada"
+    },
+    {
+      "path": "urban/portrait/body.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/expr.neutral.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/expr.happy.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/expr.surprised.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/hair.short.hairFront.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/hair.short.under-hat.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/hair.curly.hairBack.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/hair.curly.hairFront.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/top.hoodie.top.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/top.jacket.top.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/head.cap.head.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    },
+    {
+      "path": "urban/portrait/face.glasses.faceAcc.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/urban/portrait.ts",
+      "method": "esboço paramétrico 96×96 (prova de conceito)"
+    }
+  ]
+}

@@ -3,14 +3,15 @@
 import { test } from 'vitest';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { catalog, equip } from '../src/avatar/outfit';
+import { legacyCatalog as catalog, equip } from '../src/avatar/outfit';
 import type { Dir, Look } from '../src/avatar/types';
 import { buildAvatarSheets, FRAME_H, FRAME_W } from '../src/render/art/avatar/sheets';
 import { composeFrame, upscale } from '../src/render/art/avatar/compose';
 import { anchors, BODY_SPECS, POSES } from '../src/render/art/avatar/bodies';
 import { PixelCanvas } from '../src/render/art/pixel';
 import { COMPARE_LOOKS } from '../src/showcase';
-import { AMBIENT, AMBIENT_SOFT, LEGIBILITY_FLOOR } from '../src/render/art/palette';
+// Ferramenta histórica da P0.2.1: "AMBIENT" aqui é o ambiente daquela fase.
+import { AMBIENT_P02 as AMBIENT, AMBIENT_SOFT, LEGIBILITY_FLOOR } from '../src/render/art/palette';
 import { encodePNG } from './png';
 import { sampleFrames } from './samples/d-urban-fashion-se';
 

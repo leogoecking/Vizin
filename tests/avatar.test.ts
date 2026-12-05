@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  catalog, equip, incompatibility, item, requiredSheets, resolveLayers, unequip, validateCatalog, validateLook,
+  legacyCatalog as catalog, equip, incompatibility, item, requiredSheets, resolveLayers, unequip, validateCatalog, validateLook,
 } from '../src/avatar/outfit';
 import type { Catalog, Look } from '../src/avatar/types';
 

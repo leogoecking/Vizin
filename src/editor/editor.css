@@ -1,0 +1,205 @@
+/* Editor de avatar — Night Urban Cozy: noite azul, luz quente, cantos macios. */
+.vz-editor {
+  --bg: #141a26;
+  --panel: #1b2232;
+  --raise: #232c40;
+  --line: rgb(244 233 215 / 0.09);
+  --text: #f4e9d7;
+  --muted: rgb(244 233 215 / 0.62);
+  --coral: #e88b80;
+  --ambar: #f5b86b;
+  --lima: #b6ef99;
+  --ciano: #76ced4;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(120% 90% at 30% 20%, rgb(245 184 107 / 0.10), transparent 55%), rgb(8 11 18 / 0.62);
+  backdrop-filter: blur(3px);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  animation: vz-fade 0.16s ease-out;
+}
+@keyframes vz-fade { from { opacity: 0; } }
+@keyframes vz-rise { from { transform: translateY(8px); opacity: 0; } }
+
+.vz-panel {
+  width: min(940px, 100%);
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #1e2638, var(--panel) 40%);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.04);
+  overflow: hidden;
+  animation: vz-rise 0.2s ease-out;
+}
+.vz-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 18px 22px 8px; }
+.vz-head h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.01em; }
+.vz-sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.vz-close {
+  width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--raise); color: var(--text); font-size: 14px;
+}
+.vz-close:hover { background: #2c3750; }
+
+.vz-body { display: grid; grid-template-columns: auto 1fr; gap: 18px; padding: 8px 22px 12px; min-height: 0; overflow: auto; }
+
+/* palco */
+.vz-left { display: flex; flex-direction: column; gap: 10px; }
+.vz-stage {
+  position: relative;
+  width: 336px; height: 276px; /* 112×92 × 3 */
+  border-radius: 16px;
+  background: radial-gradient(70% 60% at 50% 70%, #2a3550, #161d2b 75%);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  transition: background 0.25s;
+}
+.vz-editor[data-light="night"] .vz-stage { background: radial-gradient(60% 55% at 46% 72%, #3a2f2c, #0f1420 75%); }
+.vz-stage-canvas {
+  position: absolute; left: 0; top: 0;
+  width: 336px; height: 276px;
+  image-rendering: pixelated;
+}
+@media (min-height: 860px) and (min-width: 1100px) {
+  .vz-stage, .vz-stage-canvas { width: 448px; height: 368px; } /* × 4 */
+}
+.vz-rot {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer;
+  background: rgb(20 26 38 / 0.75); color: var(--text); font-size: 18px;
+}
+.vz-rot:hover { background: rgb(44 55 80 / 0.9); }
+.vz-rot-l { left: 10px; }
+.vz-rot-r { right: 10px; }
+.vz-rot { display: grid; place-items: center; }
+.vz-rot-r svg { transform: scaleX(-1); }
+.vz-dir {
+  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+  padding: 2px 10px; border-radius: 99px; background: rgb(20 26 38 / 0.7);
+  color: var(--muted); font-size: 12px; white-space: nowrap;
+}
+.vz-toggles { display: flex; gap: 8px; }
+.vz-seg { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); flex: 1; }
+.vz-seg button {
+  flex: 1; border: 0; padding: 6px 10px; border-radius: 9px; cursor: pointer;
+  background: transparent; color: var(--muted); font: inherit; font-size: 13px;
+}
+.vz-seg button[aria-pressed="true"] { background: var(--raise); color: var(--text); box-shadow: 0 1px 0 rgb(255 255 255 / 0.05) inset; }
+.vz-portrait { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
+.vz-portrait-canvas {
+  width: 96px; height: 96px; border-radius: 12px; image-rendering: pixelated;
+  background: radial-gradient(80% 80% at 40% 30%, #34405c, #1b2232);
+}
+.vz-portrait div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.vz-portrait span { color: var(--muted); }
+
+/* abas e controles */
+.vz-right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.vz-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
+.vz-tab {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 6px; border: 0; border-radius: 10px; cursor: pointer;
+  background: transparent; color: var(--muted); font: inherit; font-size: 13px; white-space: nowrap;
+}
+.vz-tab:hover { color: var(--text); }
+.vz-tab[aria-selected="true"] { background: var(--raise); color: var(--text); }
+.vz-tab[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--ambar); }
+.vz-controls { display: flex; flex-direction: column; gap: 12px; padding: 14px 2px 4px; overflow: auto; }
+.vz-group { border: 0; margin: 0; padding: 0; min-width: 0; }
+.vz-group legend { padding: 0; margin-bottom: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+
+.vz-swatches { display: flex; flex-wrap: wrap; gap: 7px; }
+.vz-swatch {
+  width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+  border: 0;
+  outline: 1px solid rgb(244 233 215 / 0.16); outline-offset: 0;
+  background: var(--c);
+  box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.16), inset 0 2px 0 rgb(255 255 255 / 0.2);
+  transition: transform 0.08s;
+}
+.vz-swatch:hover { transform: scale(1.08); }
+.vz-swatch[aria-checked="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.vz-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; }
+.vz-item {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 6px 7px; border-radius: 12px; cursor: pointer;
+  background: var(--raise); border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 12.5px;
+}
+.vz-item:hover { border-color: rgb(244 233 215 / 0.24); }
+.vz-item[aria-checked="true"] { border-color: var(--ambar); background: #2d2a33; box-shadow: 0 0 0 1px var(--ambar) inset; }
+.vz-item.vz-blocked { opacity: 0.6; }
+.vz-item.vz-blocked:hover { opacity: 0.85; }
+.vz-thumb { width: 48px; height: 48px; image-rendering: pixelated; }
+.vz-none { display: grid; place-items: center; color: var(--muted); font-size: 18px; }
+.vz-badge {
+  position: absolute; top: 5px; right: 6px; width: 16px; height: 16px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--ambar); color: #1b1410; font-size: 11px; font-weight: 800;
+}
+.vz-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.vz-chip {
+  padding: 7px 14px; border-radius: 99px; cursor: pointer; border: 1px solid var(--line);
+  background: var(--raise); color: var(--text); font: inherit; font-size: 13px;
+}
+.vz-chip[aria-checked="true"] { border-color: var(--ambar); box-shadow: 0 0 0 1px var(--ambar) inset; }
+
+/* mensagens e rodapé */
+.vz-msg { display: flex; align-items: center; gap: 10px; min-height: 0; margin: 0 22px; font-size: 13px; }
+.vz-msg:not(:empty) { padding: 9px 12px; border-radius: 12px; margin-bottom: 4px; }
+.vz-msg.vz-error { background: rgb(245 184 107 / 0.12); border: 1px solid rgb(245 184 107 / 0.35); }
+.vz-msg.vz-warn { background: rgb(245 184 107 / 0.18); border: 1px solid rgb(245 184 107 / 0.55); }
+.vz-msg.vz-info { background: rgb(118 206 212 / 0.10); border: 1px solid rgb(118 206 212 / 0.28); }
+.vz-msg.vz-ok { background: rgb(182 239 153 / 0.10); border: 1px solid rgb(182 239 153 / 0.3); }
+.vz-msg-ico {
+  flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; font-weight: 800; color: #151a24; background: var(--ciano);
+}
+.vz-error .vz-msg-ico, .vz-warn .vz-msg-ico { background: var(--ambar); }
+.vz-ok .vz-msg-ico { background: var(--lima); }
+.vz-fix { margin-left: auto; }
+
+.vz-foot { display: flex; align-items: center; gap: 8px; padding: 12px 22px 18px; border-top: 1px solid var(--line); margin-top: 8px; }
+.vz-spacer { flex: 1; }
+.vz-btn {
+  padding: 9px 16px; border-radius: 12px; border: 1px solid var(--line); cursor: pointer;
+  background: var(--raise); color: var(--text); font: inherit; font-size: 14px; font-weight: 600;
+}
+.vz-btn:hover:not(:disabled) { background: #2c3750; }
+.vz-btn:disabled { opacity: 0.45; cursor: default; }
+.vz-ghost { background: transparent; }
+.vz-primary { background: var(--lima); color: #13230f; border-color: transparent; padding: 9px 20px; }
+.vz-primary:hover:not(:disabled) { background: #c8f5b0; }
+.vz-primary:disabled { background: var(--raise); color: var(--muted); opacity: 1; }
+.vz-fix { background: var(--ambar); color: #22180c; border-color: transparent; padding: 6px 12px; font-size: 13px; }
+.vz-fix:hover:not(:disabled) { background: #f8c88a; }
+
+.vz-editor :focus-visible { outline: 2px solid var(--ciano); outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .vz-body { grid-template-columns: 1fr; }
+  .vz-left { align-items: center; }
+  .vz-tab { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vz-editor, .vz-panel { animation: none; }
+  .vz-swatch { transition: none; }
+}
+
+/* botão do HUD e retrato no canto */
+.vz-me {
+  position: fixed; right: 16px; bottom: 16px; z-index: 10;
+  display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px;
+  border-radius: 18px; border: 1px solid rgb(244 233 215 / 0.12); cursor: pointer;
+  background: rgb(20 26 38 / 0.86); backdrop-filter: blur(6px);
+  color: #f4e9d7; font: 600 14px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+}
+.vz-me:hover { background: rgb(35 44 64 / 0.92); }
+.vz-me:focus-visible { outline: 2px solid #76ced4; outline-offset: 2px; }
+.vz-me canvas { width: 56px; height: 56px; border-radius: 13px; image-rendering: pixelated; background: radial-gradient(80% 80% at 40% 30%, #34405c, #1b2232); }
+.vz-me small { display: block; font-weight: 400; color: rgb(244 233 215 / 0.6); font-size: 12px; margin-top: 2px; }

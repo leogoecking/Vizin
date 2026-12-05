@@ -63,7 +63,10 @@ const PAINTERS_D: Record<string, P.Painter> = {
 };
 
 /** Peças sem contorno: rosto, brilho e detalhes finos pré-coloridos. */
-const NO_OUTLINE = /^(expr\.|face\.glasses|shoes\.sneakers\.sole)|\.shine$/;
+// Peças sem contorno: expressões, óculos, solado e os brilhos (`.shine` e `.under-hat-shine`,
+// sobreposições translúcidas; contorná-las desenharia um anel escuro opaco). P0.3: o padrão
+// antigo terminava em `\.shine$` e deixava `under-hat-shine` de fora.
+export const NO_OUTLINE = /^(expr\.|face\.glasses|shoes\.sneakers\.sole)|(^|[.-])shine$/;
 
 /** Contorno "sel-out": cada pixel de borda recebe uma versão escura do vizinho. */
 function selout(pc: PixelCanvas): void {

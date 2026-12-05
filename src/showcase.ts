@@ -2,7 +2,7 @@
 // repetidos em uma linha por proposta. Tiles escolhidos livres na sala de teste.
 import type { Direction } from './core/direction';
 import type { Vec2 } from './core/iso';
-import { catalog, equip } from './avatar/outfit';
+import { legacyCatalog as catalog, equip } from './avatar/outfit';
 import type { Look } from './avatar/types';
 
 const S = catalog.palettes.skin;

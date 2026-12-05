@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalog, requiredSheets } from '../src/avatar/outfit';
+import { legacyCatalog as catalog, requiredSheets } from '../src/avatar/outfit';
 import { buildAvatarSheets, COLS, FRAME_H, FRAME_W } from '../src/render/art/avatar/sheets';
 import type { PixelCanvas } from '../src/render/art/pixel';
 

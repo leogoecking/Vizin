@@ -9,8 +9,10 @@
     "preview": "vite preview",
     "test": "vitest run tests",
     "bench": "vitest run bench --silent=false",
-    "export:sprites": "vitest run tools",
-    "typecheck": "tsc --noEmit"
+    "export:sprites": "vitest run tools/export-sprites",
+    "typecheck": "tsc --noEmit",
+    "art:build": "vitest run tools/art/build-urban",
+    "evidence:p03": "vitest run tools/evidence-p03"
   },
   "dependencies": {
     "pixi.js": "^8.23.0"

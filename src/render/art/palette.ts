@@ -12,10 +12,12 @@ export const PAL = {
   verdeLima: 0xb6ef99,
 } as const;
 
-/** Cor ambiente noturna aplicada por multiplicação (mapa de luz). */
-export const AMBIENT = 0x56648a;
-/** Variação mais clara em avaliação na P0.2.1 (mesmo matiz azul, ~+20% de luminância). */
-export const AMBIENT_SOFT = 0x6a789e;
+/** Cor ambiente noturna padrão, aplicada por multiplicação (mapa de luz). Consolidada na P0.3. */
+export const AMBIENT = 0x6a789e;
+/** Variação clara avaliada na P0.2.1; virou o padrão na P0.3 (mesmo valor de AMBIENT). */
+export const AMBIENT_SOFT = AMBIENT;
+/** Ambiente histórico da P0.1–P0.2.1, mais escuro. Disponível pela tecla N para comparação. */
+export const AMBIENT_P02 = 0x56648a;
 
 /** Luz mínima aplicada aos avatares à noite (modo legibilidade). */
 export const LEGIBILITY_FLOOR = 0xb4b9cc;
