@@ -2,9 +2,9 @@
 
 **Colaí na resenha. O mundo do seu jeito.**
 
-Versão: 0.2 | Direção artística do MVP, consolidada após a P0.1 ([registro](p0.1-motor-grafico.md)) e com a fundação de avatar da P0.2 ([registro](p0.2-avatar-foundation.md))
+Versão: 0.3 | Direção artística do MVP, consolidada após a P0.1 ([registro](p0.1-motor-grafico.md)), a fundação de avatar da P0.2 ([registro](p0.2-avatar-foundation.md)), o refinamento da P0.2.1 ([registro](p0.2.1-avatar-refinement.md)) e o sistema de customização da P0.3 ([registro](p0.3-avatar-customization.md))
 
-> **Estado da identidade dos avatares:** nenhuma das propostas A, B e C será adotada integralmente. A proposta D — Urban Fashion ([P0.2.1](p0.2.1-avatar-refinement.md)) é a candidata atual e aguarda aprovação visual do proprietário. Até lá, este documento fixa apenas as regras comuns a todas as propostas. Em avaliação na P0.2.1: luz ambiente mais clara (#6A789E) e rim light sem tint para cabelos escuros.
+> **Identidade dos avatares (consolidada na P0.3):** a **proposta D — Urban Fashion** é a fundação artística dos avatares. A produção é **pixel a pixel**, e a cor é customizada por **paletas indexadas** (seção 04). As propostas A, B e C, e a versão procedural da D, ficam como **referências históricas**: continuam no repositório (`src/avatar/catalog.json`, cena `?scene=compare`), mas não aparecem no editor. Os sprites procedurais não são arte definitiva.
 
 ---
 
@@ -69,7 +69,20 @@ O avatar será apresentado em dois formatos:
 - Sprite de corpo inteiro para exploração do mundo.
 - Retrato detalhado para perfil, chat e personalização.
 
-A customização é modular: corpo, pele, expressão, cabelo, roupas, calçados e acessórios se combinam sem um sprite completo para cada combinação. A especificação técnica completa está na [P0.2](p0.2-avatar-foundation.md#especificação-preliminar-dos-assets). Resumo das regras **consolidadas**:
+A customização é modular: corpo, pele, expressão, cabelo, roupas, calçados e acessórios se combinam sem um sprite completo para cada combinação. A especificação técnica completa está na [P0.2](p0.2-avatar-foundation.md#especificação-preliminar-dos-assets), e o pipeline de produção e as paletas, na [P0.3](p0.3-avatar-customization.md). Resumo das regras **consolidadas**:
+
+**Fundação: proposta D — Urban Fashion** (consolidada na P0.3)
+
+| Decisão | Valor | Status |
+|---|---|---|
+| Proposta artística | D — Urban Fashion: cabeça grande e expressiva, olhos com brilho, roupas com volume e dobras, silhueta de streetwear | **Consolidado** |
+| Método de produção | Pixel a pixel, desenhado à mão (quadros-chave SE e NE; derivação de idle/caminhada por rig, revisável à mão) | **Consolidado** |
+| Contorno | Escuro neutro **#161B26**, 1 px, em toda peça, exceto rosto, lentes e detalhes finos | **Consolidado** |
+| Luz ambiente noturna padrão | **#6A789E** (a anterior, #56648A, fica como referência histórica) | **Consolidado** |
+| Piso de legibilidade dos avatares | **#B4B9CC** | **Consolidado** |
+| Rim light do cabelo | Degrau frio da rampa do cabelo (mistura de 30%–42% com #9FB6E0 conforme a luminância), na borda superior/direita | **Provisório** (intensidade atual até a revisão de arte final) |
+| Cor customizável | Paletas indexadas com rampas próprias por cor (seção abaixo) | **Consolidado**, sujeito à validação técnica em escala (P0.3: validado com 500 avatares) |
+| Propostas A, B, C e D procedural | Referência histórica; fora do editor | **Arquivado** |
 
 **Camadas.** Cada peça pertence a uma camada. A ordem muda com a vista:
 
@@ -82,9 +95,11 @@ A customização é modular: corpo, pele, expressão, cabelo, roupas, calçados 
 
 **Itens assimétricos.** Por padrão, SW e NW são o espelho de SE e NE. Um item cuja leitura muda com o espelho (risca lateral, bolsa transversal, logos, estampas com texto, bolsa de um ombro) declara `asymmetric: true` e traz arte própria para as quatro direções. O lado de um detalhe é definido no corpo do personagem (ex.: "ombro direito"), nunca no lado da tela.
 
-**Cor (tint).** As peças tingíveis são desenhadas em tons de cinza e coloridas por multiplicação. Os canais são `skin`, `hair`, `primary` e `secondary`. Uma peça de várias cores é dividida em peças, uma por canal (ex.: jaqueta = `shell` primária + `inner` secundária). Detalhes que não devem mudar (rosto, solado, jeans, lentes) são pré-coloridos (`channel: none`). Como o tint só escurece, o tom mais claro da arte deve ser branco puro.
+**Cor (paleta indexada, P0.3).** A arte é desenhada com **cores-chave**: a rampa de uma cor de referência por canal (`skin` #A86B4A, `hair` #3B2418, `primary` #E88B80, `secondary` #F4E9D7). Cada degrau da rampa (luz, base, sombra, profunda e, no cabelo, rim light) é trocado pelo degrau correspondente da rampa da cor escolhida. Cada cor do catálogo tem rampa própria, com deslocamento de matiz (luz para o amarelo quente; sombra para o vermelho na pele, magenta no cabelo e azul-violeta na roupa), e pode ficar mais clara que a chave. Uma peça pode usar vários canais na mesma PNG (ex.: boné com copa primária e aba secundária). Detalhes que não mudam (rosto, jeans, lentes, contorno) usam cores fixas, que não podem coincidir com cores-chave. Especificação completa: [P0.3 — paletas](p0.3-avatar-customization.md#especificação-das-paletas-indexadas).
 
-**Contorno (preliminar, depende da proposta).** Toda peça tem contorno de 1 px, exceto rosto e detalhes finos pré-coloridos. Há três variantes em avaliação: escuro neutro (#161B26), sel-out (versão escura da cor vizinha) e preto forte. A escolha acompanha a proposta final.
+*Histórico:* nas propostas A–D procedurais, as peças eram desenhadas em cinza e coloridas por multiplicação (o tom mais claro precisava ser branco). Essa técnica foi substituída por só escurecer, não deslocar matiz e achatar o volume.
+
+**Contorno (consolidado na P0.3).** Escuro neutro #161B26, 1 px, desenhado na própria arte (não gerado). Exceções: rosto, lentes, brilhos e detalhes finos. As variantes sel-out e preto forte ficam como referência histórica (propostas B e C).
 
 **Compatibilidade.** É um item por slot. Os conflitos são declarados por item ou por tag. Um chapéu exige que o cabelo tenha a variante `underHat`; um cabelo sem essa variante é recusado com explicação, nunca cortado em silêncio.
 
@@ -145,13 +160,14 @@ Validados no protótipo da P0.1 (medições e evidências no [registro](p0.1-mot
 | Renderização | PixiJS v8 (WebGL), atrás de uma interface própria de renderizador; a lógica do mundo não importa o motor | **Consolidado** |
 | Tile isométrico | 64 × 32 px, projeção 2:1; bordas desenhadas pelo centro do pixel | **Consolidado** |
 | Sprite-base do avatar | Quadro 48 × 64 px; pivô em (24, 62), a linha dos pés; pés na linha 61 | **Consolidado** |
-| Retrato do avatar | 96 × 96 px | Pendente (não validado) |
+| Retrato do avatar | 96 × 96 px, desenhado na resolução nativa (não é ampliação do sprite), mesmos atributos e paletas do sprite | **Validado como prova de conceito** (P0.3; arte final pendente) |
 | Direções | 4 direções isométricas (SE, SW, NE, NW). Frente e costas desenhadas; SW/NW por espelhamento, exceto itens assimétricos | **Consolidado** |
-| Formato | PNG transparente, sprite sheets por peça, layout de quadros comum (ver seção 04 e a P0.2) | **Consolidado** (pipeline de importação pendente) |
+| Formato | PNG **indexada** (tipo 3) transparente, uma sprite sheet por peça (6 colunas × 2 ou 4 direções de 48×64), manifesto de origem/licença por arquivo, validação automática no CI | **Consolidado** (pipeline da P0.3) |
 | Escala | Somente múltiplos inteiros do pixel do dispositivo (escala CSS = zoom ÷ DPR); posições de sprite em pixel inteiro do mundo; amostragem `nearest` | **Consolidado** (100% de alinhamento medido em DPR 1, 1,25, 1,5 e 2) |
 | Profundidade | **Ordenação por footprint** (comparação de caixas no chão + ordenação topológica), substituindo a ordenação pela posição dos pés, que falha com objetos de vários tiles | **Consolidado** |
-| Iluminação | Mapa de luz na resolução do mundo: cor ambiente + luzes radiais em faixas com dither, aplicadas por multiplicação; emissivos (janelas, telas, cúpulas) num passe com oclusão | **Consolidado** |
-| Legibilidade dos avatares à noite | Avatares recebem a luz calculada na sua posição, nunca abaixo de um piso mínimo (#B4B9CC), para que tons de pele e cabelos escuros mantenham detalhe | **Consolidado** (valor do piso ajustável com a arte final) |
+| Iluminação | Mapa de luz na resolução do mundo: cor ambiente (**#6A789E**) + luzes radiais em faixas com dither, aplicadas por multiplicação; emissivos (janelas, telas, cúpulas) num passe com oclusão | **Consolidado** |
+| Legibilidade dos avatares à noite | Avatares recebem a luz calculada na sua posição, nunca abaixo de um piso mínimo (#B4B9CC), para que tons de pele e cabelos escuros mantenham detalhe | **Consolidado** |
+| Cor dos avatares | Paleta indexada: troca de cores-chave por rampas, em CPU, com cache de texturas por combinação de cores | **Consolidado** (shader como evolução; ver D12) |
 
 A lógica do mundo permanece separada da renderização gráfica, facilitando futuras evoluções do motor.
 
@@ -175,10 +191,11 @@ Uma entrega artística será considerada adequada quando:
 - Manter consistência de perspectiva, escala e iluminação.
 - Permitir identificar personagens e objetos interativos.
 - Funcionar adequadamente em diferentes resoluções.
-- Ser compatível com a customização modular (layout de quadros, pivô, camadas, canais de cor).
+- Ser compatível com a customização modular (layout de quadros, pivô, camadas, canais de cor) e passar no validador de assets (`npm test`).
 - Preservar a legibilidade da interface.
 - Possuir origem e licenciamento documentados.
-- Para itens de avatar: funcionar nas 4 direções e nos 8 tons de pele do catálogo, com e sem iluminação noturna.
+- Para itens de avatar: funcionar nas 4 direções e nos 8 tons de pele do catálogo, com e sem iluminação noturna, e em todas as cores das paletas do canal.
+- Para itens de avatar: ter retrato 96×96 quando a peça aparecer do peito para cima.
 
 ## 11. Evolução futura
 
@@ -188,15 +205,16 @@ O MVP estabelece a linguagem visual. Não estabelece o limite gráfico definitiv
 
 ## 12. Dívidas técnicas
 
-Limitações restantes das fases P0.1 e P0.2.
+Limitações restantes das fases P0.1 a P0.3.
 
 **Bloqueiam o MVP**
 
 | # | Dívida | Por quê |
 |---|---|---|
-| D1 | Escolha da proposta de avatar (A, B ou C) pelo proprietário | Precede a arte final e o catálogo |
-| D2 | Pipeline de importação de PNGs reais + validação contra o catálogo, substituindo a arte procedural | A arte atual é provisória, gerada por código |
-| D3 | Retrato 96×96 do avatar (perfil e chat) | Exigido na seção 04; não prototipado |
+| ~~D1~~ | ~~Escolha da proposta de avatar~~ | **Resolvida na P0.3**: proposta D — Urban Fashion |
+| ~~D2~~ | ~~Pipeline de importação de PNGs reais + validação~~ | **Resolvida na P0.3** ([pipeline](p0.3-avatar-customization.md#pipeline-de-assets)) |
+| D3 | Retrato 96×96 com arte final desenhada à mão | P0.3 validou o sistema com um esboço paramétrico; a arte final é pendente |
+| D14 | Arte final dos itens piloto: cabelo cacheado de costas, quadros de caminhada revisados à mão, bolsa nas costas | Os quadros-chave são pixel a pixel; a derivação por rig é aproximada |
 | D4 | Animações sentar, digitar, acenar e emotes, com ocupação de assentos e tiles interativos | Exigidas na seção 05 |
 | D5 | Medição em GPU integrada, mobile, Firefox e Safari, e definição de um caminho para máquinas sem aceleração (SwiftShader: 6,5 fps) | Só uma GPU desktop foi medida |
 
@@ -210,7 +228,7 @@ Limitações restantes das fases P0.1 e P0.2.
 | D9 | Avatares não colidem entre si | Comum em mundos sociais; rever junto com D4 |
 | D10 | Zoom só inteiro: telas intermediárias cortam até ~20% ou ficam pequenas | Decisão consciente pela nitidez |
 | D11 | Modo legibilidade ilumina o avatar por inteiro (sem gradiente sobre o corpo) | Pode parecer "recortado" perto de luzes fortes; avaliar contorno de leitura ou rim light com a arte final |
-| D12 | Tint por multiplicação não clareia nem muda tonalidade por região | Avaliar troca de paleta por shader, se a arte final exigir |
+| D12 | Troca de paleta em CPU cria uma textura por combinação sheet + cores | Resolvido o problema de cor (P0.3). Com 500 avatares de cores aleatórias: ~730 texturas (estimativa de ~100 MB de VRAM). Migrar para shader com textura de paleta (LUT) quando houver muitos usuários |
 | D13 | Camada de entrada (DOM) sem teste automatizado | Validada no navegador |
 
 ---

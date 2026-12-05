@@ -17,11 +17,12 @@ A direção completa está no [Art Bible](docs/art-bible.md).
 | Fase | Situação |
 |---|---|
 | **P0.1** Prova de conceito do motor gráfico | Concluída: [registro e evidências](docs/p0.1-motor-grafico.md) |
-| **P0.2** Avatar Foundation | Concluída, **aguardando a escolha da proposta de avatar (A, B ou C) pelo proprietário**: [registro e evidências](docs/p0.2-avatar-foundation.md) |
-| **P0.2.1** Avatar Art Refinement | Concluída, **aguardando aprovação visual da proposta D (Urban Fashion)**: [registro e evidências](docs/p0.2.1-avatar-refinement.md) |
-| P0.3 | Não iniciada |
+| **P0.2** Avatar Foundation | Concluída: [registro e evidências](docs/p0.2-avatar-foundation.md) |
+| **P0.2.1** Avatar Art Refinement | Concluída; proposta D adotada na P0.3: [registro e evidências](docs/p0.2.1-avatar-refinement.md) |
+| **P0.3** Avatar Customization System | Concluída, **aguardando revisão do proprietário**: [registro e evidências](docs/p0.3-avatar-customization.md) |
+| P0.4 Design do primeiro ambiente | Não iniciada |
 
-Este é um protótipo técnico. Ainda não há rede, contas, chat ou persistência.
+Este é um protótipo técnico. Ainda não há rede, contas ou chat. A aparência do avatar fica salva só no navegador.
 
 ## Stack
 
@@ -31,12 +32,14 @@ Este é um protótipo técnico. Ainda não há rede, contas, chat ou persistênc
 
 ```
 src/core/      grade isométrica, colisão, pathfinding, profundidade, mundo (puro)
-src/avatar/    catálogo de customização, regras de compatibilidade e camadas (puro)
+src/avatar/    catálogos, compatibilidade, camadas, paletas indexadas, PNG, validação e persistência (puro)
+src/editor/    editor visual de avatar (estado puro + interface DOM)
 src/input/     teclado, mouse e bots de teste
-src/render/    renderizador PixiJS e a arte procedural provisória
+src/render/    renderizador PixiJS, carregamento dos assets e a arte procedural histórica
+assets/avatar/ arte de produção (PNGs indexadas), catálogo, paletas e manifesto de licenças
 tests/         testes unitários (Vitest)
 bench/         medições de desempenho da lógica
-tools/         exportação de sprites e pranchas de evidência
+tools/         desenho e build da arte (tools/art), pranchas de evidência
 docs/          Art Bible, registros de fase e evidências
 ```
 
@@ -57,15 +60,17 @@ npm run dev          # http://localhost:5173
 | `npm test` | Testes unitários |
 | `npm run typecheck` | Só o typecheck |
 | `npm run bench` | Medições de desempenho da lógica |
-| `npm run export:sprites` | Regenera sprites e pranchas em `docs/evidence/p0.2.1/` e a amostra em `assets/samples/` |
+| `npm run art:build` | Regenera as PNGs, `palettes.json` e `ASSETS.json` da arte de produção a partir de `tools/art/urban/` |
+| `npm run evidence:p03` | Regenera as pranchas de `docs/evidence/p0.3/` |
+| `npm run export:sprites` | Histórico: pranchas da P0.2.1 em `docs/evidence/p0.2.1/` e a amostra em `assets/samples/` |
 
 ### Parâmetros de URL
 
-- `?scene=compare`: as propostas A, B, C e D lado a lado, em condições iguais
-- `?ambient=soft`: variação mais clara da luz ambiente noturna (em avaliação)
 - `?npcs=200`: quantidade de avatares de teste
-- `?body=a|b|c|d`: força uma proposta em todos os avatares
 - `?seed=7`: semente dos avatares aleatórios
+- `?ambient=p02`: ambiente noturno histórico, mais escuro (o padrão é #6A789E)
+- `?scene=compare`: propostas históricas A, B, C e D (procedurais) lado a lado
+- `?body=a|b|c|d`: força uma proposta histórica em todos os avatares
 
 ### Controles
 
@@ -73,17 +78,13 @@ npm run dev          # http://localhost:5173
 |---|---|
 | WASD / setas / clique | Andar |
 | Roda do mouse, `+` / `-` | Zoom (somente inteiro) |
-| `V` / `G` | Trocar a proposta do jogador / de todos |
-| `E` | Expressão |
-| `1` `2` | Cabelo, cor do cabelo |
-| `3` `4` `0` | Topo, cor primária, cor secundária |
-| `5` `6` | Pele, parte de baixo |
-| `7` `8` `9` | Boné, óculos, mochila/bolsa |
-| `L` `N` `K` | Luz noturna, ambiente mais claro, modo legibilidade |
+| `C` ou botão **Personalizar** | Editor de avatar (`Esc` fecha) |
+| `L` `N` `K` | Luz noturna, ambiente histórico, modo legibilidade |
+| Só em `?scene=compare`: `V` `G` `E` `1`–`0` | Atalhos históricos de proposta, expressão, itens e cores |
 | `B` `P` `H` | Footprints, caminhos, ocultar HUD |
 
 ## Recursos gráficos e licenciamento
 
-- **Arte:** toda a arte do protótipo (cenário, avatares e itens) é **original e gerada por código** neste repositório (`src/render/art/`). A amostra de arte final da P0.2.1 (`assets/samples/`) também é original, desenhada pixel a pixel em `tools/samples/`. Não há sprites, fontes, texturas ou áudio de terceiros. As imagens em `docs/evidence/` são capturas e exportações desse mesmo código.
+- **Arte:** toda a arte do protótipo é **original**. Os avatares de produção (`assets/avatar/`) foram desenhados pixel a pixel em `tools/art/urban/`, e cada PNG tem origem, autor e licença registrados em `assets/avatar/ASSETS.json`, verificados no CI. O cenário e as propostas históricas são gerados por código (`src/render/art/`). A amostra da P0.2.1 (`assets/samples/`) foi desenhada em `tools/samples/`. Não há sprites, fontes, texturas ou áudio de terceiros. As imagens em `docs/evidence/` são capturas e exportações desse mesmo código.
 - **Dependências:** o PixiJS (runtime) e suas dependências usam licenças MIT, ISC ou BSD. As ferramentas de desenvolvimento (Vite, Vitest, TypeScript) usam MIT ou Apache-2.0, e o `lightningcss` (usado só pelo Vite no build, não distribuído) usa MPL-2.0. Nenhum código de terceiros foi copiado para o repositório.
 - **Licença do projeto:** ainda **não definida**. Até o proprietário decidir, todos os direitos ficam reservados. Nenhuma licença de software foi adicionada.
