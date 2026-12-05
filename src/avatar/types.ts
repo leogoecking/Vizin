@@ -31,6 +31,11 @@ export interface Piece {
   name?: string;
   /** Restringe a peça a alguns corpos (padrão: todos os corpos do item). Ex.: brilho de cabelo só na proposta D. */
   bodies?: string[];
+  /**
+   * Paleta indexada (catálogos PNG): canais cujas cores-chave a peça usa. Uma mesma PNG pode
+   * combinar canais (ex.: boné com copa primária e aba secundária). Padrão: [channel].
+   */
+  channels?: Channel[];
 }
 
 export interface ItemDef {
@@ -49,6 +54,10 @@ export interface ItemDef {
   requiresHairVariant?: string;
   /** Itens ("hair.short") ou tags ("tag:strap") incompatíveis. */
   conflicts?: string[];
+  /** Peças do retrato 96×96 (P0.3). Itens sem retrato não aparecem nele (ex.: calçados). */
+  portrait?: Piece[];
+  /** Variantes do retrato, com as mesmas chaves de `variants`. */
+  portraitVariants?: Record<string, Piece[]>;
 }
 
 export interface BodyDef {
@@ -57,8 +66,25 @@ export interface BodyDef {
   expressions: string[];
 }
 
+/** Origem da arte e modo de cor de um catálogo. */
+export interface CatalogArt {
+  /** 'procedural': sheets geradas por código (propostas históricas A–D). 'png': sprites reais importadas. */
+  source: 'procedural' | 'png';
+  /** 'multiply': tint por multiplicação. 'indexed': troca de cores-chave por rampas (palettes.json). */
+  colorMode: 'multiply' | 'indexed';
+  /** Pasta das PNGs, relativa à raiz do repositório (catálogos PNG). */
+  root?: string;
+}
+
 export interface Catalog {
   schema: string;
+  art?: CatalogArt;
+  /** Slots que todo look precisa ter (o editor não oferece "nenhum"). */
+  requiredSlots?: Slot[];
+  /** Ids antigos -> ids atuais, para carregar aparências salvas com versões anteriores do catálogo. */
+  aliases?: Record<string, string>;
+  /** Retrato (P0.3): quadro único por peça, sempre de frente. */
+  portrait?: { width: number; height: number; layerOrder: LayerId[] };
   frame: { width: number; height: number; pivot: [number, number]; columns: string[] };
   layerOrder: Record<Facing, LayerId[]>;
   palettes: Record<string, string[]>;
@@ -88,6 +114,10 @@ export interface ResolvedLayer {
   row: number;
   /** Espelhar a sprite na horizontal (SW/NW de peças simétricas). */
   mirror: boolean;
-  /** Cor a aplicar por multiplicação, ou null (pré-colorida). */
+  /** Cor a aplicar por multiplicação, ou null (pré-colorida ou indexada). */
   tint: string | null;
+  /** Paleta indexada: cor-base escolhida por canal (a rampa sai de palettes.json). */
+  recolor?: Partial<Record<ColorChannel, string>>;
 }
+
+export type ColorChannel = Exclude<Channel, 'none'>;

@@ -15,8 +15,11 @@ import { AVATAR_RADIUS } from '../../core/world';
 import type { WorldObject } from '../../core/map';
 import type { PixelCanvas } from '../art/pixel';
 import { floorTile, lightTexture, objectArt, tileOutline, wallsArt, type WallArt } from '../art/env';
-import { buildAvatarSheets, shadowCanvas, COLS, FRAME_H, FRAME_W } from '../art/avatar/sheets';
-import { catalog, resolveLayers } from '../../avatar/outfit';
+import { paintSheet, shadowCanvas, COLS, FRAME_H, FRAME_W } from '../art/avatar/sheets';
+import { BODY_SPECS } from '../art/avatar/bodies';
+import { legacyCatalog, requiredSheets, resolveLayers } from '../../avatar/outfit';
+import { RecolorCache, recolorKey } from '../../avatar/composite';
+import { rgbaToCanvas, type AvatarAssets } from '../avatar-assets';
 import type { ResolvedLayer } from '../../avatar/types';
 import { AMBIENT, LEGIBILITY_FLOOR, PAL } from '../art/palette';
 import type { DebugFlags, RenderStats, WorldRenderer } from '../types';
@@ -81,6 +84,61 @@ function mulColor(a: number, b: number): number {
 }
 
 /**
+ * Texturas de avatar: sheets procedurais históricas (tint por multiplicação) e
+ * PNGs de produção (paleta indexada). Cada combinação sheet + cores escolhidas
+ * vira uma textura recolorida uma única vez (cache), recortada em quadros.
+ */
+class AvatarArt {
+  private readonly frames = new Map<string, Texture[][]>();
+  private readonly recolor: RecolorCache | null;
+  recolorMs = 0;
+
+  constructor(private readonly assets: AvatarAssets | null) {
+    this.recolor = assets ? new RecolorCache(assets.palettes, 64) : null;
+  }
+
+  private static slice(base: Texture, rows: number): Texture[][] {
+    return Array.from({ length: rows }, (_, row) =>
+      Array.from({ length: COLS }, (_, col) =>
+        new Texture({ source: base.source, frame: new Rectangle(col * FRAME_W, row * FRAME_H, FRAME_W, FRAME_H) })));
+  }
+
+  /** Sheets procedurais históricas: geradas só quando algum avatar as usa (cena de comparação). */
+  private legacyRows: Map<string, number> | null = null;
+  private procedural(sheet: string): Texture[][] | null {
+    this.legacyRows ??= new Map(legacyCatalog.bodies.flatMap((b) => requiredSheets(b.id, legacyCatalog).map((r) => [r.sheet, r.rows] as const)));
+    const rows = this.legacyRows.get(sheet);
+    if (rows === undefined) return null;
+    const body = sheet.slice(0, sheet.indexOf('/'));
+    const pc = paintSheet(BODY_SPECS[body], sheet.slice(body.length + 1), rows);
+    return AvatarArt.slice(tex(pc), rows);
+  }
+
+  get(L: ResolvedLayer): Texture[][] {
+    const key = recolorKey(L.sheet, L.recolor);
+    let f = this.frames.get(key);
+    if (f) return f;
+    const img = this.assets?.images.get(L.sheet);
+    if (!img) {
+      f = this.procedural(L.sheet) ?? undefined;
+      if (!f) throw new Error(`Sheet ausente: ${L.sheet}`);
+      this.frames.set(key, f);
+      return f;
+    }
+    const t0 = performance.now();
+    const rgba = this.recolor!.get(L.sheet, img, L.recolor);
+    f = AvatarArt.slice(Texture.from(rgbaToCanvas(rgba, img.width, img.height)), img.height / FRAME_H);
+    this.frames.set(key, f);
+    this.recolorMs += performance.now() - t0;
+    return f;
+  }
+
+  get textures(): number {
+    return this.frames.size;
+  }
+}
+
+/**
  * Um avatar = pilha de sprites resolvida pelo catálogo (src/avatar).
  * main: no cenário, escurecido pelo mapa de luz.
  * fx: no passe emissivo. Em modo legibilidade, desenha o avatar já iluminado
@@ -94,10 +152,11 @@ class AvatarView {
   private readonly mainSprites: Sprite[] = [];
   private readonly fxSprites: Sprite[] = [];
   private layers: ResolvedLayer[] = [];
+  private rows: Texture[][][] = [];
   private key = '';
   private litMode: boolean | null = null;
 
-  constructor(private readonly frames: Map<string, Texture[][]>, shadow: Texture) {
+  constructor(private readonly art: AvatarArt, shadow: Texture) {
     const sh = new Sprite(shadow);
     sh.anchor.set(0.5);
     this.main.addChild(sh, this.mainFig);
@@ -119,6 +178,7 @@ class AvatarView {
     if (key !== this.key) {
       this.key = key;
       this.layers = resolveLayers(a.look, a.dir);
+      this.rows = this.layers.map((L) => this.art.get(L));
       this.litMode = null;
     }
     const seq = a.state === 'walk' ? WALK_FRAMES : IDLE_FRAMES;
@@ -129,9 +189,7 @@ class AvatarView {
     this.litMode = lit;
     for (let i = 0; i < n; i++) {
       const L = this.layers[i];
-      const sheet = this.frames.get(L.sheet);
-      if (!sheet) throw new Error(`Sheet ausente: ${L.sheet}`);
-      const t = sheet[L.row][col];
+      const t = this.rows[i][L.row][col];
       const base = hexNum(L.tint);
       const m = this.sprite(this.mainSprites, this.mainFig, i);
       const f = this.sprite(this.fxSprites, this.fxFig, i);
@@ -180,7 +238,7 @@ export class PixiRenderer implements WorldRenderer {
 
   private readonly objectViews = new Map<string, ObjectView>();
   private readonly avatarViews = new Map<string, AvatarView>();
-  private avatarFrames!: Map<string, Texture[][]>;
+  private avatarArt!: AvatarArt;
   private shadowTex!: Texture;
   private hover!: Sprite;
   private target!: Sprite;
@@ -194,7 +252,7 @@ export class PixiRenderer implements WorldRenderer {
 
   private constructor(private readonly app: Application, private readonly playerId: string) {}
 
-  static async create(host: HTMLElement, world: World, playerId: string): Promise<PixiRenderer> {
+  static async create(host: HTMLElement, world: World, playerId: string, assets: AvatarAssets | null = null): Promise<PixiRenderer> {
     // Pixel art: amostragem por vizinho mais próximo em todas as texturas.
     TextureSource.defaultOptions.scaleMode = 'nearest';
     const app = new Application();
@@ -210,7 +268,7 @@ export class PixiRenderer implements WorldRenderer {
     app.ticker.stop();
     host.appendChild(app.canvas);
     const r = new PixiRenderer(app, playerId);
-    r.build(world);
+    r.build(world, assets);
     return r;
   }
 
@@ -220,7 +278,7 @@ export class PixiRenderer implements WorldRenderer {
 
   // ---------- construção da cena ----------
 
-  private build(world: World): void {
+  private build(world: World, assets: AvatarAssets | null): void {
     const map = world.map;
     this.stats.backend = this.app.renderer.name;
 
@@ -253,15 +311,8 @@ export class PixiRenderer implements WorldRenderer {
       }
     }
 
-    // avatar: texturas recortadas das sheets
-    this.avatarFrames = new Map();
-    for (const [key, pc] of buildAvatarSheets(catalog)) {
-      const base = tex(pc);
-      const rows = pc.height / FRAME_H;
-      this.avatarFrames.set(key, Array.from({ length: rows }, (_, row) =>
-        Array.from({ length: COLS }, (_, col) =>
-          new Texture({ source: base.source, frame: new Rectangle(col * FRAME_W, row * FRAME_H, FRAME_W, FRAME_H) }))));
-    }
+    // avatar: PNGs de produção (recoloridas sob demanda) + propostas históricas procedurais
+    this.avatarArt = new AvatarArt(assets);
     this.shadowTex = tex(shadowCanvas());
 
     // marcadores (no passe emissivo: não escurecem e são ocluídos corretamente)
@@ -419,7 +470,7 @@ export class PixiRenderer implements WorldRenderer {
     for (const a of world.avatars.values()) {
       let v = this.avatarViews.get(a.id);
       if (!v) {
-        v = new AvatarView(this.avatarFrames, this.shadowTex);
+        v = new AvatarView(this.avatarArt, this.shadowTex);
         this.avatarViews.set(a.id, v);
         this.sorted.addChild(v.main);
         this.fxSorted.addChild(v.fx);

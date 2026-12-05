@@ -3,9 +3,20 @@
 import type {
   Catalog, Dir, EquippedItem, Facing, ItemDef, LayerId, Look, Piece, ResolvedLayer, Slot,
 } from './types';
-import raw from './catalog.json';
+import legacyRaw from './catalog.json';
+import productionRaw from '../../assets/avatar/catalog.json';
 
-export const catalog = raw as unknown as Catalog;
+/** Catálogo de produção (P0.3): proposta D em PNG reais com paleta indexada. É o que o editor oferece. */
+export const catalog = productionRaw as unknown as Catalog;
+/** Propostas históricas A–D (P0.2/P0.2.1), procedurais com tint. Referência; fora do editor. */
+export const legacyCatalog = legacyRaw as unknown as Catalog;
+
+export const CATALOGS: Catalog[] = [catalog, legacyCatalog];
+
+/** Catálogo que contém o corpo (os ids de corpo são únicos entre catálogos). */
+export function catalogFor(body: string): Catalog {
+  return CATALOGS.find((c) => c.bodies.some((b) => b.id === body)) ?? catalog;
+}
 
 const ID_RE = /^[a-z]+\.[a-z0-9-]+$/;
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
@@ -73,7 +84,7 @@ function conflictsWith(a: ItemDef, b: ItemDef): boolean {
 }
 
 /** Motivo de incompatibilidade de `candidate` com o restante do look, ou null. */
-export function incompatibility(look: Look, candidate: ItemDef, c: Catalog = catalog): string | null {
+export function incompatibility(look: Look, candidate: ItemDef, c: Catalog = catalogFor(look.body)): string | null {
   if (!candidate.bodies.includes(look.body)) return `${candidate.name} não tem arte para o corpo ${look.body}`;
   for (const [slot, eq] of Object.entries(look.items) as [Slot, EquippedItem][]) {
     if (slot === candidate.slot || !eq) continue;
@@ -91,7 +102,7 @@ export function incompatibility(look: Look, candidate: ItemDef, c: Catalog = cat
 }
 
 /** Equipa um item (substitui o do mesmo slot). Não altera o look se for incompatível. */
-export function equip(look: Look, id: string, c: Catalog = catalog): { look: Look; error: string | null } {
+export function equip(look: Look, id: string, c: Catalog = catalogFor(look.body)): { look: Look; error: string | null } {
   const it = item(id, c);
   const err = incompatibility(look, it, c);
   if (err) return { look, error: err };
@@ -107,7 +118,7 @@ export function unequip(look: Look, slot: Slot): Look {
 }
 
 /** Lista de problemas de um look (vazio = válido). */
-export function validateLook(look: Look, c: Catalog = catalog): string[] {
+export function validateLook(look: Look, c: Catalog = catalogFor(look.body)): string[] {
   const errs: string[] = [];
   const body = c.bodies.find((b) => b.id === look.body);
   if (!body) return [`corpo desconhecido ${look.body}`];
@@ -135,16 +146,19 @@ export function facingOf(dir: Dir): Facing {
  * Peças simétricas usam 2 linhas (frente/costas) e espelham em SW/NW;
  * peças assimétricas usam 4 linhas e nunca espelham.
  */
-export function resolveLayers(look: Look, dir: Dir, c: Catalog = catalog): ResolvedLayer[] {
+export function resolveLayers(look: Look, dir: Dir, c: Catalog = catalogFor(look.body)): ResolvedLayer[] {
   const facing = facingOf(dir);
   const mirrored = dir === 'SW' || dir === 'NW';
   const symRow = facing === 'front' ? 0 : 1;
   const out: Array<ResolvedLayer & { order: number; seq: number }> = [];
   const order = c.layerOrder[facing];
   let seq = 0;
-  const push = (layer: LayerId, sheet: string, asym: boolean, tint: string | null) => {
+  const indexed = c.art?.colorMode === 'indexed';
+  const push = (layer: LayerId, sheet: string, asym: boolean, tint: string | null, recolor?: ResolvedLayer['recolor']) => {
     out.push({
-      layer, sheet, tint,
+      layer, sheet,
+      tint: indexed ? null : tint,
+      ...(indexed && recolor && Object.keys(recolor).length ? { recolor } : {}),
       row: asym ? DIR_INDEX[dir] : symRow,
       mirror: asym ? false : mirrored,
       order: order.indexOf(layer),
@@ -152,7 +166,7 @@ export function resolveLayers(look: Look, dir: Dir, c: Catalog = catalog): Resol
     });
   };
 
-  push('body', `${look.body}/body`, false, look.skin);
+  push('body', `${look.body}/body`, false, look.skin, { skin: look.skin });
   if (facing === 'front') push('face', `${look.body}/expr.${look.expression}`, false, null);
 
   const head = look.items.head ? item(look.items.head.id, c) : null;
@@ -171,7 +185,7 @@ export function resolveLayers(look: Look, dir: Dir, c: Catalog = catalog): Resol
           : p.channel === 'hair' ? look.hairColor
             : p.channel === 'none' ? null
               : eq.colors?.[p.channel] ?? it.colors?.[p.channel]?.default ?? null;
-      push(p.layer, sheetId(look.body, it, p), it.asymmetric, tint);
+      push(p.layer, sheetId(look.body, it, p), it.asymmetric, tint, recolorOf(look, it, eq, p));
     }
   }
   // Ordem por camada; dentro da mesma camada, a ordem das peças no catálogo.
@@ -180,7 +194,7 @@ export function resolveLayers(look: Look, dir: Dir, c: Catalog = catalog): Resol
 }
 
 /** Todas as sheets que o catálogo exige para um corpo (para geração/exportação). */
-export function requiredSheets(body: string, c: Catalog = catalog): Array<{ sheet: string; item: ItemDef | null; piece: Piece | null; rows: number }> {
+export function requiredSheets(body: string, c: Catalog = catalogFor(body)): Array<{ sheet: string; item: ItemDef | null; piece: Piece | null; rows: number }> {
   const b = c.bodies.find((x) => x.id === body);
   if (!b) return [];
   const out: Array<{ sheet: string; item: ItemDef | null; piece: Piece | null; rows: number }> = [
@@ -192,6 +206,62 @@ export function requiredSheets(body: string, c: Catalog = catalog): Array<{ shee
     for (const p of [...it.pieces, ...Object.values(it.variants ?? {}).flat()]) {
       if (p.bodies && !p.bodies.includes(body)) continue;
       out.push({ sheet: sheetId(body, it, p), item: it, piece: p, rows: it.asymmetric ? 4 : 2 });
+    }
+  }
+  return out;
+}
+
+/** Paleta indexada: cor-base escolhida para cada canal usado pela peça. */
+function recolorOf(look: Look, it: ItemDef, eq: EquippedItem, p: Piece): ResolvedLayer['recolor'] {
+  const out: NonNullable<ResolvedLayer['recolor']> = {};
+  for (const ch of p.channels ?? [p.channel]) {
+    if (ch === 'none') continue;
+    const v = ch === 'skin' ? look.skin : ch === 'hair' ? look.hairColor : eq.colors?.[ch] ?? it.colors?.[ch]?.default;
+    if (v) out[ch] = v;
+  }
+  return out;
+}
+
+/** Peças do retrato 96×96, do fundo para a frente (sempre de frente, sem espelho). */
+export function resolvePortraitLayers(look: Look, c: Catalog = catalogFor(look.body)): ResolvedLayer[] {
+  if (!c.portrait) return [];
+  const order = c.portrait.layerOrder;
+  const indexed = c.art?.colorMode === 'indexed';
+  const out: Array<ResolvedLayer & { order: number; seq: number }> = [];
+  let seq = 0;
+  const push = (layer: LayerId, sheet: string, tint: string | null, recolor?: ResolvedLayer['recolor']) => {
+    if (!order.includes(layer)) return;
+    out.push({ layer, sheet, row: 0, mirror: false, tint: indexed ? null : tint, ...(indexed && recolor && Object.keys(recolor).length ? { recolor } : {}), order: order.indexOf(layer), seq: seq++ });
+  };
+  push('body', `${look.body}/portrait/body`, look.skin, { skin: look.skin });
+  push('face', `${look.body}/portrait/expr.${look.expression}`, null);
+  const head = look.items.head ? item(look.items.head.id, c) : null;
+  for (const slot of Object.keys(look.items) as Slot[]) {
+    const eq = look.items[slot];
+    if (!eq) continue;
+    const it = item(eq.id, c);
+    let pieces = it.portrait ?? [];
+    if (slot === 'hair' && head?.requiresHairVariant && it.portraitVariants?.[head.requiresHairVariant]) {
+      pieces = it.portraitVariants[head.requiresHairVariant];
+    }
+    for (const p of pieces) push(p.layer, `${look.body}/portrait/${it.id}.${pieceName(p)}`, null, recolorOf(look, it, eq, p));
+  }
+  out.sort((a, b) => a.order - b.order || a.seq - b.seq);
+  return out.map(({ order: _o, seq: _s, ...r }) => r);
+}
+
+/** Retratos exigidos por um corpo (catálogos com retrato). */
+export function requiredPortraits(body: string, c: Catalog = catalogFor(body)): Array<{ sheet: string; item: ItemDef | null; piece: Piece | null }> {
+  const b = c.bodies.find((x) => x.id === body);
+  if (!b || !c.portrait) return [];
+  const out: Array<{ sheet: string; item: ItemDef | null; piece: Piece | null }> = [
+    { sheet: `${body}/portrait/body`, item: null, piece: null },
+    ...b.expressions.map((e) => ({ sheet: `${body}/portrait/expr.${e}`, item: null, piece: null })),
+  ];
+  for (const it of c.items) {
+    if (!it.bodies.includes(body)) continue;
+    for (const p of [...(it.portrait ?? []), ...Object.values(it.portraitVariants ?? {}).flat()]) {
+      out.push({ sheet: `${body}/portrait/${it.id}.${pieceName(p)}`, item: it, piece: p });
     }
   }
   return out;
