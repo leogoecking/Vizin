@@ -19,13 +19,13 @@ const WHITE = 0xffffff;
 
 // ---------- utilitários ----------
 
-function inEllipse(x: number, y: number, cx: number, cy: number, rx: number, ry: number): boolean {
+export function inEllipse(x: number, y: number, cx: number, cy: number, rx: number, ry: number): boolean {
   const dx = (x + 0.5 - cx) / rx;
   const dy = (y + 0.5 - cy) / ry;
   return dx * dx + dy * dy <= 1;
 }
 
-function region(pc: PixelCanvas, test: (x: number, y: number) => boolean, color: (x: number, y: number) => number | null): void {
+export function region(pc: PixelCanvas, test: (x: number, y: number) => boolean, color: (x: number, y: number) => number | null): void {
   for (let y = 0; y < pc.height; y++) {
     for (let x = 0; x < pc.width; x++) {
       if (!test(x, y)) continue;
@@ -52,14 +52,14 @@ function torsoFill(pc: PixelCanvas, c: Ctx, top: number, bottom: number, extra: 
 }
 
 /** Máscara do rosto (vista de frente): região que cabelo não deve cobrir. */
-function faceMask(c: Ctx, x: number, y: number, fringe: number): boolean {
+export function faceMask(c: Ctx, x: number, y: number, fringe: number): boolean {
   const { a } = c;
   if (!a.front) return false;
   return y > fringe && inEllipse(x, y, a.face.cx, a.face.eyeY + 2, a.head.rx * 0.78, a.head.ry * 0.78);
 }
 
 /** Lado do personagem na tela. Frente: direita do personagem = esquerda da tela. */
-function charRightIsScreenLeft(c: Ctx): boolean {
+export function charRightIsScreenLeft(c: Ctx): boolean {
   return c.dir === 'SE' || c.dir === 'SW';
 }
 
@@ -150,7 +150,45 @@ export function paintExpression(expr: string): Painter {
 
 // ---------- cabelo ----------
 
-function hairColorAt(c: Ctx, x: number, y: number): number {
+/** Distância da franja até a linha dos olhos (rostos expressivos têm sobrancelha mais alta). */
+function fringeOffset(spec: BodySpec): number {
+  return spec.eyes === 'big' || spec.eyes === 'expressive' ? 4 : 3;
+}
+
+/** Rampa de cabelo da proposta D: brilho, base, sombra, sombra profunda. */
+export const HAIR_RAMP_D = [0xffffff, 0xd6d6d6, 0xa6a6a6, 0x767676] as const;
+
+/** Sombreamento refinado (D): luz de cima/esquerda, faixa de brilho na coroa, mechas ou cachos. */
+function hairToneRefined(c: Ctx, x: number, y: number, curly: boolean): number {
+  const [H, B, S, Dp] = HAIR_RAMP_D;
+  const { cx, cy, rx, ry } = c.a.head;
+  const u = (x + 0.5 - cx) / rx;
+  const v = (y + 0.5 - cy) / ry;
+  let tone: number = B;
+  if (u > 0.4 || v > 0.35) tone = S;
+  if (u > 0.8 && v > -0.1) tone = Dp;
+  const darker = (t: number) => (t === H ? B : t === B ? S : Dp);
+  if (curly) {
+    // cachos: células 3×3 em quincôncio, brilho no canto superior esquerdo e sombra no inferior direito
+    const row = Math.floor(y / 3);
+    const lx = (((x + (row % 2) * 1.5) % 3) + 3) % 3;
+    const ly = ((y % 3) + 3) % 3;
+    if (lx < 1 && ly < 1) return tone === B ? H : B;
+    if (lx >= 2 && ly >= 2) return darker(tone);
+    return tone;
+  }
+  if ((u + 0.25) ** 2 / 0.3 + (v + 0.6) ** 2 / 0.05 <= 1) tone = H; // faixa de brilho
+  if ((((x * 2 - y) % 5) + 5) % 5 === 0 && v < 0.5) tone = darker(tone); // mechas
+  return tone;
+}
+
+/** Tom de cabelo de uma proposta (usado também pelos pintores refinados). */
+export function hairToneOf(c: Ctx, x: number, y: number, curly = false): number {
+  return hairColorAt(c, x, y, curly);
+}
+
+function hairColorAt(c: Ctx, x: number, y: number, curly = false): number {
+  if (c.spec.refined) return hairToneRefined(c, x, y, curly);
   const [M, S, D] = c.spec.tones;
   const { cx, cy, rx } = c.a.head;
   if (x > cx + rx * 0.45) return S;
@@ -159,12 +197,12 @@ function hairColorAt(c: Ctx, x: number, y: number): number {
   return M;
 }
 
-const hairShortRegion = (c: Ctx) => (x: number, y: number) => {
+export const hairShortRegion = (c: Ctx) => (x: number, y: number) => {
   const { a } = c;
   const { cx, cy, rx, ry } = a.head;
   if (!inEllipse(x, y, cx, cy - 1, rx + 1, ry + 1)) return false;
   if (!a.front) return y <= cy + ry * 0.55;
-  const fringe = a.face.eyeY - (c.spec.eyes === 'big' ? 4 : 3);
+  const fringe = a.face.eyeY - fringeOffset(c.spec);
   // lado oposto ao rosto (nuca/lateral) desce mais
   // (limite recuado: com o contorno, precisa sobrar pele antes do olho mais distante)
   const farSide = a.face.cx > cx ? x < cx - rx * 0.62 : x >= cx + rx * 0.62;
@@ -179,7 +217,7 @@ export const paintHairShortUnderHat: Painter = (pc, c) => {
   region(pc, (x, y) => test(x, y) && y > c.a.capY, (x, y) => hairColorAt(c, x, y));
 };
 
-function curlyBlob(c: Ctx, x: number, y: number): boolean {
+export function curlyBlob(c: Ctx, x: number, y: number): boolean {
   const { cx, cy, rx, ry } = c.a.head;
   const ox = c.a.front ? (c.a.face.cx > cx ? -1 : 1) : 0;
   // volume proporcional à cabeça (cabe no quadro em todas as propostas)
@@ -198,16 +236,16 @@ function curlyBlob(c: Ctx, x: number, y: number): boolean {
 
 export const paintHairCurlyFront: Painter = (pc, c) => {
   const { a } = c;
-  const fringe = a.face.eyeY - (c.spec.eyes === 'big' ? 4 : 3);
+  const fringe = a.face.eyeY - fringeOffset(c.spec);
   region(pc, (x, y) => curlyBlob(c, x, y) && !faceMask(c, x, y, fringe) && y <= a.head.cy + a.head.ry * (a.front ? 0.45 : 0.8),
-    (x, y) => ((x * 3 + y * 5) % 11 === 0 ? c.spec.tones[1] : hairColorAt(c, x, y)));
+    (x, y) => (c.spec.refined ? hairColorAt(c, x, y, true) : (x * 3 + y * 5) % 11 === 0 ? c.spec.tones[1] : hairColorAt(c, x, y)));
 };
 
 export const paintHairCurlyBack: Painter = (pc, c) => {
   if (!c.a.front) return;
   const { cx, cy, rx, ry } = c.a.head;
   const ox = c.a.face.cx > cx ? -1 : 1;
-  region(pc, (x, y) => inEllipse(x, y, cx + ox, cy + 1, rx * 1.35, ry * 1.15), () => c.spec.tones[2]);
+  region(pc, (x, y) => inEllipse(x, y, cx + ox, cy + 1, rx * 1.35, ry * 1.15), () => (c.spec.refined ? HAIR_RAMP_D[3] : c.spec.tones[2]));
 };
 
 export const paintHairCurlyUnderHat: Painter = (pc, c) => {
@@ -215,7 +253,7 @@ export const paintHairCurlyUnderHat: Painter = (pc, c) => {
   // sob o boné o cabelo só aparece nas laterais e na nuca: a testa fica livre
   const fringe = a.capY;
   region(pc, (x, y) => curlyBlob(c, x, y) && y > a.capY && !faceMask(c, x, y, fringe) && y <= a.head.cy + a.head.ry * (a.front ? 0.45 : 0.8),
-    (x, y) => hairColorAt(c, x, y));
+    (x, y) => hairColorAt(c, x, y, true));
 };
 
 /** Assimétrico: risca do lado esquerdo do personagem, franja caindo para a direita dele. */
@@ -223,7 +261,7 @@ export const paintHairSidepartFront: Painter = (pc, c) => {
   const { a } = c;
   const { cx, cy, rx, ry } = a.head;
   const rightOnLeft = charRightIsScreenLeft(c);
-  const fringeBase = a.face.eyeY - (c.spec.eyes === 'big' ? 4 : 3);
+  const fringeBase = a.face.eyeY - fringeOffset(c.spec);
   const partX = a.front ? (rightOnLeft ? cx + rx * 0.35 : cx - rx * 0.35) : (rightOnLeft ? cx + rx * 0.35 : cx - rx * 0.35);
   region(pc, (x, y) => {
     const crown = inEllipse(x, y, cx, cy - 1, rx + 1.5, ry + 1);

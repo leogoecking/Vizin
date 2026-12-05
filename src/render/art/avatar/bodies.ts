@@ -2,7 +2,7 @@
 // Quadro 48×64, origem no canto superior esquerdo, pivô (24, 62) = pés no chão.
 // Todas as coordenadas abaixo são da vista de frente (SE), sem espelhamento.
 
-export type EyeStyle = 'big' | 'small' | 'block';
+export type EyeStyle = 'big' | 'small' | 'block' | 'expressive';
 export type OutlineStyle = 'dark' | 'selout' | 'bold';
 
 export interface BodySpec {
@@ -24,6 +24,8 @@ export interface BodySpec {
   shoeH: number;
   /** Folga das roupas em px (C = oversized). */
   ease: number;
+  /** Usa os pintores refinados da P0.2.1 (volume, 3/4, brilho de cabelo). A, B e C ficam como na P0.2. */
+  refined?: boolean;
 }
 
 export const BODY_SPECS: Record<string, BodySpec> = {
@@ -47,6 +49,15 @@ export const BODY_SPECS: Record<string, BodySpec> = {
     shoulderY: 27, shoulderHW: 10, waistHW: 9, hipY: 43, hipHW: 8,
     legs: { xl: 18, xr: 25, w: 5 }, arms: { w: 4, len: 13, hand: 3, gap: 0 },
     faceShift: 2, eyes: 'block', outline: 'bold', tones: [0xffffff, 0xcdcdcd, 0x8a8a8a], shoeH: 4, ease: 2,
+  },
+  // D — Urban Fashion (P0.2.1): proporções de B um pouco mais compactas (~1:3,6), rosto expressivo
+  // de A em 3/4, streetwear de C com ombros contidos, contorno escuro neutro.
+  d: {
+    id: 'd', head: { cy: 15, rx: 7.5, ry: 7.5 }, neck: { w: 4 },
+    shoulderY: 24, shoulderHW: 7, waistHW: 5, hipY: 39, hipHW: 6,
+    legs: { xl: 19, xr: 25, w: 4 }, arms: { w: 3, len: 14, hand: 2, gap: 0 },
+    faceShift: 2, eyes: 'expressive', outline: 'dark', tones: [0xffffff, 0xcccccc, 0x959595], shoeH: 3, ease: 1,
+    refined: true,
   },
 };
 

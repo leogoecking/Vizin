@@ -30,4 +30,7 @@ export interface WorldRenderer {
   /** Sincroniza o estado do mundo e desenha um quadro. */
   render(world: World, dt: number): void;
   readonly stats: RenderStats;
+  /** Cor ambiente do mapa de luz (multiplicação). */
+  readonly ambient: number;
+  setAmbient(color: number): void;
 }

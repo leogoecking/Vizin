@@ -10,12 +10,14 @@ import type { WorldRenderer } from './render/types';
 import { catalog, equip, unequip } from './avatar/outfit';
 import type { Look, Slot } from './avatar/types';
 import { COMPARE_LOOKS, COMPARE_ROWS } from './showcase';
+import { AMBIENT, AMBIENT_SOFT } from './render/art/palette';
 
 const params = new URLSearchParams(location.search);
 const NPCS = Math.max(0, Number(params.get('npcs') ?? 2));
 const SEED = Number(params.get('seed') ?? 7);
 const BODY = params.get('body'); // força a proposta de todos os avatares
 const SCENE = params.get('scene');
+const AMBIENT_PARAM = params.get('ambient'); // 'soft' = variação mais clara em avaliação (P0.2.1)
 
 function mulberry32(a: number) {
   return () => {
@@ -46,7 +48,7 @@ function randomLook(): Look {
 
 const world = new World(createTestRoom());
 let playerLook: Look = {
-  body: BODY ?? 'a', skin: catalog.palettes.skin[3], hairColor: catalog.palettes.hair[0], expression: 'neutral', items: {},
+  body: BODY ?? (SCENE === 'compare' ? 'd' : 'a'), skin: catalog.palettes.skin[3], hairColor: catalog.palettes.hair[0], expression: 'neutral', items: {},
 };
 for (const id of ['hair.curly', 'top.hoodie', 'bottom.jeans', 'shoes.sneakers']) playerLook = equip(playerLook, id).look;
 const player = world.spawnAvatar('player', SCENE === 'compare' ? { x: 1, y: 9 } : { x: 8, y: 6 }, playerLook, 'SW');
@@ -71,6 +73,7 @@ if (SCENE === 'compare') {
 const bots = new Wanderers(world, npcIds, rand);
 
 const renderer: WorldRenderer = await PixiRenderer.create(document.getElementById('app')!, world, player.id);
+if (AMBIENT_PARAM === 'soft') renderer.setAmbient(AMBIENT_SOFT);
 
 new InputController({
   target: renderer.canvas,
@@ -142,6 +145,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyP': renderer.debug.paths = !renderer.debug.paths; break;
     case 'KeyL': renderer.debug.lighting = !renderer.debug.lighting; break;
     case 'KeyK': renderer.debug.legibility = !renderer.debug.legibility; break;
+    case 'KeyN': renderer.setAmbient(renderer.ambient === AMBIENT ? AMBIENT_SOFT : AMBIENT); break;
     case 'KeyH': hud.classList.toggle('hidden'); break;
     case 'Equal': case 'NumpadAdd': renderer.zoomBy(1); break;
     case 'Minus': case 'NumpadSubtract': renderer.zoomBy(-1); break;
@@ -193,15 +197,15 @@ function frame(now: number) {
     const body = catalog.bodies.find((b) => b.id === player.look.body)!;
     const d = renderer.debug;
     hud.innerHTML = `
-      <div><b>Vizin</b> · P0.2 Avatar Foundation</div>
+      <div><b>Vizin</b> · P0.2.1 Avatar Art Refinement</div>
       <div>Proposta <b>${body.id.toUpperCase()}</b> — ${body.name} · expressão ${player.look.expression}</div>
       <div class="muted">${itemsSummary(player.look)}</div>
       ${message ? `<div class="warn">${message}</div>` : ''}
-      <div class="muted" style="margin-top:4px">${p.fps.toFixed(0)} fps · p95 ${p.frameP95Ms.toFixed(1)} ms · ${p.avatars} avatares · zoom ${p.zoom}× · luz ${d.lighting ? 'noite' : 'clara'}${d.lighting ? ` · legibilidade ${d.legibility ? 'on' : 'off'}` : ''}</div>
+      <div class="muted" style="margin-top:4px">${p.fps.toFixed(0)} fps · p95 ${p.frameP95Ms.toFixed(1)} ms · ${p.avatars} avatares · zoom ${p.zoom}× · luz ${d.lighting ? (renderer.ambient === AMBIENT ? 'noite' : 'noite suave') : 'clara'}${d.lighting ? ` · legibilidade ${d.legibility ? 'on' : 'off'}` : ''}</div>
       <div style="margin-top:6px"><span class="k">WASD</span>/<span class="k">↑↓←→</span>/clique andar · roda/<span class="k">+</span><span class="k">-</span> zoom</div>
       <div><span class="k">V</span> proposta · <span class="k">G</span> todos → próxima · <span class="k">E</span> expressão</div>
       <div><span class="k">1</span> cabelo <span class="k">2</span> cor <span class="k">3</span> topo <span class="k">4</span> cor <span class="k">0</span> cor 2 <span class="k">5</span> pele <span class="k">6</span> baixo</div>
-      <div><span class="k">7</span> boné <span class="k">8</span> óculos <span class="k">9</span> mochila/bolsa · <span class="k">L</span> luz <span class="k">K</span> legibilidade <span class="k">B</span> <span class="k">P</span> <span class="k">H</span></div>`;
+      <div><span class="k">7</span> boné <span class="k">8</span> óculos <span class="k">9</span> mochila/bolsa · <span class="k">L</span> luz <span class="k">N</span> ambiente <span class="k">K</span> legibilidade <span class="k">B</span> <span class="k">P</span> <span class="k">H</span></div>`;
   }
   requestAnimationFrame(frame);
 }
