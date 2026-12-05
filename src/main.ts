@@ -7,17 +7,24 @@ import { InputController } from './input/input';
 import { Wanderers } from './input/bots';
 import { PixiRenderer } from './render/pixi/PixiRenderer';
 import type { WorldRenderer } from './render/types';
-import { catalog, equip, unequip } from './avatar/outfit';
+import { catalog as production, catalogFor, equip, legacyCatalog, unequip } from './avatar/outfit';
 import type { Look, Slot } from './avatar/types';
+import { randomLook as randomProductionLook } from './avatar/looks';
+import { browserStorage, loadLook, saveLook } from './avatar/persistence';
 import { COMPARE_LOOKS, COMPARE_ROWS } from './showcase';
-import { AMBIENT, AMBIENT_SOFT } from './render/art/palette';
+import { AMBIENT, AMBIENT_P02 } from './render/art/palette';
+import { loadAvatarAssets } from './render/avatar-assets';
+import { AvatarEditor } from './editor/editor';
+import { AvatarPreview } from './editor/preview';
 
 const params = new URLSearchParams(location.search);
 const NPCS = Math.max(0, Number(params.get('npcs') ?? 2));
 const SEED = Number(params.get('seed') ?? 7);
-const BODY = params.get('body'); // força a proposta de todos os avatares
-const SCENE = params.get('scene');
-const AMBIENT_PARAM = params.get('ambient'); // 'soft' = variação mais clara em avaliação (P0.2.1)
+const BODY = params.get('body'); // força uma proposta histórica (a|b|c|d) em todos os avatares
+const SCENE = params.get('scene'); // 'compare': propostas históricas lado a lado
+const AMBIENT_PARAM = params.get('ambient'); // 'p02' = ambiente histórico mais escuro
+const LEGACY = SCENE === 'compare' || (BODY !== null && legacyCatalog.bodies.some((b) => b.id === BODY));
+const catalog = LEGACY ? legacyCatalog : production;
 
 function mulberry32(a: number) {
   return () => {
@@ -33,7 +40,7 @@ const pick = <T,>(arr: readonly T[]) => arr[Math.floor(rand() * arr.length)];
 const ids = (slot: Slot) => catalog.items.filter((i) => i.slot === slot).map((i) => i.id);
 const BODIES = catalog.bodies.map((b) => b.id);
 
-function randomLook(): Look {
+function randomLegacyLook(): Look {
   let look: Look = {
     body: BODY ?? pick(BODIES), skin: pick(catalog.palettes.skin), hairColor: pick(catalog.palettes.hair),
     expression: 'neutral', items: {},
@@ -45,12 +52,25 @@ function randomLook(): Look {
   }
   return look;
 }
+const randomLook = (): Look => (LEGACY ? randomLegacyLook() : randomProductionLook(rand));
+
+// Arte de produção: PNGs indexadas (carregadas antes do mundo aparecer).
+const assets = await loadAvatarAssets().catch((e: Error) => {
+  document.getElementById('hud')!.innerHTML = `<div class="warn">Não foi possível carregar a arte do avatar: ${e.message}</div>`;
+  throw e;
+});
+const storage = browserStorage();
+const loaded = loadLook(storage);
+if (loaded.issues.length) console.info('[vizin] aparência salva:', loaded.status, loaded.issues);
 
 const world = new World(createTestRoom());
-let playerLook: Look = {
-  body: BODY ?? (SCENE === 'compare' ? 'd' : 'a'), skin: catalog.palettes.skin[3], hairColor: catalog.palettes.hair[0], expression: 'neutral', items: {},
-};
-for (const id of ['hair.curly', 'top.hoodie', 'bottom.jeans', 'shoes.sneakers']) playerLook = equip(playerLook, id).look;
+let playerLook: Look;
+if (LEGACY) {
+  playerLook = { body: BODY ?? 'd', skin: catalog.palettes.skin[3], hairColor: catalog.palettes.hair[0], expression: 'neutral', items: {} };
+  for (const id of ['hair.curly', 'top.hoodie', 'bottom.jeans', 'shoes.sneakers']) playerLook = equip(playerLook, id).look;
+} else {
+  playerLook = loaded.look;
+}
 const player = world.spawnAvatar('player', SCENE === 'compare' ? { x: 1, y: 9 } : { x: 8, y: 6 }, playerLook, 'SW');
 
 const npcIds: string[] = [];
@@ -72,10 +92,12 @@ if (SCENE === 'compare') {
 }
 const bots = new Wanderers(world, npcIds, rand);
 
-const renderer: WorldRenderer = await PixiRenderer.create(document.getElementById('app')!, world, player.id);
-if (AMBIENT_PARAM === 'soft') renderer.setAmbient(AMBIENT_SOFT);
+const renderer: WorldRenderer = await PixiRenderer.create(document.getElementById('app')!, world, player.id, assets);
+if (AMBIENT_PARAM === 'p02') renderer.setAmbient(AMBIENT_P02);
 
-new InputController({
+let editor: AvatarEditor | null = null;
+const input = new InputController({
+  enabled: () => editor === null,
   target: renderer.canvas,
   pickTile: (x, y) => renderer.pickTile(x, y),
   commands: {
@@ -86,7 +108,48 @@ new InputController({
   onHover: (t) => renderer.setHover(t),
 });
 
-// ---- customização (atalhos de demonstração; não é um editor) ----
+// ---- editor de avatar + retrato no HUD ----
+const preview = new AvatarPreview(assets);
+const meBtn = document.createElement('button');
+meBtn.className = 'vz-me';
+meBtn.type = 'button';
+meBtn.setAttribute('aria-haspopup', 'dialog');
+const meCanvas = document.createElement('canvas');
+meCanvas.setAttribute('aria-hidden', 'true');
+const meText = document.createElement('span');
+meText.innerHTML = 'Personalizar<small>Seu visual · C</small>';
+meBtn.append(meCanvas, meText);
+const refreshMe = () => preview.drawPortrait(meCanvas, player.look);
+if (!LEGACY) {
+  document.body.append(meBtn);
+  refreshMe();
+}
+
+function openEditor() {
+  if (editor || LEGACY) return;
+  input.release();
+  world.setIntent(player.id, { x: 0, y: 0 });
+  meBtn.inert = true;
+  editor = new AvatarEditor({
+    assets,
+    look: player.look,
+    onSave: (look) => {
+      const r = saveLook(storage, look);
+      player.look = look; // vale na sessão mesmo se o navegador bloquear o armazenamento
+      refreshMe();
+      return r.ok ? null : `${r.error}. O visual vale nesta sessão.`;
+    },
+    onClose: (look) => {
+      player.look = look;
+      refreshMe();
+      meBtn.inert = false;
+      editor = null;
+    },
+  });
+}
+meBtn.onclick = openEditor;
+
+// ---- atalhos da comparação histórica (?scene=compare ou ?body=a|b|c|d) ----
 let message = '';
 const cycle = <T,>(arr: readonly T[], cur: T | undefined) => arr[(arr.indexOf(cur as T) + 1) % arr.length];
 
@@ -121,9 +184,13 @@ function cycleColor(channel: 'primary' | 'secondary', slots: Slot[]) {
 }
 
 const hud = document.getElementById('hud')!;
+const LEGACY_KEYS = new Set(['KeyV', 'KeyG', 'KeyE', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0']);
 window.addEventListener('keydown', (e) => {
+  if (editor) return;
   const L = player.look;
+  if (LEGACY_KEYS.has(e.code) && !LEGACY) return; // fora da comparação, a customização é no editor
   switch (e.code) {
+    case 'KeyC': openEditor(); break;
     case 'KeyV': setLook({ ...L, body: cycle(BODIES, L.body) }); break;
     case 'KeyG': { // todos os avatares para a próxima proposta (comparação em condições iguais)
       const b = cycle(BODIES, L.body);
@@ -145,7 +212,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyP': renderer.debug.paths = !renderer.debug.paths; break;
     case 'KeyL': renderer.debug.lighting = !renderer.debug.lighting; break;
     case 'KeyK': renderer.debug.legibility = !renderer.debug.legibility; break;
-    case 'KeyN': renderer.setAmbient(renderer.ambient === AMBIENT ? AMBIENT_SOFT : AMBIENT); break;
+    case 'KeyN': renderer.setAmbient(renderer.ambient === AMBIENT ? AMBIENT_P02 : AMBIENT); break;
     case 'KeyH': hud.classList.toggle('hidden'); break;
     case 'Equal': case 'NumpadAdd': renderer.zoomBy(1); break;
     case 'Minus': case 'NumpadSubtract': renderer.zoomBy(-1); break;
@@ -174,7 +241,7 @@ function perf() {
 }
 
 function itemsSummary(l: Look): string {
-  return Object.values(l.items).map((eq) => catalog.items.find((i) => i.id === eq!.id)!.name).join(' · ');
+  return Object.values(l.items).map((eq) => catalogFor(l.body).items.find((i) => i.id === eq!.id)!.name).join(' · ');
 }
 
 function frame(now: number) {
@@ -194,22 +261,21 @@ function frame(now: number) {
   if (hudTimer <= 0) {
     hudTimer = 0.25;
     const p = perf();
-    const body = catalog.bodies.find((b) => b.id === player.look.body)!;
+    const body = catalogFor(player.look.body).bodies.find((b) => b.id === player.look.body)!;
     const d = renderer.debug;
+    const lightLabel = d.lighting ? (renderer.ambient === AMBIENT ? 'noite' : 'noite P0.2') : 'clara';
     hud.innerHTML = `
-      <div><b>Vizin</b> · P0.2.1 Avatar Art Refinement</div>
-      <div>Proposta <b>${body.id.toUpperCase()}</b> — ${body.name} · expressão ${player.look.expression}</div>
-      <div class="muted">${itemsSummary(player.look)}</div>
+      <div><b>Vizin</b> · P0.3 Avatar Customization</div>
+      <div>${LEGACY ? `Proposta histórica <b>${body.id.toUpperCase()}</b> — ` : ''}${body.name} · ${itemsSummary(player.look)}</div>
       ${message ? `<div class="warn">${message}</div>` : ''}
-      <div class="muted" style="margin-top:4px">${p.fps.toFixed(0)} fps · p95 ${p.frameP95Ms.toFixed(1)} ms · ${p.avatars} avatares · zoom ${p.zoom}× · luz ${d.lighting ? (renderer.ambient === AMBIENT ? 'noite' : 'noite suave') : 'clara'}${d.lighting ? ` · legibilidade ${d.legibility ? 'on' : 'off'}` : ''}</div>
-      <div style="margin-top:6px"><span class="k">WASD</span>/<span class="k">↑↓←→</span>/clique andar · roda/<span class="k">+</span><span class="k">-</span> zoom</div>
-      <div><span class="k">V</span> proposta · <span class="k">G</span> todos → próxima · <span class="k">E</span> expressão</div>
-      <div><span class="k">1</span> cabelo <span class="k">2</span> cor <span class="k">3</span> topo <span class="k">4</span> cor <span class="k">0</span> cor 2 <span class="k">5</span> pele <span class="k">6</span> baixo</div>
-      <div><span class="k">7</span> boné <span class="k">8</span> óculos <span class="k">9</span> mochila/bolsa · <span class="k">L</span> luz <span class="k">N</span> ambiente <span class="k">K</span> legibilidade <span class="k">B</span> <span class="k">P</span> <span class="k">H</span></div>`;
+      <div class="muted" style="margin-top:4px">${p.fps.toFixed(0)} fps · p95 ${p.frameP95Ms.toFixed(1)} ms · ${p.avatars} avatares · zoom ${p.zoom}× · luz ${lightLabel}${d.lighting ? ` · legibilidade ${d.legibility ? 'on' : 'off'}` : ''}</div>
+      <div style="margin-top:6px"><span class="k">WASD</span>/<span class="k">↑↓←→</span>/clique andar · roda/<span class="k">+</span><span class="k">-</span> zoom${LEGACY ? '' : ' · <span class="k">C</span> personalizar'}</div>
+      ${LEGACY ? `<div><span class="k">V</span> proposta · <span class="k">G</span> todos → próxima · <span class="k">E</span> expressão · <span class="k">1</span>–<span class="k">0</span> itens e cores</div>` : ''}
+      <div><span class="k">L</span> luz <span class="k">N</span> ambiente <span class="k">K</span> legibilidade <span class="k">B</span> <span class="k">P</span> <span class="k">H</span></div>`;
   }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Ganchos para validação automatizada no navegador.
-Object.assign(window, { __vizin: { world, renderer, perf, player, catalog, equip } });
+Object.assign(window, { __vizin: { world, renderer, perf, player, catalog, equip, assets, openEditor, editor: () => editor } });
