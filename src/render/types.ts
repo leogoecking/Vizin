@@ -33,4 +33,9 @@ export interface WorldRenderer {
   /** Cor ambiente do mapa de luz (multiplicação). */
   readonly ambient: number;
   setAmbient(color: number): void;
+  /** Móvel interativo sob o ponteiro (salas declarativas); null se nenhum. */
+  pickFurniture(clientX: number, clientY: number): string | null;
+  setHighlight(id: string | null): void;
+  /** Grade (+ altura em px de mundo) -> coordenadas de cliente, para rótulos DOM. */
+  toClient(gx: number, gy: number, z?: number): Vec2;
 }

@@ -1,0 +1,1313 @@
+{
+  "schema": "vizin.furniture/0.1",
+  "root": "assets/world",
+  "tile": {
+    "width": 64,
+    "height": 32
+  },
+  "wall": {
+    "height": 104,
+    "thickness": 6
+  },
+  "floors": [
+    {
+      "id": "taco",
+      "name": "Taco de madeira",
+      "sprite": "floors/taco",
+      "variants": 3
+    },
+    {
+      "id": "ladrilho",
+      "name": "Ladrilho hidráulico",
+      "sprite": "floors/ladrilho",
+      "variants": 2
+    },
+    {
+      "id": "cimento",
+      "name": "Cimento queimado",
+      "sprite": "floors/cimento",
+      "variants": 3
+    },
+    {
+      "id": "deck",
+      "name": "Deck de madeira",
+      "sprite": "floors/deck",
+      "variants": 3
+    }
+  ],
+  "walls": [
+    {
+      "id": "brick",
+      "name": "Tijolinho aparente",
+      "sprite": {
+        "N": "walls/brick.N",
+        "W": "walls/brick.W"
+      },
+      "variants": 3,
+      "height": 104,
+      "cap": "#B0A092",
+      "anchor": {
+        "N": [
+          2,
+          139
+        ],
+        "W": [
+          40,
+          139
+        ]
+      }
+    },
+    {
+      "id": "plaster",
+      "name": "Parede pintada com lambri",
+      "sprite": {
+        "N": "walls/plaster.N",
+        "W": "walls/plaster.W"
+      },
+      "variants": 1,
+      "height": 104,
+      "cap": "#B0A092",
+      "anchor": {
+        "N": [
+          2,
+          139
+        ],
+        "W": [
+          40,
+          139
+        ]
+      }
+    },
+    {
+      "id": "window",
+      "name": "Janela industrial",
+      "sprite": {
+        "N": "walls/window.N",
+        "W": "walls/window.W"
+      },
+      "variants": 4,
+      "height": 104,
+      "cap": "#B0A092",
+      "anchor": {
+        "N": [
+          2,
+          139
+        ],
+        "W": [
+          40,
+          139
+        ]
+      },
+      "emissive": true,
+      "light": {
+        "color": "#6F8FC4",
+        "intensity": 0.32
+      }
+    },
+    {
+      "id": "door",
+      "name": "Porta de vidro",
+      "sprite": {
+        "N": "walls/door.N",
+        "W": "walls/door.W"
+      },
+      "variants": 1,
+      "height": 104,
+      "cap": "#B0A092",
+      "anchor": {
+        "N": [
+          2,
+          139
+        ],
+        "W": [
+          40,
+          139
+        ]
+      },
+      "emissive": true,
+      "light": {
+        "color": "#F5B86B",
+        "intensity": 0.35
+      }
+    },
+    {
+      "id": "terrace",
+      "name": "Guarda-corpo do terraço",
+      "sprite": {
+        "N": "walls/terrace.N",
+        "W": "walls/terrace.W"
+      },
+      "variants": 4,
+      "height": 24,
+      "cap": "#858B94",
+      "anchor": {
+        "N": [
+          2,
+          139
+        ],
+        "W": [
+          40,
+          139
+        ]
+      },
+      "emissive": true,
+      "low": true,
+      "light": {
+        "color": "#F5B86B",
+        "intensity": 0.22
+      }
+    }
+  ],
+  "furniture": [
+    {
+      "id": "sofa",
+      "name": "Sofá coral de 2 lugares",
+      "category": "seating",
+      "layer": "object",
+      "blocking": true,
+      "height": 34,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            2
+          ],
+          "sprite": "furniture/sofa.SE",
+          "anchor": [
+            66,
+            36
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "facing": "SE",
+              "access": [
+                1,
+                0
+              ]
+            },
+            {
+              "at": [
+                0,
+                1
+              ],
+              "facing": "SE",
+              "access": [
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        "NE": {
+          "footprint": [
+            2,
+            1
+          ],
+          "sprite": "furniture/sofa.NE",
+          "anchor": [
+            34,
+            36
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "facing": "NE",
+              "access": [
+                0,
+                -1
+              ]
+            },
+            {
+              "at": [
+                1,
+                0
+              ],
+              "facing": "NE",
+              "access": [
+                1,
+                -1
+              ]
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            2,
+            1
+          ],
+          "mirrorOf": "SE"
+        },
+        "NW": {
+          "footprint": [
+            1,
+            2
+          ],
+          "mirrorOf": "NE"
+        }
+      }
+    },
+    {
+      "id": "armchair",
+      "name": "Poltrona mostarda",
+      "category": "seating",
+      "layer": "object",
+      "blocking": true,
+      "height": 36,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/armchair.SE",
+          "anchor": [
+            34,
+            38
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "facing": "SE",
+              "access": [
+                1,
+                0
+              ]
+            }
+          ]
+        },
+        "NE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/armchair.NE",
+          "anchor": [
+            34,
+            38
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "facing": "NE",
+              "access": [
+                0,
+                -1
+              ]
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "SE"
+        },
+        "NW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "NE"
+        }
+      }
+    },
+    {
+      "id": "beanbag",
+      "name": "Puff de chita",
+      "category": "seating",
+      "layer": "object",
+      "blocking": true,
+      "height": 24,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/beanbag.SE",
+          "anchor": [
+            34,
+            26
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "facing": "SE",
+              "access": [
+                1,
+                0
+              ]
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "SE"
+        },
+        "NE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/beanbag.SE",
+          "anchor": [
+            34,
+            26
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "facing": "NE",
+              "access": [
+                0,
+                -1
+              ]
+            }
+          ]
+        },
+        "NW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "NE"
+        }
+      }
+    },
+    {
+      "id": "stool",
+      "name": "Banqueta alta",
+      "category": "seating",
+      "layer": "object",
+      "blocking": true,
+      "height": 30,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/stool.SE",
+          "anchor": [
+            34,
+            32
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "facing": "SE",
+              "access": [
+                -1,
+                0
+              ]
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "SE"
+        },
+        "NE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/stool.SE",
+          "anchor": [
+            34,
+            32
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "facing": "NE",
+              "access": [
+                0,
+                1
+              ]
+            }
+          ]
+        },
+        "NW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "NE"
+        }
+      }
+    },
+    {
+      "id": "bench",
+      "name": "Banco de madeira",
+      "category": "seating",
+      "layer": "object",
+      "blocking": true,
+      "height": 26,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            2
+          ],
+          "sprite": "furniture/bench.SE",
+          "anchor": [
+            66,
+            28
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "facing": "SE",
+              "access": [
+                1,
+                0
+              ]
+            },
+            {
+              "at": [
+                0,
+                1
+              ],
+              "facing": "SE",
+              "access": [
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        "NE": {
+          "footprint": [
+            2,
+            1
+          ],
+          "sprite": "furniture/bench.NE",
+          "anchor": [
+            34,
+            28
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "facing": "NE",
+              "access": [
+                0,
+                -1
+              ]
+            },
+            {
+              "at": [
+                1,
+                0
+              ],
+              "facing": "NE",
+              "access": [
+                1,
+                -1
+              ]
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            2,
+            1
+          ],
+          "mirrorOf": "SE"
+        },
+        "NW": {
+          "footprint": [
+            1,
+            2
+          ],
+          "mirrorOf": "NE"
+        }
+      }
+    },
+    {
+      "id": "hammock",
+      "name": "Rede listrada",
+      "category": "seating",
+      "layer": "object",
+      "blocking": true,
+      "height": 44,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            2
+          ],
+          "sprite": "furniture/hammock.SE",
+          "anchor": [
+            66,
+            46
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                1
+              ],
+              "facing": "SE",
+              "access": [
+                1,
+                1
+              ]
+            }
+          ],
+          "interactions": [
+            {
+              "id": "rest",
+              "kind": "rest",
+              "label": "Deitar na rede (em breve)",
+              "access": [
+                1,
+                0
+              ]
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            2,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "table.coffee",
+      "name": "Mesa de centro",
+      "category": "table",
+      "layer": "object",
+      "blocking": true,
+      "height": 22,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/table.coffee.SE",
+          "anchor": [
+            34,
+            24
+          ]
+        },
+        "SW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "table.bistro",
+      "name": "Mesa bistrô de granilite",
+      "category": "table",
+      "layer": "object",
+      "blocking": true,
+      "height": 34,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/table.bistro.SE",
+          "anchor": [
+            34,
+            36
+          ]
+        },
+        "SW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "table.study",
+      "name": "Mesa comunitária de estudo",
+      "category": "work",
+      "layer": "object",
+      "blocking": true,
+      "height": 40,
+      "emissiveFrames": 1,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            3
+          ],
+          "sprite": "furniture/table.study.SE",
+          "anchor": [
+            98,
+            42
+          ],
+          "lights": [
+            {
+              "at": [
+                0.7,
+                0.9
+              ],
+              "z": 34,
+              "radius": "small",
+              "color": "#F5B86B",
+              "intensity": 0.5
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            3,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "counter.cafe",
+      "name": "Balcão de café",
+      "category": "cafe",
+      "layer": "object",
+      "blocking": true,
+      "height": 52,
+      "emissiveFrames": 4,
+      "emissivePeriod": 0.22,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            3
+          ],
+          "sprite": "furniture/counter.cafe.SE",
+          "anchor": [
+            98,
+            54
+          ],
+          "interactions": [
+            {
+              "id": "order",
+              "kind": "order",
+              "label": "Pedir um café (em breve)",
+              "access": [
+                1,
+                1
+              ]
+            }
+          ],
+          "lights": [
+            {
+              "at": [
+                0.6,
+                1.5
+              ],
+              "z": 40,
+              "radius": "mid",
+              "color": "#F5B86B",
+              "intensity": 0.55,
+              "flicker": 0.02
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            3,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "workstation",
+      "name": "Estação de trabalho",
+      "category": "work",
+      "layer": "object",
+      "blocking": true,
+      "height": 48,
+      "emissiveFrames": 2,
+      "emissivePeriod": 0.55,
+      "rotations": {
+        "SW": {
+          "footprint": [
+            1,
+            2
+          ],
+          "sprite": "furniture/workstation.SW",
+          "anchor": [
+            66,
+            50
+          ],
+          "seats": [
+            {
+              "at": [
+                0,
+                1
+              ],
+              "facing": "NE",
+              "access": [
+                0,
+                2
+              ]
+            }
+          ],
+          "interactions": [
+            {
+              "id": "work",
+              "kind": "work",
+              "label": "Trabalhar (em breve)",
+              "access": [
+                0,
+                2
+              ]
+            }
+          ],
+          "lights": [
+            {
+              "at": [
+                0.5,
+                0.6
+              ],
+              "z": 34,
+              "radius": "small",
+              "color": "#76CED4",
+              "intensity": 0.55
+            }
+          ]
+        },
+        "SE": {
+          "footprint": [
+            2,
+            1
+          ],
+          "mirrorOf": "SW"
+        }
+      }
+    },
+    {
+      "id": "bookshelf",
+      "name": "Estante de livros e discos",
+      "category": "decor",
+      "layer": "object",
+      "blocking": true,
+      "height": 64,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            2
+          ],
+          "sprite": "furniture/bookshelf.SE",
+          "anchor": [
+            66,
+            66
+          ],
+          "interactions": [
+            {
+              "id": "read",
+              "kind": "read",
+              "label": "Ver livros e discos",
+              "access": [
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            2,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "arcade",
+      "name": "Fliperama",
+      "category": "entertainment",
+      "layer": "object",
+      "blocking": true,
+      "height": 64,
+      "emissiveFrames": 4,
+      "emissivePeriod": 0.16,
+      "rotations": {
+        "SW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/arcade.SW",
+          "anchor": [
+            34,
+            66
+          ],
+          "interactions": [
+            {
+              "id": "play",
+              "kind": "play",
+              "label": "Jogar (em breve)",
+              "access": [
+                0,
+                1
+              ]
+            }
+          ],
+          "lights": [
+            {
+              "at": [
+                0.5,
+                1
+              ],
+              "z": 40,
+              "radius": "mid",
+              "color": "#76CED4",
+              "intensity": 0.45,
+              "cycle": {
+                "colors": [
+                  "#76CED4",
+                  "#FF7A9C"
+                ],
+                "period": 0.64
+              }
+            }
+          ]
+        },
+        "SE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "SW"
+        }
+      }
+    },
+    {
+      "id": "foosball",
+      "name": "Totó (pebolim)",
+      "category": "entertainment",
+      "layer": "object",
+      "blocking": true,
+      "height": 34,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            2
+          ],
+          "sprite": "furniture/foosball.SE",
+          "anchor": [
+            66,
+            36
+          ],
+          "interactions": [
+            {
+              "id": "play",
+              "kind": "play",
+              "label": "Jogar totó (em breve)",
+              "access": [
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            2,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "telao",
+      "name": "Telão",
+      "category": "wall",
+      "layer": "wall",
+      "blocking": false,
+      "height": 92,
+      "emissiveFrames": 4,
+      "emissivePeriod": 0.5,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            0,
+            3
+          ],
+          "sprite": "furniture/telao.SE",
+          "anchor": [
+            98,
+            94
+          ],
+          "interactions": [
+            {
+              "id": "watch",
+              "kind": "watch",
+              "label": "Assistir ao jogo (em breve)",
+              "access": [
+                2,
+                1
+              ]
+            }
+          ],
+          "lights": [
+            {
+              "at": [
+                0.7,
+                1.5
+              ],
+              "z": 58,
+              "radius": "big",
+              "color": "#7FE0A0",
+              "intensity": 0.32,
+              "cycle": {
+                "colors": [
+                  "#7FE0A0",
+                  "#9FC4FF",
+                  "#7FE0A0",
+                  "#FFF0C8"
+                ],
+                "period": 0.5
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "plant.monstera",
+      "name": "Costela-de-adão",
+      "category": "plant",
+      "layer": "object",
+      "blocking": true,
+      "height": 56,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/plant.monstera.SE",
+          "anchor": [
+            34,
+            58
+          ]
+        },
+        "SW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "plant.snake",
+      "name": "Espada-de-são-jorge",
+      "category": "plant",
+      "layer": "object",
+      "blocking": true,
+      "height": 52,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/plant.snake.SE",
+          "anchor": [
+            34,
+            54
+          ]
+        },
+        "SW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "planter",
+      "name": "Floreira comprida",
+      "category": "plant",
+      "layer": "object",
+      "blocking": true,
+      "height": 34,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            2
+          ],
+          "sprite": "furniture/planter.SE",
+          "anchor": [
+            66,
+            36
+          ]
+        },
+        "SW": {
+          "footprint": [
+            2,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "lamp.floor",
+      "name": "Luminária de arco",
+      "category": "lighting",
+      "layer": "object",
+      "blocking": true,
+      "height": 66,
+      "emissiveFrames": 1,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/lamp.floor.SE",
+          "anchor": [
+            34,
+            68
+          ],
+          "lights": [
+            {
+              "at": [
+                0.75,
+                0.75
+              ],
+              "z": 20,
+              "radius": "big",
+              "color": "#F5B86B",
+              "intensity": 0.8,
+              "flicker": 0.03
+            },
+            {
+              "at": [
+                0.7,
+                0.7
+              ],
+              "z": 54,
+              "radius": "small",
+              "color": "#FFF0C8",
+              "intensity": 0.8
+            }
+          ]
+        },
+        "SW": {
+          "footprint": [
+            1,
+            1
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "rug.chita",
+      "name": "Tapete de chita",
+      "category": "floor",
+      "layer": "floor",
+      "blocking": false,
+      "height": 0,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            3,
+            2
+          ],
+          "sprite": "furniture/rug.chita.SE",
+          "anchor": [
+            66,
+            2
+          ]
+        },
+        "SW": {
+          "footprint": [
+            2,
+            3
+          ],
+          "mirrorOf": "SE"
+        }
+      }
+    },
+    {
+      "id": "doormat",
+      "name": "Capacho \"Colaí\"",
+      "category": "floor",
+      "layer": "floor",
+      "blocking": false,
+      "height": 0,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            1,
+            1
+          ],
+          "sprite": "furniture/doormat.SE",
+          "anchor": [
+            34,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "id": "neon.resenha",
+      "name": "Letreiro neon \"A Resenha\"",
+      "category": "wall",
+      "layer": "wall",
+      "blocking": false,
+      "height": 100,
+      "emissiveFrames": 4,
+      "emissivePeriod": 0.9,
+      "rotations": {
+        "SW": {
+          "footprint": [
+            3,
+            0
+          ],
+          "sprite": "furniture/neon.resenha.SW",
+          "anchor": [
+            2,
+            102
+          ],
+          "lights": [
+            {
+              "at": [
+                1.5,
+                0.6
+              ],
+              "z": 70,
+              "radius": "big",
+              "color": "#FF7A9C",
+              "intensity": 0.3,
+              "flicker": 0.04
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "menu.board",
+      "name": "Lousa do cardápio",
+      "category": "wall",
+      "layer": "wall",
+      "blocking": false,
+      "height": 96,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            0,
+            2
+          ],
+          "sprite": "furniture/menu.board.SE",
+          "anchor": [
+            66,
+            98
+          ]
+        }
+      }
+    },
+    {
+      "id": "posters",
+      "name": "Lambe-lambes",
+      "category": "wall",
+      "layer": "wall",
+      "blocking": false,
+      "height": 90,
+      "rotations": {
+        "SW": {
+          "footprint": [
+            1,
+            0
+          ],
+          "sprite": "furniture/posters.SW",
+          "anchor": [
+            2,
+            92
+          ]
+        }
+      }
+    },
+    {
+      "id": "shelf.wall",
+      "name": "Prateleira com samambaia",
+      "category": "wall",
+      "layer": "wall",
+      "blocking": false,
+      "height": 92,
+      "rotations": {
+        "SE": {
+          "footprint": [
+            0,
+            1
+          ],
+          "sprite": "furniture/shelf.wall.SE",
+          "anchor": [
+            34,
+            94
+          ]
+        }
+      }
+    }
+  ]
+}

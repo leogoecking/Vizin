@@ -12,7 +12,9 @@
     "export:sprites": "vitest run tools/export-sprites",
     "typecheck": "tsc --noEmit",
     "art:build": "vitest run tools/art/build-urban",
-    "evidence:p03": "vitest run tools/evidence-p03"
+    "art:env": "vitest run tools/art/build-env",
+    "evidence:p03": "vitest run tools/evidence-p03",
+    "evidence:p04": "vitest run tools/evidence-p04"
   },
   "dependencies": {
     "pixi.js": "^8.23.0"

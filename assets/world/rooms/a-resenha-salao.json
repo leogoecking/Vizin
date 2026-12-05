@@ -1,0 +1,74 @@
+{
+  "schema": "vizin.room/0.1",
+  "id": "a-resenha-salao",
+  "name": "A Resenha (proposta A — Salão)",
+  "version": 1,
+  "description": "Proposta A — Salão: um salão único e compacto, com as zonas em volta de um lounge central e o descanso junto às janelas. Sem terraço.",
+  "size": { "w": 12, "h": 11 },
+  "floors": [
+    { "material": "taco", "rect": [0, 0, 12, 11] },
+    { "material": "cimento", "rect": [0, 5, 3, 3] },
+    { "material": "ladrilho", "rect": [0, 8, 5, 3] }
+  ],
+  "walls": [
+    { "side": "N", "from": 0, "length": 4, "panel": "brick" },
+    { "side": "N", "from": 4, "length": 7, "panel": "window" },
+    { "side": "N", "from": 11, "length": 1, "panel": "brick" },
+    { "side": "W", "from": 0, "length": 4, "panel": "plaster" },
+    { "side": "W", "from": 4, "length": 2, "panel": "brick" },
+    { "side": "W", "from": 6, "length": 1, "panel": "door" },
+    { "side": "W", "from": 7, "length": 4, "panel": "brick" }
+  ],
+  "furniture": [
+    { "id": "neon", "item": "neon.resenha", "at": [1, 0], "facing": "SW", "wall": "N" },
+    { "id": "telao", "item": "telao", "at": [0, 0], "facing": "SE", "wall": "W" },
+    { "id": "cardapio", "item": "menu.board", "at": [0, 8], "facing": "SE", "wall": "W" },
+    { "id": "prateleira", "item": "shelf.wall", "at": [0, 3], "facing": "SE", "wall": "W" },
+
+    { "id": "fliper-1", "item": "arcade", "at": [2, 0], "facing": "SW" },
+    { "id": "fliper-2", "item": "arcade", "at": [3, 0], "facing": "SW" },
+    { "id": "puff-1", "item": "beanbag", "at": [3, 2], "facing": "NW" },
+    { "id": "puff-2", "item": "beanbag", "at": [3, 3], "facing": "NW" },
+
+    { "id": "mesa-1", "item": "workstation", "at": [4, 0], "facing": "SW" },
+    { "id": "mesa-2", "item": "workstation", "at": [5, 0], "facing": "SW" },
+    { "id": "mesa-3", "item": "workstation", "at": [6, 0], "facing": "SW" },
+    { "id": "poltrona-j1", "item": "armchair", "at": [8, 0], "facing": "SW" },
+    { "id": "poltrona-j2", "item": "armchair", "at": [10, 0], "facing": "SW" },
+    { "id": "costela-j", "item": "plant.monstera", "at": [9, 0], "facing": "SE" },
+    { "id": "espada-j", "item": "plant.snake", "at": [11, 0], "facing": "SE" },
+    { "id": "luz-janela", "item": "lamp.floor", "at": [11, 2], "facing": "SW" },
+
+    { "id": "tapete", "item": "rug.chita", "at": [5, 4], "facing": "SE" },
+    { "id": "mesa-centro", "item": "table.coffee", "at": [6, 4], "facing": "SE" },
+    { "id": "sofa", "item": "sofa", "at": [5, 6], "facing": "NE" },
+    { "id": "poltrona-1", "item": "armchair", "at": [4, 4], "facing": "SE" },
+    { "id": "poltrona-2", "item": "armchair", "at": [8, 4], "facing": "NW" },
+    { "id": "luz-lounge", "item": "lamp.floor", "at": [8, 6], "facing": "SE" },
+
+    { "id": "balcao", "item": "counter.cafe", "at": [1, 8], "facing": "SW" },
+    { "id": "capacho", "item": "doormat", "at": [0, 6], "facing": "SE" },
+    { "id": "estante", "item": "bookshelf", "at": [0, 4], "facing": "SE" },
+    { "id": "bistro-1", "item": "table.bistro", "at": [3, 7], "facing": "SE" },
+
+    { "id": "toto", "item": "foosball", "at": [10, 6], "facing": "SE" },
+    { "id": "bistro-2", "item": "table.bistro", "at": [9, 9], "facing": "SE" },
+    { "id": "costela-2", "item": "plant.monstera", "at": [11, 10], "facing": "SE" }
+  ],
+  "spawns": [{ "id": "porta", "tile": [1, 6], "facing": "SE", "default": true }],
+  "zones": [
+    { "id": "entrada", "name": "Entrada", "rects": [[0, 5, 3, 3]] },
+    { "id": "cafe", "name": "Café", "rects": [[0, 8, 5, 3]] },
+    { "id": "jogos", "name": "Arcade & Telão", "rects": [[0, 0, 4, 4]] },
+    { "id": "trabalho", "name": "Estudo & Trabalho", "rects": [[4, 0, 3, 3]] },
+    { "id": "janela", "name": "Cantinho da janela", "rects": [[7, 0, 5, 3]] },
+    { "id": "lounge", "name": "Lounge", "rects": [[3, 3, 6, 5]] },
+    { "id": "mesas", "name": "Mesas & Totó", "rects": [[9, 3, 3, 8], [5, 8, 4, 3]] }
+  ],
+  "lights": [
+    { "id": "sanca-lounge", "at": [6.5, 5.5], "z": 70, "radius": "big", "color": "#F5B86B", "intensity": 0.32 },
+    { "id": "pendente-cafe", "at": [2.5, 9.2], "z": 64, "radius": "mid", "color": "#F5B86B", "intensity": 0.42, "flicker": 0.02 },
+    { "id": "mesas", "at": [10, 8], "z": 66, "radius": "big", "color": "#FFB27A", "intensity": 0.26 }
+  ],
+  "connections": [{ "id": "rua", "label": "Rua (em breve)", "tile": [1, 6], "to": null }]
+}

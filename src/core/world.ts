@@ -67,6 +67,11 @@ export class World {
     return path;
   }
 
+  /** Vira o avatar parado para uma direção (ex.: o objeto com que vai interagir). */
+  face(id: string, dir: Direction): void {
+    this.get(id).dir = dir;
+  }
+
   // ---- simulação ----
 
   update(dt: number): void {

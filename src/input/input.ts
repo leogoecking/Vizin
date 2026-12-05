@@ -16,7 +16,9 @@ export interface InputOptions {
   pickTile(clientX: number, clientY: number): Vec2;
   commands: Commands;
   onZoom?(delta: number): void;
-  onHover?(tile: Vec2 | null): void;
+  onHover?(tile: Vec2 | null, clientX?: number, clientY?: number): void;
+  /** Clique antes do movimento: devolve true se tratou (ex.: objeto interativo). */
+  onClick?(clientX: number, clientY: number): boolean;
   /** false: ignora o teclado (ex.: editor de avatar aberto). */
   enabled?(): boolean;
 }
@@ -64,11 +66,11 @@ export class InputController {
 
     on(opt.target, 'pointerdown', (e) => {
       if (e.button !== 0) return;
-      opt.commands.moveTo(opt.pickTile(e.clientX, e.clientY));
+      if (!opt.onClick?.(e.clientX, e.clientY)) opt.commands.moveTo(opt.pickTile(e.clientX, e.clientY));
       // O clique vence o teclado; teclas ainda seguradas só voltam a valer quando mudarem.
       this.lastSent = { x: 0, y: 0 };
     });
-    on(opt.target, 'pointermove', (e) => opt.onHover?.(opt.pickTile(e.clientX, e.clientY)));
+    on(opt.target, 'pointermove', (e) => opt.onHover?.(opt.pickTile(e.clientX, e.clientY), e.clientX, e.clientY));
     on(opt.target, 'pointerleave', () => opt.onHover?.(null));
     on(opt.target, 'wheel', (e) => {
       e.preventDefault();

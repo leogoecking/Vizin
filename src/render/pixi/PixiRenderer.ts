@@ -23,6 +23,14 @@ import { rgbaToCanvas, type AvatarAssets } from '../avatar-assets';
 import type { ResolvedLayer } from '../../avatar/types';
 import { AMBIENT, LEGIBILITY_FLOOR, PAL } from '../art/palette';
 import type { DebugFlags, RenderStats, WorldRenderer } from '../types';
+import type { PlacedFurniture, ResolvedLight, RoomScene } from '../../world/room';
+import { composeStatic, spritePlacement, type RGBAImage, type SpritePlacement } from '../../world/compose';
+
+/** Sala declarativa a desenhar (P0.4). Sem ela, o renderizador desenha a sala de teste procedural. */
+export interface RoomVisual {
+  scene: RoomScene;
+  images: Map<string, RGBAImage>;
+}
 
 const MAX_ZOOM = 8;
 
@@ -36,6 +44,79 @@ interface Light {
   flicker: number;
   rx: number; // raio da textura de luz (px de mundo)
   ry: number;
+  /** Troca de cor em ciclo (telas). */
+  cycle?: { colors: number[]; period: number };
+}
+
+/** Texturas de um sheet horizontal de N quadros, espelhando cada quadro se preciso. */
+function frameTextures(img: RGBAImage, frames: number, mirror: boolean): Texture[] {
+  const fw = img.width / frames;
+  return Array.from({ length: frames }, (_, f) => {
+    const out = new Uint8ClampedArray(fw * img.height * 4);
+    for (let y = 0; y < img.height; y++) for (let x = 0; x < fw; x++) {
+      const s = (y * img.width + f * fw + (mirror ? fw - 1 - x : x)) * 4;
+      out.set(img.rgba.subarray(s, s + 4), (y * fw + x) * 4);
+    }
+    return Texture.from(rgbaToCanvas(out, fw, img.height));
+  });
+}
+
+/**
+ * Móvel de uma sala declarativa: sprite (com quadros, se animado), emissivo em
+ * quadros no passe de luz, realce de interação e teste de clique por alfa.
+ */
+class FurnitureView {
+  readonly main: Sprite;
+  readonly fx = new Container();
+  private readonly frames: Texture[];
+  private readonly emissive: Sprite | null = null;
+  private readonly emFrames: Texture[] = [];
+  private readonly hl: Sprite;
+  private readonly period: number;
+  private readonly emPeriod: number;
+
+  constructor(readonly f: PlacedFurniture, readonly p: SpritePlacement) {
+    this.frames = frameTextures(p.image, p.frames, p.mirror);
+    this.main = new Sprite(this.frames[0]);
+    this.main.position.set(Math.round(p.x), Math.round(p.y));
+    this.period = f.def.framePeriod ?? 0.2;
+    this.emPeriod = f.def.emissivePeriod ?? 0.5;
+    const eraser = new Sprite(this.frames[0]);
+    eraser.blendMode = 'erase';
+    eraser.position.copyFrom(this.main.position);
+    this.fx.addChild(eraser);
+    if (p.emissive && p.emissiveFrames) {
+      this.emFrames = frameTextures(p.emissive, p.emissiveFrames, p.mirror);
+      this.emissive = new Sprite(this.emFrames[0]);
+      this.emissive.position.copyFrom(this.main.position);
+      this.fx.addChild(this.emissive);
+    }
+    // realce: a própria arte somada no passe emissivo (não escurece com a noite)
+    this.hl = new Sprite(this.frames[0]);
+    this.hl.blendMode = 'add';
+    this.hl.alpha = 0;
+    this.hl.position.copyFrom(this.main.position);
+    this.fx.addChild(this.hl);
+  }
+
+  animate(time: number): void {
+    if (this.frames.length > 1) this.main.texture = this.frames[Math.floor(time / this.period) % this.frames.length];
+    if (this.emissive && this.emFrames.length > 1) this.emissive.texture = this.emFrames[Math.floor(time / this.emPeriod) % this.emFrames.length];
+  }
+
+  setHighlight(on: boolean, time: number): void {
+    this.hl.alpha = on ? 0.22 + 0.08 * Math.sin(time * 5) : 0;
+  }
+
+  /** Pixel opaco da arte sob o ponto (pixels de mundo)? */
+  hit(wx: number, wy: number): boolean {
+    const { p } = this;
+    let lx = Math.floor(wx - this.main.x);
+    const ly = Math.floor(wy - this.main.y);
+    if (lx < 0 || ly < 0 || lx >= p.frameWidth || ly >= p.image.height) return false;
+    if (p.mirror) lx = p.frameWidth - 1 - lx;
+    return p.image.rgba[(ly * p.image.width + lx) * 4 + 3] > 0;
+  }
 }
 
 class ObjectView {
@@ -236,7 +317,11 @@ export class PixiRenderer implements WorldRenderer {
   private readonly lights: Light[] = [];
   private tvLight: Sprite | null = null;
 
-  private readonly objectViews = new Map<string, ObjectView>();
+  private readonly objectViews = new Map<string, ObjectView | FurnitureView>();
+  /** Móveis da sala declarativa, da frente para o fundo na última ordenação (para o clique). */
+  private readonly furnitureViews = new Map<string, FurnitureView>();
+  private readonly wallItemViews: FurnitureView[] = [];
+  private highlightId: string | null = null;
   private readonly avatarViews = new Map<string, AvatarView>();
   private avatarArt!: AvatarArt;
   private shadowTex!: Texture;
@@ -252,7 +337,7 @@ export class PixiRenderer implements WorldRenderer {
 
   private constructor(private readonly app: Application, private readonly playerId: string) {}
 
-  static async create(host: HTMLElement, world: World, playerId: string, assets: AvatarAssets | null = null): Promise<PixiRenderer> {
+  static async create(host: HTMLElement, world: World, playerId: string, assets: AvatarAssets | null = null, room: RoomVisual | null = null): Promise<PixiRenderer> {
     // Pixel art: amostragem por vizinho mais próximo em todas as texturas.
     TextureSource.defaultOptions.scaleMode = 'nearest';
     const app = new Application();
@@ -268,7 +353,7 @@ export class PixiRenderer implements WorldRenderer {
     app.ticker.stop();
     host.appendChild(app.canvas);
     const r = new PixiRenderer(app, playerId);
-    r.build(world, assets);
+    r.build(world, assets, room);
     return r;
   }
 
@@ -278,36 +363,75 @@ export class PixiRenderer implements WorldRenderer {
 
   // ---------- construção da cena ----------
 
-  private build(world: World, assets: AvatarAssets | null): void {
+  private build(world: World, assets: AvatarAssets | null, room: RoomVisual | null): void {
     const map = world.map;
     this.stats.backend = this.app.renderer.name;
+    const wallLayer = new Container(); // paredes + itens de parede (atrás de tudo)
+    const fxWall = new Container(); // emissivos das paredes e dos itens de parede
+    let roomLights: ResolvedLight[] = [];
 
-    // paredes e limites da cena (também definem o tamanho do mapa de luz)
-    this.walls = wallsArt(map.width, map.height);
-    const w = this.walls;
-    this.bounds = new Rectangle(w.x, w.y, w.base.width, w.base.height);
-    const wallSprite = new Sprite(tex(w.base));
-    wallSprite.position.set(w.x, w.y);
-
-    // piso: um sprite por tile (valida o pipeline de tiles 64×32)
-    const tiles = [0, 1, 2].map((v) => tex(floorTile(v)));
-    for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width; x++) {
-        const s = new Sprite(tiles[(x * 7 + y * 13) % 3]);
-        const p = gridToScreen(x, y);
-        s.position.set(p.x - 32, p.y);
-        this.floorLayer.addChild(s);
+    if (room) {
+      // ---- sala declarativa (P0.4): composição estática + sprites dos móveis
+      const st = composeStatic(room.scene, (sp) => room.images.get(sp));
+      if (st.missing.length) throw new Error(`Sprites de cenário ausentes: ${st.missing.join(', ')}`);
+      const b = st.bounds;
+      this.bounds = new Rectangle(b.x, b.y, b.width, b.height);
+      const layerSprite = (l: RGBAImage) => {
+        const sp = new Sprite(Texture.from(rgbaToCanvas(l.rgba, l.width, l.height)));
+        sp.position.set(b.x, b.y);
+        return sp;
+      };
+      wallLayer.addChild(layerSprite(st.walls));
+      this.floorLayer.addChild(layerSprite(st.floor));
+      fxWall.addChild(layerSprite(st.wallsEmissive));
+      for (const f of room.scene.furniture) {
+        if (f.def.layer === 'floor') continue; // já está na composição do piso
+        const p = spritePlacement(f, (sp) => room.images.get(sp));
+        if (!p) throw new Error(`Sprite ausente: ${f.rot.sprite}`);
+        const v = new FurnitureView(f, p);
+        if (f.wall) {
+          wallLayer.addChild(v.main);
+          fxWall.addChild(v.fx);
+          this.wallItemViews.push(v);
+        } else {
+          this.objectViews.set(f.id, v);
+          this.furnitureViews.set(f.id, v);
+          this.sorted.addChild(v.main);
+          this.fxSorted.addChild(v.fx);
+        }
       }
-    }
+      roomLights = [...room.scene.lights, ...st.panelLights];
+    } else {
+      // ---- sala de teste procedural (P0.1–P0.3)
+      this.walls = wallsArt(map.width, map.height);
+      const w = this.walls;
+      this.bounds = new Rectangle(w.x, w.y, w.base.width, w.base.height);
+      const wallSprite = new Sprite(tex(w.base));
+      wallSprite.position.set(w.x, w.y);
+      wallLayer.addChild(wallSprite);
+      const wallFx = new Sprite(tex(w.emissive));
+      wallFx.position.set(w.x, w.y);
+      fxWall.addChild(wallFx);
 
-    // objetos
-    for (const o of map.objects) {
-      const v = new ObjectView(o);
-      this.objectViews.set(o.id, v);
-      if (o.floor) this.floorLayer.addChild(v.main);
-      else {
-        this.sorted.addChild(v.main);
-        this.fxSorted.addChild(v.fx);
+      // piso: um sprite por tile (valida o pipeline de tiles 64×32)
+      const tiles = [0, 1, 2].map((v) => tex(floorTile(v)));
+      for (let y = 0; y < map.height; y++) {
+        for (let x = 0; x < map.width; x++) {
+          const s = new Sprite(tiles[(x * 7 + y * 13) % 3]);
+          const p = gridToScreen(x, y);
+          s.position.set(p.x - 32, p.y);
+          this.floorLayer.addChild(s);
+        }
+      }
+
+      for (const o of map.objects) {
+        const v = new ObjectView(o);
+        this.objectViews.set(o.id, v);
+        if (o.floor) this.floorLayer.addChild(v.main);
+        else {
+          this.sorted.addChild(v.main);
+          this.fxSorted.addChild(v.fx);
+        }
       }
     }
 
@@ -335,7 +459,7 @@ export class PixiRenderer implements WorldRenderer {
     const mid = tex(lightTexture(90, 45));
     const small = tex(lightTexture(46, 23));
     const radius = new Map<Texture, [number, number]>([[big, [170, 85]], [mid, [90, 45]], [small, [46, 23]]]);
-    const addLight = (t: Texture, x: number, y: number, tint: number, alpha: number, flicker = 0) => {
+    const addLight = (t: Texture, x: number, y: number, tint: number, alpha: number, flicker = 0, cycle?: Light['cycle']) => {
       const s = new Sprite(t);
       s.anchor.set(0.5);
       s.position.set(Math.round(x), Math.round(y));
@@ -344,10 +468,15 @@ export class PixiRenderer implements WorldRenderer {
       s.blendMode = 'add';
       lightsLayer.addChild(s);
       const [rx, ry] = radius.get(t)!;
-      this.lights.push({ sprite: s, base: alpha, flicker, rx, ry });
+      this.lights.push({ sprite: s, base: alpha, flicker, rx, ry, cycle });
       return s;
     };
-    for (const o of map.objects) {
+    const byRadius = { small, mid, big };
+    for (const l of roomLights) {
+      const c = gridToScreen(l.x, l.y);
+      addLight(byRadius[l.radius], c.x, c.y - l.z, l.color, l.intensity, l.flicker, l.cycle);
+    }
+    for (const o of room ? [] : map.objects) {
       const c = gridToScreen(o.x + o.w / 2, o.y + o.h / 2);
       if (o.kind === 'floor-lamp') {
         addLight(big, c.x, c.y - 10, PAL.ambar, 0.85, 0.03);
@@ -357,7 +486,7 @@ export class PixiRenderer implements WorldRenderer {
       if (o.kind === 'tv-stand') this.tvLight = addLight(mid, c.x, c.y + 24, PAL.ciano, 0.5);
       if (o.kind === 'counter') addLight(mid, c.x, c.y - 8, PAL.ambar, 0.5, 0.02);
     }
-    for (const win of w.windows) {
+    for (const win of room ? [] : this.walls.windows) {
       addLight(mid, win.x, win.y + 10, 0x6f8fc4, 0.4);
       addLight(mid, win.x + 20, win.y + 80, 0x6f8fc4, 0.25);
     }
@@ -366,10 +495,8 @@ export class PixiRenderer implements WorldRenderer {
     // na frente "apaga" (blend erase) o emissivo de trás.
     const fxContent = new Container();
     fxContent.position.set(-this.bounds.x, -this.bounds.y);
-    const wallFx = new Sprite(tex(w.emissive));
-    wallFx.position.set(w.x, w.y);
     this.fxSorted.sortableChildren = true;
-    fxContent.addChild(wallFx, this.fxMarkers, this.fxSorted);
+    fxContent.addChild(fxWall, this.fxMarkers, this.fxSorted);
     this.fxScene.addChild(fxContent);
 
     this.lightRT = RenderTexture.create({ width: this.bounds.width, height: this.bounds.height, scaleMode: 'nearest' });
@@ -381,7 +508,7 @@ export class PixiRenderer implements WorldRenderer {
     this.emissiveSprite.position.set(this.bounds.x, this.bounds.y);
 
     this.sorted.sortableChildren = true;
-    this.worldRoot.addChild(wallSprite, this.floorLayer, this.sorted, this.lightSprite, this.emissiveSprite, this.debugLayer);
+    this.worldRoot.addChild(wallLayer, this.floorLayer, this.sorted, this.lightSprite, this.emissiveSprite, this.debugLayer);
     this.app.stage.addChild(this.worldRoot);
 
     window.addEventListener('resize', () => this.onResize());
@@ -461,6 +588,49 @@ export class PixiRenderer implements WorldRenderer {
     this.hoverTile = tile;
   }
 
+  /** Coordenadas de cliente -> pixels de mundo. */
+  private clientToWorld(clientX: number, clientY: number): Vec2 {
+    const rect = this.app.canvas.getBoundingClientRect();
+    const k = this.cssScale;
+    return { x: (clientX - rect.left - this.worldRoot.position.x) / k, y: (clientY - rect.top - this.worldRoot.position.y) / k };
+  }
+
+  /** Pixels de mundo (grade + altura) -> coordenadas de cliente (para rótulos DOM). */
+  toClient(gx: number, gy: number, z = 0): Vec2 {
+    const rect = this.app.canvas.getBoundingClientRect();
+    const p = gridToScreen(gx, gy);
+    const k = this.cssScale;
+    return { x: rect.left + this.worldRoot.position.x + p.x * k, y: rect.top + this.worldRoot.position.y + (p.y - z) * k };
+  }
+
+  /** Móvel sob o ponteiro (pixel opaco da arte), do mais à frente para o fundo; itens de parede por último. */
+  pickFurniture(clientX: number, clientY: number): string | null {
+    const w = this.clientToWorld(clientX, clientY);
+    const order = this.lastOrder ? this.lastOrder.split('|') : [];
+    for (let i = order.length - 1; i >= 0; i--) {
+      const v = this.furnitureViews.get(order[i]);
+      if (v?.hit(w.x, w.y)) return v.f.id;
+      if (!v && this.avatarHit(order[i], w)) return null; // um avatar na frente cobre o móvel
+    }
+    for (const v of this.wallItemViews) if (v.hit(w.x, w.y)) return v.f.id;
+    return null;
+  }
+
+  private avatarHit(id: string, w: Vec2): boolean {
+    const v = this.avatarViews.get(id);
+    if (!v) return false;
+    const dx = w.x - v.main.x, dy = w.y - v.main.y;
+    return Math.abs(dx) < 11 && dy < 2 && dy > -56;
+  }
+
+  /** Realça um móvel (hover de objeto interativo); null apaga. */
+  setHighlight(id: string | null): void {
+    if (id === this.highlightId) return;
+    const prev = this.highlightId && (this.furnitureViews.get(this.highlightId) ?? this.wallItemViews.find((v) => v.f.id === this.highlightId));
+    if (prev) prev.setHighlight(false, 0);
+    this.highlightId = id;
+  }
+
   // ---------- quadro ----------
 
   render(world: World, dt: number): void {
@@ -479,6 +649,11 @@ export class PixiRenderer implements WorldRenderer {
       v.update(a, lit, lit ? this.lightAt(a) : 0xffffff);
     }
     for (const v of this.objectViews.values()) v.animate(this.time);
+    for (const v of this.wallItemViews) v.animate(this.time);
+    if (this.highlightId) {
+      const hv = this.furnitureViews.get(this.highlightId) ?? this.wallItemViews.find((v) => v.f.id === this.highlightId);
+      hv?.setHighlight(true, this.time);
+    }
 
     // Profundidade: só reatribui zIndex quando a ordem muda.
     const order = world.depthOrder();
@@ -506,6 +681,7 @@ export class PixiRenderer implements WorldRenderer {
         l.sprite.alpha = l.base * (1 + l.flicker * (Math.sin(this.time * 13) * 0.5 + Math.sin(this.time * 31) * 0.5));
       }
       if (this.tvLight) this.tvLight.tint = [PAL.ciano, 0x8fb8e8, PAL.coral][Math.floor(this.time / 0.9) % 3];
+      for (const l of this.lights) if (l.cycle) l.sprite.tint = l.cycle.colors[Math.floor(this.time / l.cycle.period) % l.cycle.colors.length];
       this.app.renderer.render({ container: this.lightScene, target: this.lightRT, clear: true });
     }
     this.app.renderer.render({ container: this.fxScene, target: this.fxRT, clear: true, clearColor: [0, 0, 0, 0] });
