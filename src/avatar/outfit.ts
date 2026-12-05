@@ -36,6 +36,7 @@ export function validateCatalog(c: Catalog): string[] {
     const all = [...it.pieces, ...Object.values(it.variants ?? {}).flat()];
     for (const p of all) {
       if (!LAYERS.includes(p.layer)) errs.push(`${where}: camada desconhecida ${p.layer}`);
+      for (const b of p.bodies ?? []) if (!it.bodies.includes(b)) errs.push(`${where}: peça ${pieceName(p)} restrita a corpo fora do item (${b})`);
       if ((p.channel === 'primary' || p.channel === 'secondary') && !it.colors?.[p.channel]) {
         errs.push(`${where}: canal ${p.channel} sem cor padrão`);
       }
@@ -164,6 +165,7 @@ export function resolveLayers(look: Look, dir: Dir, c: Catalog = catalog): Resol
       pieces = it.variants[head.requiresHairVariant];
     }
     for (const p of pieces) {
+      if (p.bodies && !p.bodies.includes(look.body)) continue;
       const tint =
         p.channel === 'skin' ? look.skin
           : p.channel === 'hair' ? look.hairColor
@@ -188,6 +190,7 @@ export function requiredSheets(body: string, c: Catalog = catalog): Array<{ shee
   for (const it of c.items) {
     if (!it.bodies.includes(body)) continue;
     for (const p of [...it.pieces, ...Object.values(it.variants ?? {}).flat()]) {
+      if (p.bodies && !p.bodies.includes(body)) continue;
       out.push({ sheet: sheetId(body, it, p), item: it, piece: p, rows: it.asymmetric ? 4 : 2 });
     }
   }

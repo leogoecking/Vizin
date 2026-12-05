@@ -14,6 +14,8 @@ export const PAL = {
 
 /** Cor ambiente noturna aplicada por multiplicação (mapa de luz). */
 export const AMBIENT = 0x56648a;
+/** Variação mais clara em avaliação na P0.2.1 (mesmo matiz azul, ~+20% de luminância). */
+export const AMBIENT_SOFT = 0x6a789e;
 
 /** Luz mínima aplicada aos avatares à noite (modo legibilidade). */
 export const LEGIBILITY_FLOOR = 0xb4b9cc;

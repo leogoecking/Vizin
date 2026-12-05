@@ -7,6 +7,7 @@ import { requiredSheets } from '../../../avatar/outfit';
 import type { Catalog } from '../../../avatar/types';
 import { anchors, BODY_SPECS, POSES, type BodySpec } from './bodies';
 import * as P from './painters';
+import * as PD from './painters-d';
 
 export const FRAME_W = 48;
 export const FRAME_H = 64;
@@ -37,8 +38,32 @@ const PAINTERS: Record<string, P.Painter> = {
   'torso.crossbody.torso': P.paintCrossbody,
 };
 
-/** Peças sem contorno: rosto e detalhes finos pré-coloridos. */
-const NO_OUTLINE = /^(expr\.|face\.glasses|shoes\.sneakers\.sole)/;
+/** Proposta D (refinada): pintores próprios; as peças ausentes aqui usam os de A/B/C. */
+const hairShortD: P.Painter = (pc, c) => P.region(pc, PD.hairShortRegionD(c), (x, y) => P.hairToneOf(c, x, y));
+const PAINTERS_D: Record<string, P.Painter> = {
+  body: PD.paintBodyD,
+  'hair.short.hairFront': hairShortD,
+  'hair.short.under-hat': (pc, c) => P.region(pc, (x, y) => PD.hairShortRegionD(c)(x, y) && y > c.a.capY, (x, y) => P.hairToneOf(c, x, y)),
+  'hair.short.shine': PD.shineFrom(hairShortD),
+  'hair.short.under-hat-shine': PD.shineFrom((pc, c) => P.region(pc, (x, y) => PD.hairShortRegionD(c)(x, y) && y > c.a.capY, (x, y) => P.hairToneOf(c, x, y)), true),
+  'hair.curly.under-hat': PD.paintHairCurlyUnderHatD,
+  'hair.curly.under-hat-shine': PD.shineFrom(PD.paintHairCurlyUnderHatD, true),
+  'head.cap.visor': PD.paintCapVisorD,
+  'hair.curly.shine': PD.shineFrom(P.paintHairCurlyFront),
+  'hair.sidepart.hairFront': PD.paintHairSidepartFrontD,
+  'hair.sidepart.hairBack': PD.paintHairSidepartBackD,
+  'hair.sidepart.shine': PD.shineFrom(PD.paintHairSidepartFrontD),
+  'top.hoodie.top': PD.paintHoodieD,
+  'top.jacket.inner': PD.paintJacketInnerD,
+  'top.jacket.shell': PD.paintJacketShellD,
+  'bottom.jeans.bottom': PD.paintJeansD,
+  'shoes.sneakers.upper': PD.paintShoesUpperD,
+  'shoes.sneakers.sole': PD.paintShoesSoleD,
+  'face.glasses.faceAcc': PD.paintGlassesD,
+};
+
+/** Peças sem contorno: rosto, brilho e detalhes finos pré-coloridos. */
+const NO_OUTLINE = /^(expr\.|face\.glasses|shoes\.sneakers\.sole)|\.shine$/;
 
 /** Contorno "sel-out": cada pixel de borda recebe uma versão escura do vizinho. */
 function selout(pc: PixelCanvas): void {
@@ -68,7 +93,9 @@ const SYM_ROWS = ['SE', 'NE'] as const;
 const ASYM_ROWS = ['SE', 'SW', 'NE', 'NW'] as const;
 
 export function paintSheet(spec: BodySpec, key: string, rows: number): PixelCanvas {
-  const painter = key.startsWith('expr.') ? P.paintExpression(key.slice(5)) : PAINTERS[key];
+  const painter = key.startsWith('expr.')
+    ? (spec.refined ? PD.paintExpressionD : P.paintExpression)(key.slice(5))
+    : (spec.refined ? PAINTERS_D[key] : undefined) ?? PAINTERS[key];
   if (!painter) throw new Error(`Sem pintor para ${key}`);
   const dirs = rows === 4 ? ASYM_ROWS : SYM_ROWS;
   const sheet = new PixelCanvas(FRAME_W * COLS, FRAME_H * dirs.length);

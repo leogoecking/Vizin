@@ -117,3 +117,33 @@ describe('resolução de camadas', () => {
     expect(order.indexOf('a/top.jacket.inner')).toBeLessThan(order.indexOf('a/top.jacket.shell'));
   });
 });
+
+describe('peças restritas a corpos (P0.2.1)', () => {
+  it('o brilho de cabelo só existe para a proposta D, sem mudar as camadas de A/B/C', () => {
+    const sheetsOf = (body: string) => requiredSheets(body).map((r) => r.sheet);
+    expect(sheetsOf('d')).toContain('d/hair.short.shine');
+    expect(sheetsOf('d')).toContain('d/hair.curly.under-hat-shine');
+    for (const b of ['a', 'b', 'c']) expect(sheetsOf(b).some((s) => s.includes('shine')), b).toBe(false);
+    const layers = (body: string) => resolveLayers({ ...base, body }, 'SE').map((l) => l.sheet);
+    expect(layers('a').some((s) => s.includes('shine'))).toBe(false);
+    const d = resolveLayers({ ...base, body: 'd' }, 'SE');
+    const hair = d.findIndex((l) => l.sheet === 'd/hair.short.hairFront');
+    const shine = d.findIndex((l) => l.sheet === 'd/hair.short.shine');
+    expect(shine).toBe(hair + 1); // logo acima do cabelo
+    expect(d[shine].tint).toBeNull(); // sem tint: clareia qualquer cor de cabelo
+  });
+
+  it('com chapéu, usa o brilho da variante sob o chapéu', () => {
+    const r = equip({ ...base, body: 'd' }, 'head.cap');
+    expect(r.error).toBeNull();
+    const sheets = resolveLayers(r.look, 'SE').map((l) => l.sheet);
+    expect(sheets).toContain('d/hair.short.under-hat-shine');
+    expect(sheets).not.toContain('d/hair.short.shine');
+  });
+
+  it('valida a restrição da peça contra os corpos do item', () => {
+    const bad = structuredClone(catalog) as Catalog;
+    bad.items[0].pieces.push({ layer: 'hairFront', channel: 'none', name: 'x', bodies: ['z'] });
+    expect(validateCatalog(bad).join('\n')).toMatch(/restrita a corpo fora do item/);
+  });
+});

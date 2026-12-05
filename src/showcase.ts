@@ -48,4 +48,5 @@ export const COMPARE_ROWS: Array<{ body: string; tiles: Vec2[] }> = [
   { body: 'a', tiles: [{ x: 1, y: 4 }, { x: 2, y: 3 }, { x: 3, y: 2 }, { x: 4, y: 1 }] },
   { body: 'b', tiles: [{ x: 3, y: 5 }, { x: 4, y: 4 }, { x: 5, y: 3 }, { x: 6, y: 2 }] },
   { body: 'c', tiles: [{ x: 6, y: 6 }, { x: 7, y: 5 }, { x: 8, y: 4 }, { x: 9, y: 3 }] },
+  { body: 'd', tiles: [{ x: 6, y: 9 }, { x: 7, y: 8 }, { x: 8, y: 7 }, { x: 9, y: 6 }] },
 ];

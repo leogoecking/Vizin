@@ -274,7 +274,9 @@ export class PixiRenderer implements WorldRenderer {
     this.fxMarkers.addChild(this.hover, this.target);
 
     // ---- iluminação ----
-    const ambient = new Graphics().rect(0, 0, this.bounds.width, this.bounds.height).fill(AMBIENT);
+    const ambient = new Graphics().rect(0, 0, this.bounds.width, this.bounds.height).fill(0xffffff);
+    ambient.tint = this.ambient;
+    this.ambientFill = ambient;
     const lightsLayer = new Container();
     lightsLayer.position.set(-this.bounds.x, -this.bounds.y);
     this.lightScene.addChild(ambient, lightsLayer);
@@ -467,6 +469,15 @@ export class PixiRenderer implements WorldRenderer {
     this.stats.drawMs = ema(this.stats.drawMs, t3 - t2);
   }
 
+  /** Cor ambiente atual do mapa de luz (noite padrão ou a variação mais clara em avaliação). */
+  ambient = AMBIENT;
+  private ambientFill: Graphics | null = null;
+
+  setAmbient(color: number): void {
+    this.ambient = color;
+    if (this.ambientFill) this.ambientFill.tint = color;
+  }
+
   /**
    * Luz no avatar (peito), calculada na CPU com a mesma curva das texturas
    * de luz, e elevada até um piso mínimo de legibilidade.
@@ -475,7 +486,7 @@ export class PixiRenderer implements WorldRenderer {
     const p = gridToScreen(a.pos.x, a.pos.y);
     const px = p.x;
     const py = p.y - 24;
-    const amb = AMBIENT;
+    const amb = this.ambient;
     let r = ((amb >> 16) & 255) / 255;
     let g = ((amb >> 8) & 255) / 255;
     let b = (amb & 255) / 255;

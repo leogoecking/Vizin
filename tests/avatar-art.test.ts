@@ -15,7 +15,7 @@ function frameAlpha(pc: PixelCanvas, row: number, col: number) {
   return px;
 }
 
-describe('arte procedural das 3 propostas', () => {
+describe('arte procedural das propostas A, B, C e D', () => {
   it('gera todas as sheets exigidas pelo catálogo, com o layout padrão', () => {
     for (const b of catalog.bodies) {
       for (const req of requiredSheets(b.id)) {
@@ -71,9 +71,34 @@ describe('arte procedural das 3 propostas', () => {
       const widthAt = (yy: number) => px.filter(([, y]) => y === yy).length;
       return { id: b.id, height: 62 - top, shoulders: Math.max(...[30, 31, 32].map(widthAt)) };
     });
-    const [a, b, c] = stats;
+    const [a, b, c, d] = stats;
     expect(b.height).toBeGreaterThan(a.height); // B mais alta (cabeça menor, pernas longas)
     expect(c.shoulders).toBeGreaterThan(a.shoulders); // C mais larga
     expect(c.shoulders).toBeGreaterThan(b.shoulders);
+    // D: proporções de B um pouco mais compactas, ombros abaixo de C
+    expect(d.height).toBeLessThan(b.height);
+    expect(d.height).toBeGreaterThan(a.height);
+    expect(d.shoulders).toBeLessThan(c.shoulders);
+  });
+
+  it('D separa o cabelo escuro do fundo: rim light sem tint nas bordas externas', () => {
+    const hair = sheets.get('d/hair.short.hairFront')!;
+    const shine = sheets.get('d/hair.short.shine')!;
+    const hairPx = frameAlpha(hair, 0, 0);
+    const shinePx = frameAlpha(shine, 0, 0);
+    expect(shinePx.length).toBeGreaterThan(8);
+    // todo brilho fica dentro do cabelo (não vaza para o rosto nem para o fundo)
+    const inHair = new Set(hairPx.map(([x, y]) => `${x},${y}`));
+    for (const [x, y] of shinePx) expect(inHair.has(`${x},${y}`), `${x},${y}`).toBe(true);
+    // e é semitransparente: clareia a cor do cabelo em vez de substituí-la
+    const [, , , alpha] = shine.get(shinePx[0][0], shinePx[0][1]);
+    expect(alpha).toBeLessThan(255);
+  });
+
+  it('D em 3/4: o rosto (olhos) fica deslocado para o lado do olhar', () => {
+    const expr = sheets.get('d/expr.neutral')!;
+    const xs = frameAlpha(expr, 0, 0).map(([x]) => x);
+    const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+    expect(mid).toBeGreaterThan(24); // SE olha para a direita da tela
   });
 });
