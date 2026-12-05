@@ -49,7 +49,7 @@ describe('ordenação de profundidade', () => {
       { id: 'rug', kind: 'rug', x: 0, y: 0, w: 3, h: 3, blocking: false, floor: true },
       { id: 'sofa', kind: 'sofa', x: 3, y: 7, w: 3, h: 1, blocking: true },
     ]);
-    const look: AvatarLook = { body: 'b', skin: 0, hair: 'h', hairColor: 0, outfit: 'o', outfitColor: 0 };
+    const look: AvatarLook = { body: 'a', skin: '#A86B4A', hairColor: '#1E1612', expression: 'neutral', items: {} };
     const w = new World(map);
     w.spawnAvatar('p', { x: 4, y: 8 }, look);
     expect(w.depthOrder()).toEqual(['sofa', 'p']);
@@ -57,8 +57,8 @@ describe('ordenação de profundidade', () => {
 });
 
 describe('arquitetura', () => {
-  it('src/core não importa renderizador nem DOM de entrada', async () => {
-    const files = import.meta.glob('../src/core/*.ts', { query: '?raw', import: 'default', eager: true });
+  it('src/core e src/avatar não importam renderizador nem DOM', async () => {
+    const files = import.meta.glob(['../src/core/*.ts', '../src/avatar/*.ts'], { query: '?raw', import: 'default', eager: true });
     for (const [file, src] of Object.entries(files)) {
       expect(src as string, file).not.toMatch(/from ['"]pixi|\/render\/|\/input\/|document\.|window\./);
     }

@@ -8,18 +8,12 @@ import { tileCenter } from './iso';
 import type { TileMap } from './map';
 import { findPathToNearest } from './pathfinding';
 import { sortByDepth, type DepthBox } from './depth';
+import type { Look } from '../avatar/types';
 
 export type AvatarState = 'idle' | 'walk';
 
-/** Camadas visuais do avatar modular (só identificadores; arte é do renderizador). */
-export interface AvatarLook {
-  body: string;
-  skin: number;
-  hair: string;
-  hairColor: number;
-  outfit: string;
-  outfitColor: number;
-}
+/** Aparência do avatar (definida pelo catálogo em src/avatar; a lógica não a interpreta). */
+export type AvatarLook = Look;
 
 export interface Avatar {
   id: string;

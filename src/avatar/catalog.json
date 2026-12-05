@@ -1,0 +1,100 @@
+{
+  "schema": "vizin.avatar-catalog/0.1",
+  "frame": {
+    "width": 48,
+    "height": 64,
+    "pivot": [24, 62],
+    "columns": ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3"]
+  },
+  "layerOrder": {
+    "front": ["back", "hairBack", "body", "face", "bottom", "shoes", "top", "torso", "faceAcc", "hairFront", "head"],
+    "back": ["body", "face", "bottom", "shoes", "top", "torso", "hairBack", "hairFront", "head", "back", "faceAcc"]
+  },
+  "palettes": {
+    "skin": ["#F6D7C3", "#EBC1A0", "#D9A07A", "#C68A5E", "#A86B4A", "#8A5436", "#6E432C", "#4A2C1E"],
+    "hair": ["#1E1612", "#3B2418", "#6B3E26", "#A8683A", "#D9A55B", "#E8DCC8", "#E88B80", "#76CED4", "#B6EF99", "#8B6FB0"],
+    "clothing": ["#E88B80", "#B6EF99", "#76CED4", "#F5B86B", "#F4E9D7", "#594237", "#203B46", "#252B35", "#182F26", "#F2F2F2", "#3A3F4B", "#8B6FB0"]
+  },
+  "bodies": [
+    { "id": "a", "name": "Compacta Expressiva", "expressions": ["neutral", "happy", "surprised"] },
+    { "id": "b", "name": "Esguia Fashion", "expressions": ["neutral", "happy", "surprised"] },
+    { "id": "c", "name": "Gráfica Street", "expressions": ["neutral", "happy", "surprised"] }
+  ],
+  "items": [
+    {
+      "id": "hair.short", "slot": "hair", "name": "Curto", "bodies": ["a", "b", "c"], "asymmetric": false,
+      "pieces": [{ "layer": "hairFront", "channel": "hair" }],
+      "variants": { "underHat": [{ "layer": "hairFront", "channel": "hair", "name": "under-hat" }] }
+    },
+    {
+      "id": "hair.curly", "slot": "hair", "name": "Cacheado volumoso", "bodies": ["a", "b", "c"], "asymmetric": false,
+      "pieces": [{ "layer": "hairBack", "channel": "hair" }, { "layer": "hairFront", "channel": "hair" }],
+      "variants": {
+        "underHat": [
+          { "layer": "hairBack", "channel": "hair", "name": "under-hat-back" },
+          { "layer": "hairFront", "channel": "hair", "name": "under-hat" }
+        ]
+      }
+    },
+    {
+      "id": "hair.sidepart", "slot": "hair", "name": "Repartido lateral", "bodies": ["a", "b", "c"], "asymmetric": true,
+      "pieces": [{ "layer": "hairBack", "channel": "hair" }, { "layer": "hairFront", "channel": "hair" }]
+    },
+    {
+      "id": "top.hoodie", "slot": "top", "name": "Moletom", "bodies": ["a", "b", "c"], "asymmetric": false,
+      "pieces": [{ "layer": "top", "channel": "primary" }],
+      "colors": { "primary": { "default": "#B6EF99", "palette": "clothing" } }
+    },
+    {
+      "id": "top.jacket", "slot": "top", "name": "Jaqueta aberta + camiseta", "bodies": ["a", "b", "c"], "asymmetric": false,
+      "pieces": [{ "layer": "top", "channel": "secondary", "name": "inner" }, { "layer": "top", "channel": "primary", "name": "shell" }],
+      "colors": {
+        "primary": { "default": "#203B46", "palette": "clothing" },
+        "secondary": { "default": "#F4E9D7", "palette": "clothing" }
+      }
+    },
+    {
+      "id": "bottom.jeans", "slot": "bottom", "name": "Jeans", "bodies": ["a", "b", "c"], "asymmetric": false,
+      "pieces": [{ "layer": "bottom", "channel": "none" }]
+    },
+    {
+      "id": "bottom.skirt", "slot": "bottom", "name": "Saia plissada", "bodies": ["a", "b", "c"], "asymmetric": false,
+      "pieces": [{ "layer": "bottom", "channel": "primary" }],
+      "colors": { "primary": { "default": "#252B35", "palette": "clothing" } }
+    },
+    {
+      "id": "shoes.sneakers", "slot": "shoes", "name": "Tênis", "bodies": ["a", "b", "c"], "asymmetric": false,
+      "pieces": [{ "layer": "shoes", "channel": "primary", "name": "upper" }, { "layer": "shoes", "channel": "none", "name": "sole" }],
+      "colors": { "primary": { "default": "#F4E9D7", "palette": "clothing" } }
+    },
+    {
+      "id": "head.cap", "slot": "head", "name": "Boné", "bodies": ["a", "b", "c"], "asymmetric": false,
+      "pieces": [{ "layer": "head", "channel": "primary", "name": "crown" }, { "layer": "head", "channel": "secondary", "name": "visor" }],
+      "colors": {
+        "primary": { "default": "#E88B80", "palette": "clothing" },
+        "secondary": { "default": "#252B35", "palette": "clothing" }
+      },
+      "requiresHairVariant": "underHat"
+    },
+    {
+      "id": "face.glasses", "slot": "face", "name": "Óculos", "bodies": ["a", "b", "c"], "asymmetric": false,
+      "pieces": [{ "layer": "faceAcc", "channel": "none" }]
+    },
+    {
+      "id": "back.backpack", "slot": "back", "name": "Mochila", "bodies": ["a", "b", "c"], "asymmetric": false,
+      "pieces": [{ "layer": "back", "channel": "primary", "name": "pack" }, { "layer": "torso", "channel": "secondary", "name": "straps" }],
+      "colors": {
+        "primary": { "default": "#F5B86B", "palette": "clothing" },
+        "secondary": { "default": "#252B35", "palette": "clothing" }
+      },
+      "tags": ["back-bulky"],
+      "conflicts": ["tag:strap"]
+    },
+    {
+      "id": "torso.crossbody", "slot": "torso", "name": "Bolsa transversal", "bodies": ["a", "b", "c"], "asymmetric": true,
+      "pieces": [{ "layer": "torso", "channel": "primary" }],
+      "colors": { "primary": { "default": "#76CED4", "palette": "clothing" } },
+      "tags": ["strap"]
+    }
+  ]
+}

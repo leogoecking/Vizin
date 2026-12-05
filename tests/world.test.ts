@@ -3,7 +3,7 @@ import { TileMap } from '../src/core/map';
 import { World, AVATAR_SPEED, type AvatarLook } from '../src/core/world';
 import { createTestRoom } from '../src/core/room';
 
-const look: AvatarLook = { body: 'base', skin: 0, hair: 'short', hairColor: 0, outfit: 'hoodie', outfitColor: 0 };
+const look: AvatarLook = { body: 'a', skin: '#A86B4A', hairColor: '#1E1612', expression: 'neutral', items: {} };
 
 function run(w: World, seconds: number, dt = 1 / 60) {
   for (let t = 0; t < seconds; t += dt) w.update(dt);
