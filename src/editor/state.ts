@@ -7,7 +7,7 @@ import type { Catalog, Dir, ItemDef, Look, Slot } from '../avatar/types';
 
 export type Anim = 'idle' | 'walk';
 export type Light = 'day' | 'night';
-export type MsgKind = 'error' | 'info' | 'ok';
+export type MsgKind = 'error' | 'warn' | 'info' | 'ok';
 
 export interface Fix {
   /** Texto do botão, ex.: "Trocar para Curto texturizado e usar Boné". */
@@ -16,7 +16,10 @@ export interface Fix {
 }
 
 export interface EditorState {
-  saved: Look;
+  /** Aparência aplicada ao jogador nesta sessão (o que o mundo vê). */
+  applied: Look;
+  /** Última aparência gravada com sucesso no armazenamento local (vale após recarregar). */
+  persisted: Look;
   draft: Look;
   dir: Dir;
   anim: Anim;
@@ -34,13 +37,18 @@ export interface SlotOption {
 
 export const DIRS: Dir[] = ['SE', 'SW', 'NW', 'NE']; // ordem de rotação (sentido horário na tela)
 
-export function initState(saved: Look): EditorState {
-  return { saved, draft: saved, dir: 'SE', anim: 'idle', light: 'day', message: null };
+/** `persisted` difere de `applied` quando um salvamento anterior da sessão não chegou ao armazenamento. */
+export function initState(applied: Look, persisted: Look = applied): EditorState {
+  return { applied, persisted, draft: applied, dir: 'SE', anim: 'idle', light: 'day', message: null };
 }
 
 export const isRequired = (slot: Slot, c: Catalog = production) => (c.requiredSlots ?? []).includes(slot);
 export const sameLook = (a: Look, b: Look) => JSON.stringify(a) === JSON.stringify(b);
-export const isDirty = (s: EditorState) => !sameLook(s.saved, s.draft);
+export const isDirty = (s: EditorState) => !sameLook(s.applied, s.draft);
+/** A aparência aplicada ainda não foi gravada (armazenamento indisponível). */
+export const isUnpersisted = (s: EditorState) => !sameLook(s.applied, s.persisted);
+/** Há algo a salvar: mudanças no rascunho ou uma aparência aplicada que falhou ao gravar. */
+export const canSave = (s: EditorState) => isDirty(s) || isUnpersisted(s);
 
 /** Motivo de incompatibilidade em linguagem de jogo (as regras vêm de outfit.ts). */
 export function friendlyReason(look: Look, candidate: ItemDef, c: Catalog = production): string | null {
@@ -146,10 +154,24 @@ export function randomize(s: EditorState, rand: () => number, c: Catalog = produ
 }
 
 export function restore(s: EditorState): EditorState {
-  return withDraft(s, s.saved, { kind: 'info', text: 'Visual anterior restaurado.' });
+  return withDraft(s, s.applied, { kind: 'info', text: 'Visual anterior restaurado.' });
 }
 
-export function markSaved(s: EditorState): EditorState {
+/** Resultado de gravar a aparência no armazenamento local. */
+export type PersistResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Salvar = aplicar o rascunho ao jogador e tentar gravá-lo. Se a gravação falhar,
+ * a aparência continua aplicada (vale na sessão, inclusive após fechar o editor),
+ * mas `persisted` não muda: o botão de salvar segue disponível para tentar de novo.
+ * Um visual inválido não é aplicado nem gravado (`persist` não é chamado).
+ */
+export function commitSave(s: EditorState, persist: (look: Look) => PersistResult): EditorState {
   if (validateLook(s.draft).length) return { ...s, message: { kind: 'error', text: 'Esse visual tem uma combinação inválida.' } };
-  return { ...s, saved: s.draft, message: { kind: 'ok', text: 'Visual salvo!' } };
+  const r = persist(s.draft);
+  if (r.ok) return { ...s, applied: s.draft, persisted: s.draft, message: { kind: 'ok', text: 'Visual salvo!' } };
+  return {
+    ...s, applied: s.draft,
+    message: { kind: 'warn', text: `Visual aplicado nesta sessão, mas não foi guardado no navegador (${r.error}). Ele some ao recarregar a página.` },
+  };
 }

@@ -4,10 +4,11 @@ import './editor.css';
 import { catalog, item } from '../avatar/outfit';
 import type { Look, Slot } from '../avatar/types';
 import type { AvatarAssets } from '../render/avatar-assets';
+import { pickFocus, trapTab } from './focus';
 import { AvatarPreview } from './preview';
 import {
-  applyFix, chooseItem, initState, isDirty, markSaved, randomize, restore, rotate, setExpression, setHairColor,
-  setItemColor, setSkin, slotOptions, type EditorState,
+  applyFix, canSave, chooseItem, commitSave, initState, isDirty, isUnpersisted, randomize, restore, rotate, setExpression,
+  setHairColor, setItemColor, setSkin, slotOptions, type EditorState, type PersistResult,
 } from './state';
 
 const COLOR_NAMES: Record<string, string> = {
@@ -35,9 +36,16 @@ const TABS: Array<{ id: Tab; label: string }> = [
 
 export interface EditorOptions {
   assets: AvatarAssets;
+  /** Aparência aplicada ao jogador ao abrir o editor. */
   look: Look;
-  /** Persiste a aparência; devolve uma mensagem de erro ou null. */
-  onSave(look: Look): string | null;
+  /** Última aparência gravada com sucesso, se diferente da aplicada (falha anterior de armazenamento). */
+  persisted?: Look;
+  /**
+   * Chamado ao salvar um visual válido: o chamador aplica `look` ao jogador e tenta
+   * gravá-lo. A aparência vale na sessão mesmo que a gravação falhe.
+   */
+  onSave(look: Look): PersistResult;
+  /** Ao fechar: devolve a aparência aplicada (não o rascunho). */
   onClose(look: Look): void;
   rand?: () => number;
 }
@@ -74,9 +82,10 @@ export class AvatarEditor {
   private t0 = performance.now();
   private readonly opener: Element | null;
   private readonly thumbs = new Map<string, HTMLCanvasElement>();
+  private readonly inerted: HTMLElement[] = [];
 
   constructor(private readonly opt: EditorOptions) {
-    this.s = initState(opt.look);
+    this.s = initState(opt.look, opt.persisted ?? opt.look);
     this.opener = document.activeElement;
     this.preview = new AvatarPreview(opt.assets);
 
@@ -98,7 +107,7 @@ export class AvatarEditor {
     const rnd = h('button', { class: 'vz-btn vz-ghost', type: 'button' }, 'Aleatório');
     rnd.onclick = () => this.set(randomize(this.s, opt.rand ?? Math.random));
     this.restoreBtn = h('button', { class: 'vz-btn vz-ghost', type: 'button' }, 'Desfazer mudanças');
-    this.restoreBtn.onclick = () => { this.set(restore(this.s)); this.closeBtn.focus(); };
+    this.restoreBtn.onclick = () => this.set(restore(this.s));
     const cancel = h('button', { class: 'vz-btn vz-ghost', type: 'button' }, 'Fechar');
     this.closeBtn = cancel;
     cancel.onclick = () => this.close();
@@ -124,6 +133,10 @@ export class AvatarEditor {
     document.addEventListener('keydown', this.keyHandler, true);
     this.root.addEventListener('pointerdown', (e) => { if (e.target === this.root) this.close(); });
 
+    // o resto da página fica inerte: Tab, cliques e leitor de tela não saem do diálogo
+    for (const el of document.body.children) {
+      if (el instanceof HTMLElement && !el.inert) { el.inert = true; this.inerted.push(el); }
+    }
     document.body.append(this.root);
     this.renderAll();
     (this.tabsEl.querySelector('[aria-selected="true"]') as HTMLElement).focus();
@@ -147,20 +160,15 @@ export class AvatarEditor {
   }
 
   private save() {
-    const next = markSaved(this.s);
-    if (next.message?.kind === 'ok') {
-      const err = this.opt.onSave(next.draft);
-      if (err) { this.set({ ...this.s, message: { kind: 'error', text: err } }); return; }
-    }
-    this.set(next);
-    if (this.saveBtn.disabled) this.closeBtn.focus(); // o botão salvo fica desabilitado: o foco não se perde
+    this.set(commitSave(this.s, (look) => this.opt.onSave(look)));
   }
 
   close() {
     cancelAnimationFrame(this.raf);
     document.removeEventListener('keydown', this.keyHandler, true);
+    for (const el of this.inerted) el.inert = false;
     this.root.remove();
-    this.opt.onClose(this.s.saved);
+    this.opt.onClose(this.s.applied);
     (this.opener as HTMLElement | null)?.focus?.();
   }
 
@@ -168,10 +176,10 @@ export class AvatarEditor {
     e.stopPropagation(); // atalhos do mundo não valem com o editor aberto
     if (e.key === 'Escape') { e.preventDefault(); this.close(); return; }
     if (e.key === 'Tab') { // mantém o foco dentro da janela
-      const f = [...this.panel.querySelectorAll<HTMLElement>('button:not([disabled]), [tabindex="0"]')].filter((x) => x.offsetParent);
-      const i = f.indexOf(document.activeElement as HTMLElement);
-      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
-      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+      const f = [...this.panel.querySelectorAll<HTMLElement>('button:not([disabled]), [tabindex]')]
+        .filter((x) => x.tabIndex >= 0 && x.offsetParent);
+      const next = trapTab(f.length, f.indexOf(document.activeElement as HTMLElement), e.shiftKey);
+      if (next !== null) { e.preventDefault(); f[next].focus(); }
       return;
     }
     const tab = (e.target as HTMLElement).closest('[role="tab"]');
@@ -193,6 +201,30 @@ export class AvatarEditor {
   }
 
   private renderAll() {
+    // quem tem o foco agora: controles recriados abaixo perdem o nó; a chave os reencontra
+    const active = document.activeElement instanceof HTMLElement && this.root.contains(document.activeElement) ? document.activeElement : null;
+    const snap = active?.dataset.fk ? { key: active.dataset.fk, group: active.dataset.fg ?? null } : null;
+    this.draw();
+    if (active) this.restoreFocus(active, snap);
+  }
+
+  /** Devolve o foco depois de redesenhar, sem deixá-lo cair no <body> (fora do diálogo). */
+  private restoreFocus(prev: HTMLElement, snap: { key: string; group: string | null } | null) {
+    if (prev.isConnected && !(prev as HTMLButtonElement).disabled && document.activeElement === prev) return;
+    let el: HTMLElement | null = null;
+    if (snap) {
+      const cands = [...this.panel.querySelectorAll<HTMLElement>('[data-fk]')];
+      const isOn = (c: HTMLElement) => ['aria-checked', 'aria-selected', 'aria-pressed'].some((a) => c.getAttribute(a) === 'true');
+      const key = pickFocus(snap, cands.map((c) => ({ key: c.dataset.fk!, group: c.dataset.fg ?? null, checked: isOn(c) })));
+      el = cands.find((c) => c.dataset.fk === key) ?? null;
+      // ex.: o botão de correção some ao ser usado -> vai para a opção marcada da aba
+      el ??= this.controlsEl.querySelector<HTMLElement>('[aria-checked="true"]') ?? this.tabsEl.querySelector<HTMLElement>('[aria-selected="true"]');
+    }
+    // botões fixos que ficaram desabilitados (Salvar, Desfazer): "Fechar" é sempre válido
+    (el ?? this.closeBtn).focus();
+  }
+
+  private draw() {
     const s = this.s;
     this.stage.setAttribute('aria-label', `Prévia do avatar, ${DIR_NAMES[s.dir]}, ${s.anim === 'walk' ? 'andando' : 'parado'}, luz ${s.light === 'night' ? 'noturna' : 'do dia'}`);
     this.dirLabel.textContent = DIR_NAMES[s.dir];
@@ -201,13 +233,14 @@ export class AvatarEditor {
     this.drawStage(performance.now());
 
     this.toggles.replaceChildren(
-      this.segmented('Animação', [['idle', 'Parado'], ['walk', 'Andando']], s.anim, (v) => this.set({ ...this.s, anim: v as 'idle' })),
-      this.segmented('Luz', [['day', '☀ Dia'], ['night', '☾ Noite']], s.light, (v) => this.set({ ...this.s, light: v as 'day' })));
+      this.segmented('anim', 'Animação', [['idle', 'Parado'], ['walk', 'Andando']], s.anim, (v) => this.set({ ...this.s, anim: v as 'idle' })),
+      this.segmented('light', 'Luz', [['day', '☀ Dia'], ['night', '☾ Noite']], s.light, (v) => this.set({ ...this.s, light: v as 'day' })));
 
     this.tabsEl.replaceChildren(...TABS.map((t) => {
       const b = h('button', {
         class: 'vz-tab', type: 'button', role: 'tab', id: `vz-tab-${t.id}`,
         'aria-selected': String(t.id === this.tab), tabindex: t.id === this.tab ? '0' : '-1',
+        'data-fk': `tab:${t.id}`, 'data-fg': 'tabs',
       }, t.label);
       b.onclick = () => { this.tab = t.id; this.renderAll(); };
       return b;
@@ -219,22 +252,22 @@ export class AvatarEditor {
     this.msg.className = `vz-msg${m ? ` vz-${m.kind}` : ''}`;
     this.msg.replaceChildren();
     if (m) {
-      this.msg.append(h('span', { class: 'vz-msg-ico', 'aria-hidden': 'true' }, m.kind === 'error' ? '!' : m.kind === 'ok' ? '✓' : 'i'), h('span', { text: m.text }));
+      this.msg.append(h('span', { class: 'vz-msg-ico', 'aria-hidden': 'true' }, m.kind === 'error' || m.kind === 'warn' ? '!' : m.kind === 'ok' ? '✓' : 'i'), h('span', { text: m.text }));
       if (m.fix) {
-        const fix = h('button', { class: 'vz-btn vz-fix', type: 'button' }, m.fix.label);
+        const fix = h('button', { class: 'vz-btn vz-fix', type: 'button', 'data-fk': 'fix' }, m.fix.label);
         fix.onclick = () => this.set(applyFix(this.s));
         this.msg.append(fix);
       }
     }
     const dirty = isDirty(s);
     this.restoreBtn.disabled = !dirty;
-    this.saveBtn.disabled = !dirty;
-    this.saveBtn.textContent = dirty ? 'Salvar visual' : 'Salvo';
+    this.saveBtn.disabled = !canSave(s);
+    this.saveBtn.textContent = dirty ? 'Salvar visual' : isUnpersisted(s) ? 'Tentar salvar de novo' : 'Salvo';
   }
 
-  private segmented(label: string, opts: Array<[string, string]>, cur: string, on: (v: string) => void) {
+  private segmented(id: string, label: string, opts: Array<[string, string]>, cur: string, on: (v: string) => void) {
     return h('div', { class: 'vz-seg', role: 'group', 'aria-label': label }, ...opts.map(([v, text]) => {
-      const b = h('button', { type: 'button', 'aria-pressed': String(v === cur) }, text);
+      const b = h('button', { type: 'button', 'aria-pressed': String(v === cur), 'data-fk': `seg:${id}:${v}`, 'data-fg': `seg:${id}` }, text);
       b.onclick = () => on(v);
       return b;
     }));
@@ -244,13 +277,14 @@ export class AvatarEditor {
     return h('fieldset', { class: 'vz-group' }, h('legend', { text: title }), ...kids);
   }
 
-  private swatches(label: string, palette: string[], cur: string | undefined, on: (hex: string) => void) {
+  /** `id`: grupo estável para o foco (o rótulo pode mudar com o item). */
+  private swatches(id: string, label: string, palette: string[], cur: string | undefined, on: (hex: string) => void) {
     return this.group(label, h('div', { class: 'vz-swatches', role: 'radiogroup', 'aria-label': label }, ...palette.map((hex) => {
       const sel = hex.toUpperCase() === cur?.toUpperCase();
       const b = h('button', {
         class: 'vz-swatch', type: 'button', role: 'radio', 'aria-checked': String(sel),
         'aria-label': COLOR_NAMES[hex.toUpperCase()] ?? hex, title: COLOR_NAMES[hex.toUpperCase()] ?? hex,
-        style: `--c:${hex}`,
+        style: `--c:${hex}`, 'data-fk': `sw:${id}:${hex.toUpperCase()}`, 'data-fg': `sw:${id}`,
       });
       b.onclick = () => on(hex);
       return b;
@@ -297,6 +331,7 @@ export class AvatarEditor {
     return this.group(label, h('div', { class: 'vz-items', role: 'radiogroup', 'aria-label': label }, ...opts.map((o) => {
       const b = h('button', {
         class: `vz-item${o.blocked ? ' vz-blocked' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(o.selected),
+        'data-fk': `item:${slot}:${o.id ?? 'none'}`, 'data-fg': `item:${slot}`,
         ...(o.blocked ? { 'aria-description': `Incompatível: ${o.blocked}`, title: o.blocked } : {}),
       }, this.thumb(o.id), h('span', { class: 'vz-item-name', text: o.name }), ...(o.blocked ? [h('span', { class: 'vz-badge', 'aria-hidden': 'true' }, '!')] : []));
       b.onclick = () => this.set(chooseItem(this.s, slot, o.id));
@@ -309,7 +344,7 @@ export class AvatarEditor {
     if (!eq) return [];
     const it = item(eq.id);
     return (['primary', 'secondary'] as const).filter((ch) => it.colors?.[ch]).map((ch) =>
-      this.swatches(`${CH_LABEL[ch]} · ${it.name}`, catalog.palettes[it.colors![ch]!.palette], eq.colors?.[ch], (hex) => this.set(setItemColor(this.s, slot, ch, hex))));
+      this.swatches(`${slot}:${ch}`, `${CH_LABEL[ch]} · ${it.name}`, catalog.palettes[it.colors![ch]!.palette], eq.colors?.[ch], (hex) => this.set(setItemColor(this.s, slot, ch, hex))));
   }
 
   private tabContent(): Node[] {
@@ -318,15 +353,15 @@ export class AvatarEditor {
     switch (this.tab) {
       case 'skin':
         return [
-          this.swatches('Tom de pele', catalog.palettes.skin, L.skin, (hex) => this.set(setSkin(this.s, hex))),
+          this.swatches('skin', 'Tom de pele', catalog.palettes.skin, L.skin, (hex) => this.set(setSkin(this.s, hex))),
           this.group('Expressão', h('div', { class: 'vz-chips', role: 'radiogroup', 'aria-label': 'Expressão' }, ...body.expressions.map((e) => {
-            const b = h('button', { class: 'vz-chip', type: 'button', role: 'radio', 'aria-checked': String(L.expression === e) }, EXPRESSIONS[e] ?? e);
+            const b = h('button', { class: 'vz-chip', type: 'button', role: 'radio', 'aria-checked': String(L.expression === e), 'data-fk': `expr:${e}`, 'data-fg': 'expr' }, EXPRESSIONS[e] ?? e);
             b.onclick = () => this.set(setExpression(this.s, e));
             return b;
           }))),
         ];
       case 'hair':
-        return [this.items('Estilo', 'hair'), this.swatches('Cor do cabelo', catalog.palettes.hair, L.hairColor, (hex) => this.set(setHairColor(this.s, hex)))];
+        return [this.items('Estilo', 'hair'), this.swatches('hair', 'Cor do cabelo', catalog.palettes.hair, L.hairColor, (hex) => this.set(setHairColor(this.s, hex)))];
       case 'clothes':
         return [this.items('Parte de cima', 'top'), ...this.colorsOf('top'), this.items('Parte de baixo', 'bottom'), ...this.colorsOf('bottom')];
       case 'shoes':

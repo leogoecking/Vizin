@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyFix, chooseItem, initState, isDirty, markSaved, randomize, restore, rotate, setHairColor, setItemColor, setSkin, slotOptions, suggestFix } from '../src/editor/state';
+import { applyFix, chooseItem, commitSave, initState, isDirty, randomize, restore, rotate, setHairColor, setItemColor, setSkin, slotOptions, suggestFix } from '../src/editor/state';
 import { defaultLook } from '../src/avatar/looks';
 import { equip, validateLook } from '../src/avatar/outfit';
 
@@ -55,8 +55,9 @@ describe('estado do editor', () => {
     const r = restore(s);
     expect(r.draft).toEqual(defaultLook());
     expect(isDirty(r)).toBe(false);
-    const saved = markSaved(s);
-    expect(saved.saved).toEqual(s.draft);
+    const saved = commitSave(s, () => ({ ok: true }));
+    expect(saved.applied).toEqual(s.draft);
+    expect(saved.persisted).toEqual(s.draft);
     expect(isDirty(saved)).toBe(false);
     expect(restore(setSkin(saved, '#F6D7C3')).draft.skin).toBe('#4A2C1E'); // restaura o último salvo
   });

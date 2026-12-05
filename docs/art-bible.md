@@ -230,6 +230,7 @@ Limitações restantes das fases P0.1 a P0.3.
 | D11 | Modo legibilidade ilumina o avatar por inteiro (sem gradiente sobre o corpo) | Pode parecer "recortado" perto de luzes fortes; avaliar contorno de leitura ou rim light com a arte final |
 | D12 | Troca de paleta em CPU cria uma textura por combinação sheet + cores | Resolvido o problema de cor (P0.3). Com 500 avatares de cores aleatórias: ~730 texturas (estimativa de ~100 MB de VRAM). Migrar para shader com textura de paleta (LUT) quando houver muitos usuários |
 | D13 | Camada de entrada (DOM) sem teste automatizado | Validada no navegador |
+| D15 | Cache de texturas do avatar (`AvatarArt.frames` em `PixiRenderer.ts`) cresce sem limite explícito: cada combinação sheet + cores vista na sessão fica na memória até a página fechar, sem LRU nem liberação quando nenhum avatar a usa | Registrada no hardening da P0.3, sem otimização por ora. Irrelevante com poucos looks; com muitos usuários trocando de cor, crescimento contínuo de VRAM. Resolver junto com D12 (LUT) ou com contagem de referências + `destroy()` |
 
 ---
 

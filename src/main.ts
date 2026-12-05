@@ -71,6 +71,8 @@ if (LEGACY) {
 } else {
   playerLook = loaded.look;
 }
+/** Última aparência gravada no armazenamento; difere de player.look se uma gravação falhou nesta sessão. */
+let persistedLook: Look = playerLook;
 const player = world.spawnAvatar('player', SCENE === 'compare' ? { x: 1, y: 9 } : { x: 8, y: 6 }, playerLook, 'SW');
 
 const npcIds: string[] = [];
@@ -133,11 +135,14 @@ function openEditor() {
   editor = new AvatarEditor({
     assets,
     look: player.look,
+    persisted: persistedLook,
     onSave: (look) => {
-      const r = saveLook(storage, look);
-      player.look = look; // vale na sessão mesmo se o navegador bloquear o armazenamento
+      player.look = look; // aplicado: vale na sessão mesmo se o navegador bloquear o armazenamento
       refreshMe();
-      return r.ok ? null : `${r.error}. O visual vale nesta sessão.`;
+      const r = saveLook(storage, look);
+      if (!r.ok) return { ok: false, error: r.error ?? 'erro desconhecido' };
+      persistedLook = look;
+      return { ok: true };
     },
     onClose: (look) => {
       player.look = look;

@@ -152,13 +152,14 @@
 .vz-msg { display: flex; align-items: center; gap: 10px; min-height: 0; margin: 0 22px; font-size: 13px; }
 .vz-msg:not(:empty) { padding: 9px 12px; border-radius: 12px; margin-bottom: 4px; }
 .vz-msg.vz-error { background: rgb(245 184 107 / 0.12); border: 1px solid rgb(245 184 107 / 0.35); }
+.vz-msg.vz-warn { background: rgb(245 184 107 / 0.18); border: 1px solid rgb(245 184 107 / 0.55); }
 .vz-msg.vz-info { background: rgb(118 206 212 / 0.10); border: 1px solid rgb(118 206 212 / 0.28); }
 .vz-msg.vz-ok { background: rgb(182 239 153 / 0.10); border: 1px solid rgb(182 239 153 / 0.3); }
 .vz-msg-ico {
   flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
   font-size: 12px; font-weight: 800; color: #151a24; background: var(--ciano);
 }
-.vz-error .vz-msg-ico { background: var(--ambar); }
+.vz-error .vz-msg-ico, .vz-warn .vz-msg-ico { background: var(--ambar); }
 .vz-ok .vz-msg-ico { background: var(--lima); }
 .vz-fix { margin-left: auto; }
 
