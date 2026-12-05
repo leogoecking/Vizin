@@ -1,0 +1,486 @@
+// Implementação PixiJS v8 do WorldRenderer.
+import {
+  Application,
+  Container,
+  Graphics,
+  Rectangle,
+  RenderTexture,
+  Sprite,
+  Texture,
+  TextureSource,
+} from 'pixi.js';
+import { gridToScreen, screenToTile, type Vec2 } from '../../core/iso';
+import type { Avatar, World } from '../../core/world';
+import { AVATAR_RADIUS } from '../../core/world';
+import type { WorldObject } from '../../core/map';
+import type { PixelCanvas } from '../art/pixel';
+import { floorTile, lightTexture, objectArt, tileOutline, wallsArt, type WallArt } from '../art/env';
+import {
+  avatarSheets, shadowCanvas, COLS, FRAME_H, FRAME_W, FOOT_Y, IDLE_FRAMES, WALK_FRAMES,
+} from '../art/avatar';
+import { AMBIENT, PAL } from '../art/palette';
+import type { DebugFlags, RenderStats, WorldRenderer } from '../types';
+
+const MAX_ZOOM = 8;
+
+function tex(pc: PixelCanvas): Texture {
+  return Texture.from(pc.toCanvas());
+}
+
+interface Light {
+  sprite: Sprite;
+  base: number; // alpha base
+  flicker: number;
+}
+
+class ObjectView {
+  readonly main: Sprite;
+  readonly fx = new Container(); // no passe emissivo: borracha + emissivo
+  private readonly emissive: Sprite | null = null;
+  private readonly frames: Texture[];
+
+  constructor(o: WorldObject) {
+    const art = objectArt(o.kind, o.w, o.h);
+    const s = gridToScreen(o.x, o.y);
+    const t = tex(art.base);
+    this.main = new Sprite(t);
+    this.main.position.set(s.x - art.ox, s.y - art.oy);
+    this.frames = art.emissive.map(tex);
+    const eraser = new Sprite(t);
+    eraser.blendMode = 'erase';
+    eraser.position.copyFrom(this.main.position);
+    this.fx.addChild(eraser);
+    if (this.frames.length) {
+      this.emissive = new Sprite(this.frames[0]);
+      this.emissive.position.copyFrom(this.main.position);
+      this.fx.addChild(this.emissive);
+    }
+  }
+
+  animate(time: number): void {
+    if (this.emissive && this.frames.length > 1) {
+      this.emissive.texture = this.frames[Math.floor(time / 0.9) % this.frames.length];
+    }
+  }
+}
+
+const LAYERS = ['hairBack', 'body', 'bottom', 'top', 'hairFront'] as const;
+type LayerName = (typeof LAYERS)[number];
+
+class AvatarView {
+  readonly main = new Container();
+  readonly fx = new Container();
+  private readonly figure = new Container();
+  private readonly fxFigure = new Container();
+  private readonly sprites = {} as Record<LayerName, Sprite>;
+  private readonly erasers = {} as Record<LayerName, Sprite>;
+
+  constructor(private readonly frames: Record<string, Texture[][]>, shadow: Texture) {
+    const sh = new Sprite(shadow);
+    sh.anchor.set(0.5);
+    this.main.addChild(sh, this.figure);
+    this.fx.addChild(this.fxFigure);
+    for (const l of LAYERS) {
+      const s = new Sprite();
+      s.anchor.set(0.5, FOOT_Y / FRAME_H);
+      this.figure.addChild(s);
+      this.sprites[l] = s;
+      const e = new Sprite();
+      e.anchor.copyFrom(s.anchor);
+      e.blendMode = 'erase';
+      this.fxFigure.addChild(e);
+      this.erasers[l] = e;
+    }
+  }
+
+  update(a: Avatar): void {
+    const row = a.dir === 'SE' || a.dir === 'SW' ? 0 : 1;
+    const mirror = a.dir === 'SW' || a.dir === 'NW' ? -1 : 1;
+    const seq = a.state === 'walk' ? WALK_FRAMES : IDLE_FRAMES;
+    const rate = a.state === 'walk' ? 0.11 : 0.7;
+    const col = seq[Math.floor(a.animTime / rate) % seq.length];
+    const L = a.look;
+    const keys: Record<LayerName, string> = {
+      hairBack: `hairBack:${L.hair}`,
+      body: 'body',
+      bottom: 'bottom',
+      top: `top:${L.outfit}`,
+      hairFront: `hairFront:${L.hair}`,
+    };
+    const tints: Record<LayerName, number> = {
+      hairBack: L.hairColor, body: L.skin, bottom: 0xffffff, top: L.outfitColor, hairFront: L.hairColor,
+    };
+    for (const l of LAYERS) {
+      const t = this.frames[keys[l]][row][col];
+      this.sprites[l].texture = t;
+      this.sprites[l].tint = tints[l];
+      this.erasers[l].texture = t;
+    }
+    this.figure.scale.x = mirror;
+    this.fxFigure.scale.x = mirror;
+    // Posição em pixel inteiro de mundo: evita "tremor" de subpixel.
+    const s = gridToScreen(a.pos.x, a.pos.y);
+    const x = Math.round(s.x);
+    const y = Math.round(s.y);
+    this.main.position.set(x, y);
+    this.fx.position.set(x, y);
+  }
+}
+
+export class PixiRenderer implements WorldRenderer {
+  readonly debug: DebugFlags = { footprints: false, paths: false, lighting: true };
+  readonly stats: RenderStats = { syncMs: 0, lightMs: 0, drawMs: 0, zoom: 1, dpr: 1, backend: '' };
+
+  private readonly worldRoot = new Container();
+  private readonly floorLayer = new Container();
+  private readonly sorted = new Container();
+  private readonly debugLayer = new Graphics();
+  private lightSprite!: Sprite;
+  private emissiveSprite!: Sprite;
+  private readonly lightScene = new Container();
+  private readonly fxScene = new Container();
+  private readonly fxSorted = new Container();
+  private readonly fxMarkers = new Container();
+  private lightRT!: RenderTexture;
+  private fxRT!: RenderTexture;
+  private bounds!: Rectangle;
+  private walls!: WallArt;
+  private readonly lights: Light[] = [];
+  private tvLight: Sprite | null = null;
+
+  private readonly objectViews = new Map<string, ObjectView>();
+  private readonly avatarViews = new Map<string, AvatarView>();
+  private avatarFrames!: Record<string, Texture[][]>;
+  private shadowTex!: Texture;
+  private hover!: Sprite;
+  private target!: Sprite;
+  private hoverTile: Vec2 | null = null;
+
+  private zoom = 2;
+  private userZoomed = false;
+  private cam = { x: 0, y: 0, init: false };
+  private time = 0;
+  private lastOrder = '';
+
+  private constructor(private readonly app: Application, private readonly playerId: string) {}
+
+  static async create(host: HTMLElement, world: World, playerId: string): Promise<PixiRenderer> {
+    // Pixel art: amostragem por vizinho mais próximo em todas as texturas.
+    TextureSource.defaultOptions.scaleMode = 'nearest';
+    const app = new Application();
+    await app.init({
+      resizeTo: window,
+      resolution: window.devicePixelRatio || 1,
+      autoDensity: true,
+      antialias: false,
+      roundPixels: true,
+      background: PAL.azulNoite,
+      autoStart: false, // o loop é do main (lógica e render separados)
+    });
+    app.ticker.stop();
+    host.appendChild(app.canvas);
+    const r = new PixiRenderer(app, playerId);
+    r.build(world);
+    return r;
+  }
+
+  get canvas(): HTMLCanvasElement {
+    return this.app.canvas;
+  }
+
+  // ---------- construção da cena ----------
+
+  private build(world: World): void {
+    const map = world.map;
+    this.stats.backend = this.app.renderer.name;
+
+    // paredes e limites da cena (também definem o tamanho do mapa de luz)
+    this.walls = wallsArt(map.width, map.height);
+    const w = this.walls;
+    this.bounds = new Rectangle(w.x, w.y, w.base.width, w.base.height);
+    const wallSprite = new Sprite(tex(w.base));
+    wallSprite.position.set(w.x, w.y);
+
+    // piso: um sprite por tile (valida o pipeline de tiles 64×32)
+    const tiles = [0, 1, 2].map((v) => tex(floorTile(v)));
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        const s = new Sprite(tiles[(x * 7 + y * 13) % 3]);
+        const p = gridToScreen(x, y);
+        s.position.set(p.x - 32, p.y);
+        this.floorLayer.addChild(s);
+      }
+    }
+
+    // objetos
+    for (const o of map.objects) {
+      const v = new ObjectView(o);
+      this.objectViews.set(o.id, v);
+      if (o.floor) this.floorLayer.addChild(v.main);
+      else {
+        this.sorted.addChild(v.main);
+        this.fxSorted.addChild(v.fx);
+      }
+    }
+
+    // avatar: texturas recortadas das sheets
+    this.avatarFrames = {};
+    for (const [key, pc] of Object.entries(avatarSheets())) {
+      const base = tex(pc);
+      this.avatarFrames[key] = [0, 1].map((row) =>
+        Array.from({ length: COLS }, (_, col) =>
+          new Texture({ source: base.source, frame: new Rectangle(col * FRAME_W, row * FRAME_H, FRAME_W, FRAME_H) })));
+    }
+    this.shadowTex = tex(shadowCanvas());
+
+    // marcadores (no passe emissivo: não escurecem e são ocluídos corretamente)
+    const outlineTex = tex(tileOutline());
+    this.hover = new Sprite(outlineTex);
+    this.hover.tint = PAL.creme;
+    this.hover.alpha = 0.55;
+    this.target = new Sprite(outlineTex);
+    this.target.tint = PAL.verdeLima;
+    this.fxMarkers.addChild(this.hover, this.target);
+
+    // ---- iluminação ----
+    const ambient = new Graphics().rect(0, 0, this.bounds.width, this.bounds.height).fill(AMBIENT);
+    const lightsLayer = new Container();
+    lightsLayer.position.set(-this.bounds.x, -this.bounds.y);
+    this.lightScene.addChild(ambient, lightsLayer);
+    const big = tex(lightTexture(170, 85));
+    const mid = tex(lightTexture(90, 45));
+    const small = tex(lightTexture(46, 23));
+    const addLight = (t: Texture, x: number, y: number, tint: number, alpha: number, flicker = 0) => {
+      const s = new Sprite(t);
+      s.anchor.set(0.5);
+      s.position.set(Math.round(x), Math.round(y));
+      s.tint = tint;
+      s.alpha = alpha;
+      s.blendMode = 'add';
+      lightsLayer.addChild(s);
+      this.lights.push({ sprite: s, base: alpha, flicker });
+      return s;
+    };
+    for (const o of map.objects) {
+      const c = gridToScreen(o.x + o.w / 2, o.y + o.h / 2);
+      if (o.kind === 'floor-lamp') {
+        addLight(big, c.x, c.y - 10, PAL.ambar, 0.85, 0.03);
+        addLight(small, c.x, c.y - 46, PAL.creme, 0.9);
+      }
+      if (o.kind === 'desk') addLight(mid, c.x, c.y + 10, PAL.ciano, 0.45);
+      if (o.kind === 'tv-stand') this.tvLight = addLight(mid, c.x, c.y + 24, PAL.ciano, 0.5);
+      if (o.kind === 'counter') addLight(mid, c.x, c.y - 8, PAL.ambar, 0.5, 0.02);
+    }
+    for (const win of w.windows) {
+      addLight(mid, win.x, win.y + 10, 0x6f8fc4, 0.4);
+      addLight(mid, win.x + 20, win.y + 80, 0x6f8fc4, 0.25);
+    }
+
+    // passe emissivo: janelas, telas, cúpula e marcadores; tudo que estiver
+    // na frente "apaga" (blend erase) o emissivo de trás.
+    const fxContent = new Container();
+    fxContent.position.set(-this.bounds.x, -this.bounds.y);
+    const wallFx = new Sprite(tex(w.emissive));
+    wallFx.position.set(w.x, w.y);
+    this.fxSorted.sortableChildren = true;
+    fxContent.addChild(wallFx, this.fxMarkers, this.fxSorted);
+    this.fxScene.addChild(fxContent);
+
+    this.lightRT = RenderTexture.create({ width: this.bounds.width, height: this.bounds.height, scaleMode: 'nearest' });
+    this.fxRT = RenderTexture.create({ width: this.bounds.width, height: this.bounds.height, scaleMode: 'nearest' });
+    this.lightSprite = new Sprite(this.lightRT);
+    this.lightSprite.position.set(this.bounds.x, this.bounds.y);
+    this.lightSprite.blendMode = 'multiply';
+    this.emissiveSprite = new Sprite(this.fxRT);
+    this.emissiveSprite.position.set(this.bounds.x, this.bounds.y);
+
+    this.sorted.sortableChildren = true;
+    this.worldRoot.addChild(wallSprite, this.floorLayer, this.sorted, this.lightSprite, this.emissiveSprite, this.debugLayer);
+    this.app.stage.addChild(this.worldRoot);
+
+    window.addEventListener('resize', () => this.onResize());
+    this.onResize();
+  }
+
+  // ---------- câmera / zoom ----------
+
+  private fitZoom(): number {
+    const dpr = window.devicePixelRatio || 1;
+    const fit = Math.min((window.innerWidth * dpr) / this.bounds.width, (window.innerHeight * dpr) / this.bounds.height);
+    // Aceita cortar até ~20% da cena (a câmera segue o jogador) para não cair um nível inteiro de zoom.
+    return Math.max(1, Math.min(MAX_ZOOM, Math.floor(fit + 0.4)));
+  }
+
+  private onResize(): void {
+    const dpr = window.devicePixelRatio || 1;
+    if (this.app.renderer.resolution !== dpr) {
+      this.app.renderer.resolution = dpr; // ex.: janela movida para outro monitor
+      this.app.resize();
+    }
+    if (!this.userZoomed) this.zoom = this.fitZoom();
+  }
+
+  zoomBy(steps: number): void {
+    this.zoom = Math.max(1, Math.min(MAX_ZOOM, this.zoom + steps));
+    this.userZoomed = true;
+  }
+
+  /** Escala em px CSS: zoom inteiro em px de dispositivo garante pixels nítidos. */
+  private get cssScale(): number {
+    return this.zoom / this.app.renderer.resolution;
+  }
+
+  private updateCamera(world: World, dt: number): void {
+    const dpr = this.app.renderer.resolution;
+    const k = this.cssScale;
+    const vw = this.app.screen.width;
+    const vh = this.app.screen.height;
+    const p = world.avatars.get(this.playerId);
+    const ps = p ? gridToScreen(p.pos.x, p.pos.y) : { x: 0, y: 0 };
+    const b = this.bounds;
+    // Por eixo: se a cena cabe, centraliza; senão segue o jogador sem sair da cena.
+    const axis = (size: number, view: number, start: number, focus: number) => {
+      if (size * k <= view) return start + size / 2;
+      const half = view / k / 2;
+      return Math.max(start + half, Math.min(start + size - half, focus));
+    };
+    const tx = axis(b.width, vw, b.x, ps.x);
+    const ty = axis(b.height, vh, b.y, ps.y - 24);
+    if (!this.cam.init) {
+      this.cam = { x: tx, y: ty, init: true };
+    } else {
+      const f = 1 - Math.exp(-dt * 8);
+      this.cam.x += (tx - this.cam.x) * f;
+      this.cam.y += (ty - this.cam.y) * f;
+    }
+    this.worldRoot.scale.set(k);
+    // Arredonda para o pixel de dispositivo.
+    this.worldRoot.position.set(
+      Math.round((vw / 2 - this.cam.x * k) * dpr) / dpr,
+      Math.round((vh / 2 - this.cam.y * k) * dpr) / dpr,
+    );
+    this.stats.zoom = this.zoom;
+    this.stats.dpr = dpr;
+  }
+
+  pickTile(clientX: number, clientY: number): Vec2 {
+    const rect = this.app.canvas.getBoundingClientRect();
+    const k = this.cssScale;
+    const wx = (clientX - rect.left - this.worldRoot.position.x) / k;
+    const wy = (clientY - rect.top - this.worldRoot.position.y) / k;
+    return screenToTile(wx, wy);
+  }
+
+  setHover(tile: Vec2 | null): void {
+    this.hoverTile = tile;
+  }
+
+  // ---------- quadro ----------
+
+  render(world: World, dt: number): void {
+    this.time += dt;
+    const t0 = performance.now();
+
+    for (const a of world.avatars.values()) {
+      let v = this.avatarViews.get(a.id);
+      if (!v) {
+        v = new AvatarView(this.avatarFrames, this.shadowTex);
+        this.avatarViews.set(a.id, v);
+        this.sorted.addChild(v.main);
+        this.fxSorted.addChild(v.fx);
+      }
+      v.update(a);
+    }
+    for (const v of this.objectViews.values()) v.animate(this.time);
+
+    // Profundidade: só reatribui zIndex quando a ordem muda.
+    const order = world.depthOrder();
+    const key = order.join('|');
+    if (key !== this.lastOrder) {
+      this.lastOrder = key;
+      order.forEach((id, i) => {
+        const v = this.objectViews.get(id) ?? this.avatarViews.get(id);
+        if (!v) return;
+        v.main.zIndex = i;
+        v.fx.zIndex = i;
+      });
+    }
+
+    this.updateMarkers(world);
+    this.updateDebug(world);
+    this.updateCamera(world, dt);
+    const t1 = performance.now();
+
+    // Iluminação
+    const lit = this.debug.lighting;
+    this.lightSprite.visible = lit;
+    if (lit) {
+      for (const l of this.lights) {
+        l.sprite.alpha = l.base * (1 + l.flicker * (Math.sin(this.time * 13) * 0.5 + Math.sin(this.time * 31) * 0.5));
+      }
+      if (this.tvLight) this.tvLight.tint = [PAL.ciano, 0x8fb8e8, PAL.coral][Math.floor(this.time / 0.9) % 3];
+      this.app.renderer.render({ container: this.lightScene, target: this.lightRT, clear: true });
+    }
+    this.app.renderer.render({ container: this.fxScene, target: this.fxRT, clear: true, clearColor: [0, 0, 0, 0] });
+    const t2 = performance.now();
+
+    this.app.renderer.render({ container: this.app.stage });
+    const t3 = performance.now();
+
+    const ema = (old: number, v: number) => old * 0.9 + v * 0.1;
+    this.stats.syncMs = ema(this.stats.syncMs, t1 - t0);
+    this.stats.lightMs = ema(this.stats.lightMs, t2 - t1);
+    this.stats.drawMs = ema(this.stats.drawMs, t3 - t2);
+  }
+
+  private placeOnTile(s: Sprite, tile: Vec2): void {
+    const p = gridToScreen(tile.x, tile.y);
+    s.position.set(p.x - 32, p.y);
+  }
+
+  private updateMarkers(world: World): void {
+    const h = this.hoverTile;
+    this.hover.visible = !!h && world.map.inBounds(h.x, h.y);
+    if (h && this.hover.visible) this.placeOnTile(this.hover, h);
+    const p = world.avatars.get(this.playerId);
+    const dest = p?.path.at(-1);
+    this.target.visible = !!dest;
+    if (dest) {
+      this.placeOnTile(this.target, dest);
+      this.target.alpha = 0.6 + 0.4 * Math.sin(this.time * 6);
+    }
+  }
+
+  private updateDebug(world: World): void {
+    const g = this.debugLayer;
+    g.clear();
+    const diamond = (x: number, y: number, w: number, h: number) => {
+      const a = gridToScreen(x, y);
+      const b = gridToScreen(x + w, y);
+      const c = gridToScreen(x + w, y + h);
+      const d = gridToScreen(x, y + h);
+      g.poly([a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y]);
+    };
+    if (this.debug.footprints) {
+      for (const o of world.map.objects) {
+        diamond(o.x, o.y, o.w, o.h);
+        g.stroke({ color: o.blocking ? PAL.coral : PAL.ciano, width: 1, alpha: 0.9 });
+      }
+      for (const a of world.avatars.values()) {
+        diamond(a.pos.x - AVATAR_RADIUS, a.pos.y - AVATAR_RADIUS, AVATAR_RADIUS * 2, AVATAR_RADIUS * 2);
+        g.stroke({ color: PAL.verdeLima, width: 1 });
+      }
+    }
+    if (this.debug.paths) {
+      for (const a of world.avatars.values()) {
+        let prev = gridToScreen(a.pos.x, a.pos.y);
+        for (const t of a.path) {
+          const c = gridToScreen(t.x + 0.5, t.y + 0.5);
+          g.moveTo(prev.x, prev.y).lineTo(c.x, c.y);
+          prev = c;
+        }
+        g.stroke({ color: PAL.ambar, width: 1, alpha: 0.8 });
+      }
+    }
+  }
+}
