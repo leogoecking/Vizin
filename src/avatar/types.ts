@@ -29,6 +29,8 @@ export interface Piece {
   channel: Channel;
   /** Nome da peça; compõe o id da sheet. Padrão: o nome da camada. */
   name?: string;
+  /** Restringe a peça a alguns corpos (padrão: todos os corpos do item). Ex.: brilho de cabelo só na proposta D. */
+  bodies?: string[];
 }
 
 export interface ItemDef {
