@@ -7,6 +7,8 @@ export interface DebugFlags {
   footprints: boolean;
   paths: boolean;
   lighting: boolean;
+  /** Avatares com luz própria calculada e piso mínimo de legibilidade. */
+  legibility: boolean;
 }
 
 export interface RenderStats {

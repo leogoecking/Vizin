@@ -15,10 +15,10 @@ import { AVATAR_RADIUS } from '../../core/world';
 import type { WorldObject } from '../../core/map';
 import type { PixelCanvas } from '../art/pixel';
 import { floorTile, lightTexture, objectArt, tileOutline, wallsArt, type WallArt } from '../art/env';
-import {
-  avatarSheets, shadowCanvas, COLS, FRAME_H, FRAME_W, FOOT_Y, IDLE_FRAMES, WALK_FRAMES,
-} from '../art/avatar';
-import { AMBIENT, PAL } from '../art/palette';
+import { buildAvatarSheets, shadowCanvas, COLS, FRAME_H, FRAME_W } from '../art/avatar/sheets';
+import { catalog, resolveLayers } from '../../avatar/outfit';
+import type { ResolvedLayer } from '../../avatar/types';
+import { AMBIENT, LEGIBILITY_FLOOR, PAL } from '../art/palette';
 import type { DebugFlags, RenderStats, WorldRenderer } from '../types';
 
 const MAX_ZOOM = 8;
@@ -31,6 +31,8 @@ interface Light {
   sprite: Sprite;
   base: number; // alpha base
   flicker: number;
+  rx: number; // raio da textura de luz (px de mundo)
+  ry: number;
 }
 
 class ObjectView {
@@ -64,60 +66,88 @@ class ObjectView {
   }
 }
 
-const LAYERS = ['hairBack', 'body', 'bottom', 'top', 'hairFront'] as const;
-type LayerName = (typeof LAYERS)[number];
+const IDLE_FRAMES = [0, 1];
+const WALK_FRAMES = [2, 3, 4, 5];
+const FOOT_Y = 62;
 
+function hexNum(h: string | null): number {
+  return h ? parseInt(h.slice(1), 16) : 0xffffff;
+}
+
+/** Multiplica duas cores RGB (tint da peça × luz no avatar). */
+function mulColor(a: number, b: number): number {
+  const ch = (s: number) => Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+/**
+ * Um avatar = pilha de sprites resolvida pelo catálogo (src/avatar).
+ * main: no cenário, escurecido pelo mapa de luz.
+ * fx: no passe emissivo. Em modo legibilidade, desenha o avatar já iluminado
+ * (luz calculada por avatar, com piso mínimo); senão, só apaga o emissivo de trás.
+ */
 class AvatarView {
   readonly main = new Container();
   readonly fx = new Container();
-  private readonly figure = new Container();
-  private readonly fxFigure = new Container();
-  private readonly sprites = {} as Record<LayerName, Sprite>;
-  private readonly erasers = {} as Record<LayerName, Sprite>;
+  private readonly mainFig = new Container();
+  private readonly fxFig = new Container();
+  private readonly mainSprites: Sprite[] = [];
+  private readonly fxSprites: Sprite[] = [];
+  private layers: ResolvedLayer[] = [];
+  private key = '';
+  private litMode: boolean | null = null;
 
-  constructor(private readonly frames: Record<string, Texture[][]>, shadow: Texture) {
+  constructor(private readonly frames: Map<string, Texture[][]>, shadow: Texture) {
     const sh = new Sprite(shadow);
     sh.anchor.set(0.5);
-    this.main.addChild(sh, this.figure);
-    this.fx.addChild(this.fxFigure);
-    for (const l of LAYERS) {
-      const s = new Sprite();
-      s.anchor.set(0.5, FOOT_Y / FRAME_H);
-      this.figure.addChild(s);
-      this.sprites[l] = s;
-      const e = new Sprite();
-      e.anchor.copyFrom(s.anchor);
-      e.blendMode = 'erase';
-      this.fxFigure.addChild(e);
-      this.erasers[l] = e;
-    }
+    this.main.addChild(sh, this.mainFig);
+    this.fx.addChild(this.fxFig);
   }
 
-  update(a: Avatar): void {
-    const row = a.dir === 'SE' || a.dir === 'SW' ? 0 : 1;
-    const mirror = a.dir === 'SW' || a.dir === 'NW' ? -1 : 1;
+  private sprite(pool: Sprite[], parent: Container, i: number): Sprite {
+    while (pool.length <= i) {
+      const s = new Sprite();
+      s.anchor.set(0.5, FOOT_Y / 64);
+      parent.addChild(s);
+      pool.push(s);
+    }
+    return pool[i];
+  }
+
+  update(a: Avatar, lit: boolean, light: number): void {
+    const key = `${a.dir}|${JSON.stringify(a.look)}`;
+    if (key !== this.key) {
+      this.key = key;
+      this.layers = resolveLayers(a.look, a.dir);
+      this.litMode = null;
+    }
     const seq = a.state === 'walk' ? WALK_FRAMES : IDLE_FRAMES;
     const rate = a.state === 'walk' ? 0.11 : 0.7;
     const col = seq[Math.floor(a.animTime / rate) % seq.length];
-    const L = a.look;
-    const keys: Record<LayerName, string> = {
-      hairBack: `hairBack:${L.hair}`,
-      body: 'body',
-      bottom: 'bottom',
-      top: `top:${L.outfit}`,
-      hairFront: `hairFront:${L.hair}`,
-    };
-    const tints: Record<LayerName, number> = {
-      hairBack: L.hairColor, body: L.skin, bottom: 0xffffff, top: L.outfitColor, hairFront: L.hairColor,
-    };
-    for (const l of LAYERS) {
-      const t = this.frames[keys[l]][row][col];
-      this.sprites[l].texture = t;
-      this.sprites[l].tint = tints[l];
-      this.erasers[l].texture = t;
+    const n = this.layers.length;
+    const modeChanged = this.litMode !== lit;
+    this.litMode = lit;
+    for (let i = 0; i < n; i++) {
+      const L = this.layers[i];
+      const sheet = this.frames.get(L.sheet);
+      if (!sheet) throw new Error(`Sheet ausente: ${L.sheet}`);
+      const t = sheet[L.row][col];
+      const base = hexNum(L.tint);
+      const m = this.sprite(this.mainSprites, this.mainFig, i);
+      const f = this.sprite(this.fxSprites, this.fxFig, i);
+      m.texture = t;
+      f.texture = t;
+      m.scale.x = f.scale.x = L.mirror ? -1 : 1;
+      m.visible = !lit;
+      f.visible = true;
+      m.tint = base;
+      if (lit) f.tint = mulColor(base, light);
+      if (modeChanged) f.blendMode = lit ? 'normal' : 'erase';
     }
-    this.figure.scale.x = mirror;
-    this.fxFigure.scale.x = mirror;
+    for (let i = n; i < this.mainSprites.length; i++) {
+      this.mainSprites[i].visible = false;
+      this.fxSprites[i].visible = false;
+    }
     // Posição em pixel inteiro de mundo: evita "tremor" de subpixel.
     const s = gridToScreen(a.pos.x, a.pos.y);
     const x = Math.round(s.x);
@@ -128,7 +158,7 @@ class AvatarView {
 }
 
 export class PixiRenderer implements WorldRenderer {
-  readonly debug: DebugFlags = { footprints: false, paths: false, lighting: true };
+  readonly debug: DebugFlags = { footprints: false, paths: false, lighting: true, legibility: true };
   readonly stats: RenderStats = { syncMs: 0, lightMs: 0, drawMs: 0, zoom: 1, dpr: 1, backend: '' };
 
   private readonly worldRoot = new Container();
@@ -150,7 +180,7 @@ export class PixiRenderer implements WorldRenderer {
 
   private readonly objectViews = new Map<string, ObjectView>();
   private readonly avatarViews = new Map<string, AvatarView>();
-  private avatarFrames!: Record<string, Texture[][]>;
+  private avatarFrames!: Map<string, Texture[][]>;
   private shadowTex!: Texture;
   private hover!: Sprite;
   private target!: Sprite;
@@ -224,12 +254,13 @@ export class PixiRenderer implements WorldRenderer {
     }
 
     // avatar: texturas recortadas das sheets
-    this.avatarFrames = {};
-    for (const [key, pc] of Object.entries(avatarSheets())) {
+    this.avatarFrames = new Map();
+    for (const [key, pc] of buildAvatarSheets(catalog)) {
       const base = tex(pc);
-      this.avatarFrames[key] = [0, 1].map((row) =>
+      const rows = pc.height / FRAME_H;
+      this.avatarFrames.set(key, Array.from({ length: rows }, (_, row) =>
         Array.from({ length: COLS }, (_, col) =>
-          new Texture({ source: base.source, frame: new Rectangle(col * FRAME_W, row * FRAME_H, FRAME_W, FRAME_H) })));
+          new Texture({ source: base.source, frame: new Rectangle(col * FRAME_W, row * FRAME_H, FRAME_W, FRAME_H) }))));
     }
     this.shadowTex = tex(shadowCanvas());
 
@@ -250,6 +281,7 @@ export class PixiRenderer implements WorldRenderer {
     const big = tex(lightTexture(170, 85));
     const mid = tex(lightTexture(90, 45));
     const small = tex(lightTexture(46, 23));
+    const radius = new Map<Texture, [number, number]>([[big, [170, 85]], [mid, [90, 45]], [small, [46, 23]]]);
     const addLight = (t: Texture, x: number, y: number, tint: number, alpha: number, flicker = 0) => {
       const s = new Sprite(t);
       s.anchor.set(0.5);
@@ -258,7 +290,8 @@ export class PixiRenderer implements WorldRenderer {
       s.alpha = alpha;
       s.blendMode = 'add';
       lightsLayer.addChild(s);
-      this.lights.push({ sprite: s, base: alpha, flicker });
+      const [rx, ry] = radius.get(t)!;
+      this.lights.push({ sprite: s, base: alpha, flicker, rx, ry });
       return s;
     };
     for (const o of map.objects) {
@@ -389,7 +422,8 @@ export class PixiRenderer implements WorldRenderer {
         this.sorted.addChild(v.main);
         this.fxSorted.addChild(v.fx);
       }
-      v.update(a);
+      const lit = this.debug.lighting && this.debug.legibility;
+      v.update(a, lit, lit ? this.lightAt(a) : 0xffffff);
     }
     for (const v of this.objectViews.values()) v.animate(this.time);
 
@@ -431,6 +465,34 @@ export class PixiRenderer implements WorldRenderer {
     this.stats.syncMs = ema(this.stats.syncMs, t1 - t0);
     this.stats.lightMs = ema(this.stats.lightMs, t2 - t1);
     this.stats.drawMs = ema(this.stats.drawMs, t3 - t2);
+  }
+
+  /**
+   * Luz no avatar (peito), calculada na CPU com a mesma curva das texturas
+   * de luz, e elevada até um piso mínimo de legibilidade.
+   */
+  lightAt(a: Avatar): number {
+    const p = gridToScreen(a.pos.x, a.pos.y);
+    const px = p.x;
+    const py = p.y - 24;
+    const amb = AMBIENT;
+    let r = ((amb >> 16) & 255) / 255;
+    let g = ((amb >> 8) & 255) / 255;
+    let b = (amb & 255) / 255;
+    for (const l of this.lights) {
+      const dx = (px - l.sprite.x) / l.rx;
+      const dy = (py - l.sprite.y) / l.ry;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d >= 1) continue;
+      const k = (1 - d) ** 1.6 * l.sprite.alpha;
+      const t = l.sprite.tint as number;
+      r += k * (((t >> 16) & 255) / 255);
+      g += k * (((t >> 8) & 255) / 255);
+      b += k * ((t & 255) / 255);
+    }
+    const F = LEGIBILITY_FLOOR;
+    const ch = (v: number, f: number) => Math.round(Math.max(Math.min(1, v), f / 255) * 255);
+    return (ch(r, (F >> 16) & 255) << 16) | (ch(g, (F >> 8) & 255) << 8) | ch(b, F & 255);
   }
 
   private placeOnTile(s: Sprite, tile: Vec2): void {

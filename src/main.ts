@@ -1,16 +1,21 @@
-// Composição da P0.1: mundo (core) + entrada (input) + renderizador (render).
+// Composição do protótipo: mundo (core) + entrada (input) + avatar (avatar) + renderizador (render).
 // O loop vive aqui; o renderizador não dirige a simulação.
 import { createTestRoom } from './core/room';
-import { World, type AvatarLook } from './core/world';
+import { World } from './core/world';
+import type { Direction } from './core/direction';
 import { InputController } from './input/input';
 import { Wanderers } from './input/bots';
 import { PixiRenderer } from './render/pixi/PixiRenderer';
 import type { WorldRenderer } from './render/types';
-import { HAIR_COLORS, HAIR_STYLES, OUTFIT_COLORS, OUTFIT_STYLES, SKIN_TONES } from './render/art/palette';
+import { catalog, equip, unequip } from './avatar/outfit';
+import type { Look, Slot } from './avatar/types';
+import { COMPARE_LOOKS, COMPARE_ROWS } from './showcase';
 
 const params = new URLSearchParams(location.search);
 const NPCS = Math.max(0, Number(params.get('npcs') ?? 2));
 const SEED = Number(params.get('seed') ?? 7);
+const BODY = params.get('body'); // força a proposta de todos os avatares
+const SCENE = params.get('scene');
 
 function mulberry32(a: number) {
   return () => {
@@ -23,21 +28,45 @@ function mulberry32(a: number) {
 }
 const rand = mulberry32(SEED);
 const pick = <T,>(arr: readonly T[]) => arr[Math.floor(rand() * arr.length)];
+const ids = (slot: Slot) => catalog.items.filter((i) => i.slot === slot).map((i) => i.id);
+const BODIES = catalog.bodies.map((b) => b.id);
+
+function randomLook(): Look {
+  let look: Look = {
+    body: BODY ?? pick(BODIES), skin: pick(catalog.palettes.skin), hairColor: pick(catalog.palettes.hair),
+    expression: 'neutral', items: {},
+  };
+  for (const slot of ['hair', 'top', 'bottom', 'shoes'] as Slot[]) look = equip(look, pick(ids(slot))).look;
+  for (const slot of ['head', 'face', 'back', 'torso'] as Slot[]) if (rand() < 0.25) look = equip(look, pick(ids(slot))).look;
+  for (const eq of Object.values(look.items)) {
+    if (eq?.colors?.primary) eq.colors.primary = pick(catalog.palettes.clothing);
+  }
+  return look;
+}
 
 const world = new World(createTestRoom());
-const player = world.spawnAvatar('player', { x: 8, y: 6 }, {
-  body: 'base', skin: SKIN_TONES[1], hair: 'curly', hairColor: HAIR_COLORS[0], outfit: 'hoodie', outfitColor: OUTFIT_COLORS[1],
-}, 'SW');
+let playerLook: Look = {
+  body: BODY ?? 'a', skin: catalog.palettes.skin[3], hairColor: catalog.palettes.hair[0], expression: 'neutral', items: {},
+};
+for (const id of ['hair.curly', 'top.hoodie', 'bottom.jeans', 'shoes.sneakers']) playerLook = equip(playerLook, id).look;
+const player = world.spawnAvatar('player', SCENE === 'compare' ? { x: 1, y: 9 } : { x: 8, y: 6 }, playerLook, 'SW');
 
 const npcIds: string[] = [];
-for (let i = 0, tries = 0; i < NPCS && tries < NPCS * 50; tries++) {
-  const tile = { x: Math.floor(rand() * world.map.width), y: Math.floor(rand() * world.map.height) };
-  if (!world.map.isWalkable(tile.x, tile.y)) continue;
-  const look: AvatarLook = {
-    body: 'base', skin: pick(SKIN_TONES), hair: pick(HAIR_STYLES), hairColor: pick(HAIR_COLORS),
-    outfit: pick(OUTFIT_STYLES), outfitColor: pick(OUTFIT_COLORS),
-  };
-  npcIds.push(world.spawnAvatar(`npc${i++}`, tile, look, pick(['NE', 'NW', 'SE', 'SW'] as const)).id);
+if (SCENE === 'compare') {
+  // Mesmos 4 looks e direções em cada linha; uma linha por proposta.
+  COMPARE_ROWS.forEach((row, r) => {
+    row.tiles.forEach((tile, i) => {
+      const look = { ...structuredClone(COMPARE_LOOKS[i].look), body: BODY ?? row.body };
+      world.spawnAvatar(`cmp-${row.body}-${i}`, tile, look, COMPARE_LOOKS[i].dir);
+    });
+    void r;
+  });
+} else {
+  for (let i = 0, tries = 0; i < NPCS && tries < NPCS * 50; tries++) {
+    const tile = { x: Math.floor(rand() * world.map.width), y: Math.floor(rand() * world.map.height) };
+    if (!world.map.isWalkable(tile.x, tile.y)) continue;
+    npcIds.push(world.spawnAvatar(`npc${i++}`, tile, randomLook(), pick(['NE', 'NW', 'SE', 'SW'] as Direction[])).id);
+  }
 }
 const bots = new Wanderers(world, npcIds, rand);
 
@@ -54,20 +83,65 @@ new InputController({
   onHover: (t) => renderer.setHover(t),
 });
 
-// Atalhos de depuração e da POC de avatar modular (não é um editor).
+// ---- customização (atalhos de demonstração; não é um editor) ----
+let message = '';
+const cycle = <T,>(arr: readonly T[], cur: T | undefined) => arr[(arr.indexOf(cur as T) + 1) % arr.length];
+
+function setLook(next: Look) {
+  player.look = next;
+}
+function tryEquip(id: string) {
+  const r = equip(player.look, id);
+  if (r.error) message = `⚠ ${r.error}`;
+  else { setLook(r.look); message = ''; }
+}
+/** Alterna um slot opcional: nenhum -> itens do slot -> nenhum. */
+function cycleOptional(slots: Slot[]) {
+  const options = ['', ...slots.flatMap(ids)];
+  const cur = slots.map((s) => player.look.items[s]?.id).find(Boolean) ?? '';
+  const next = cycle(options, cur);
+  let look = player.look;
+  for (const s of slots) look = unequip(look, s);
+  setLook(look);
+  if (next) tryEquip(next);
+  else message = '';
+}
+function cycleColor(channel: 'primary' | 'secondary', slots: Slot[]) {
+  for (const s of slots) {
+    const eq = player.look.items[s];
+    if (eq?.colors?.[channel]) {
+      eq.colors[channel] = cycle(catalog.palettes.clothing, eq.colors[channel]);
+      setLook({ ...player.look });
+      return;
+    }
+  }
+}
+
 const hud = document.getElementById('hud')!;
-const cycle = <T,>(arr: readonly T[], cur: T) => arr[(arr.indexOf(cur) + 1) % arr.length];
 window.addEventListener('keydown', (e) => {
   const L = player.look;
   switch (e.code) {
-    case 'Digit1': L.hair = cycle(HAIR_STYLES, L.hair as (typeof HAIR_STYLES)[number]); break;
-    case 'Digit2': L.hairColor = cycle(HAIR_COLORS, L.hairColor); break;
-    case 'Digit3': L.outfit = cycle(OUTFIT_STYLES, L.outfit as (typeof OUTFIT_STYLES)[number]); break;
-    case 'Digit4': L.outfitColor = cycle(OUTFIT_COLORS, L.outfitColor); break;
-    case 'Digit5': L.skin = cycle(SKIN_TONES, L.skin); break;
+    case 'KeyV': setLook({ ...L, body: cycle(BODIES, L.body) }); break;
+    case 'KeyG': { // todos os avatares para a próxima proposta (comparação em condições iguais)
+      const b = cycle(BODIES, L.body);
+      for (const a of world.avatars.values()) a.look = { ...a.look, body: b };
+      break;
+    }
+    case 'KeyE': setLook({ ...L, expression: cycle(catalog.bodies.find((b) => b.id === L.body)!.expressions, L.expression) }); break;
+    case 'Digit1': tryEquip(cycle(ids('hair'), L.items.hair?.id)); break;
+    case 'Digit2': setLook({ ...L, hairColor: cycle(catalog.palettes.hair, L.hairColor) }); break;
+    case 'Digit3': tryEquip(cycle(ids('top'), L.items.top?.id)); break;
+    case 'Digit4': cycleColor('primary', ['top']); break;
+    case 'Digit5': setLook({ ...L, skin: cycle(catalog.palettes.skin, L.skin) }); break;
+    case 'Digit6': tryEquip(cycle(ids('bottom'), L.items.bottom?.id)); break;
+    case 'Digit7': cycleOptional(['head']); break;
+    case 'Digit8': cycleOptional(['face']); break;
+    case 'Digit9': cycleOptional(['back', 'torso']); break;
+    case 'Digit0': cycleColor('secondary', ['top', 'head', 'back']); break;
     case 'KeyB': renderer.debug.footprints = !renderer.debug.footprints; break;
     case 'KeyP': renderer.debug.paths = !renderer.debug.paths; break;
     case 'KeyL': renderer.debug.lighting = !renderer.debug.lighting; break;
+    case 'KeyK': renderer.debug.legibility = !renderer.debug.legibility; break;
     case 'KeyH': hud.classList.toggle('hidden'); break;
     case 'Equal': case 'NumpadAdd': renderer.zoomBy(1); break;
     case 'Minus': case 'NumpadSubtract': renderer.zoomBy(-1); break;
@@ -95,6 +169,10 @@ function perf() {
   };
 }
 
+function itemsSummary(l: Look): string {
+  return Object.values(l.items).map((eq) => catalog.items.find((i) => i.id === eq!.id)!.name).join(' · ');
+}
+
 function frame(now: number) {
   const raw = now - last;
   last = now;
@@ -112,18 +190,22 @@ function frame(now: number) {
   if (hudTimer <= 0) {
     hudTimer = 0.25;
     const p = perf();
+    const body = catalog.bodies.find((b) => b.id === player.look.body)!;
+    const d = renderer.debug;
     hud.innerHTML = `
-      <div><b>Vizin</b> · P0.1 motor gráfico</div>
-      <div>${p.fps.toFixed(0)} fps · quadro ${p.frameAvgMs.toFixed(1)} ms (p95 ${p.frameP95Ms.toFixed(1)})</div>
-      <div class="muted">lógica ${p.updateMs.toFixed(2)} · sync ${p.syncMs.toFixed(2)} · luz ${p.lightMs.toFixed(2)} · draw ${p.drawMs.toFixed(2)} ms</div>
-      <div class="muted">${p.avatars} avatares · zoom ${p.zoom}× · dpr ${p.dpr} · ${p.backend}</div>
-      <div style="margin-top:6px"><span class="k">WASD</span>/<span class="k">↑↓←→</span> andar · clique: ir até</div>
-      <div><span class="k">1</span>-<span class="k">5</span> cabelo/cor/roupa/cor/pele · roda/<span class="k">+</span><span class="k">-</span> zoom</div>
-      <div><span class="k">B</span> footprints · <span class="k">P</span> caminhos · <span class="k">L</span> luz · <span class="k">H</span> HUD</div>`;
+      <div><b>Vizin</b> · P0.2 Avatar Foundation</div>
+      <div>Proposta <b>${body.id.toUpperCase()}</b> — ${body.name} · expressão ${player.look.expression}</div>
+      <div class="muted">${itemsSummary(player.look)}</div>
+      ${message ? `<div class="warn">${message}</div>` : ''}
+      <div class="muted" style="margin-top:4px">${p.fps.toFixed(0)} fps · p95 ${p.frameP95Ms.toFixed(1)} ms · ${p.avatars} avatares · zoom ${p.zoom}× · luz ${d.lighting ? 'noite' : 'clara'}${d.lighting ? ` · legibilidade ${d.legibility ? 'on' : 'off'}` : ''}</div>
+      <div style="margin-top:6px"><span class="k">WASD</span>/<span class="k">↑↓←→</span>/clique andar · roda/<span class="k">+</span><span class="k">-</span> zoom</div>
+      <div><span class="k">V</span> proposta · <span class="k">G</span> todos → próxima · <span class="k">E</span> expressão</div>
+      <div><span class="k">1</span> cabelo <span class="k">2</span> cor <span class="k">3</span> topo <span class="k">4</span> cor <span class="k">0</span> cor 2 <span class="k">5</span> pele <span class="k">6</span> baixo</div>
+      <div><span class="k">7</span> boné <span class="k">8</span> óculos <span class="k">9</span> mochila/bolsa · <span class="k">L</span> luz <span class="k">K</span> legibilidade <span class="k">B</span> <span class="k">P</span> <span class="k">H</span></div>`;
   }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Ganchos para validação automatizada no navegador.
-Object.assign(window, { __vizin: { world, renderer, perf, player } });
+Object.assign(window, { __vizin: { world, renderer, perf, player, catalog, equip } });
