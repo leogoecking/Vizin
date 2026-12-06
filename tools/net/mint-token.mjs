@@ -24,7 +24,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   }
   const args = process.argv.slice(2);
   let days = 7;
-  let base = process.env.VZ_BASE_URL ?? 'https://vizin-staging.<sua-conta>.workers.dev';
+  let base = process.env.VZ_BASE_URL ?? 'https://colai.vizin.workers.dev';
   const ids = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--days') days = Number(args[++i]);
