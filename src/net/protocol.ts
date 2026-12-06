@@ -111,6 +111,8 @@ export type StateMsg = Extract<ServerMsg, { t: 'join' | 'leave' | 'move' | 'look
 export const isStateMsg = (m: ServerMsg): m is StateMsg => m.t === 'join' || m.t === 'leave' || m.t === 'move' || m.t === 'look';
 /** Tamanho máximo do JSON de uma aparência (a do catálogo atual tem ~300 B). */
 export const MAX_LOOK_JSON = 1200;
+/** Forma de aparência aceita no fio (objeto, JSON ≤ MAX_LOOK_JSON). O conteúdo é saneado no servidor. */
+export const lookFits = (look: unknown): boolean => isObj(look) && JSON.stringify(look).length <= MAX_LOOK_JSON;
 
 // ---- conversão de movimento ----
 
@@ -179,7 +181,7 @@ export function parseClient(text: string): Parsed<ClientMsg> {
       if (!onlyKeys(o, ['t', 'proto', 'build', 'catalog', 'cs', 'look', 'resume'])) return bad();
       if (!int(o.proto, 0, 1e6) || !str(o.build, 40) || !str(o.catalog, 40) || !str(o.cs, 32, CS)) return bad();
       if (o.resume !== undefined && typeof o.resume !== 'boolean') return bad();
-      if (o.look !== undefined && (!isObj(o.look) || JSON.stringify(o.look).length > MAX_LOOK_JSON)) return bad();
+      if (o.look !== undefined && !lookFits(o.look)) return bad();
       return { ok: true, msg: o as ClientMsg };
     case 'time':
       if (!onlyKeys(o, ['t', 'c']) || !fin(o.c, 0, 1e14)) return bad();
@@ -197,7 +199,7 @@ export function parseClient(text: string): Parsed<ClientMsg> {
       if (!onlyKeys(o, ['t', 'q']) || !int(o.q, 1, 2 ** 31)) return bad();
       return { ok: true, msg: o as ClientMsg };
     case 'look':
-      if (!onlyKeys(o, ['t', 'look', 'q']) || !int(o.q, 1, 2 ** 31) || !isObj(o.look) || JSON.stringify(o.look).length > MAX_LOOK_JSON) return bad();
+      if (!onlyKeys(o, ['t', 'look', 'q']) || !int(o.q, 1, 2 ** 31) || !lookFits(o.look)) return bad();
       return { ok: true, msg: o as ClientMsg };
     default:
       return bad('unknown_type');

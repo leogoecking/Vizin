@@ -18,7 +18,11 @@
         "acked": 8,
         "coalesced": 0,
         "resent": 0,
-        "maxAckMs": 71
+        "maxAckMs": 71,
+        "limited": 0,
+        "timeouts": 0,
+        "rejected": 0,
+        "parked": 0
       }
     },
     "100±30 ms": {
@@ -38,7 +42,11 @@
         "acked": 8,
         "coalesced": 0,
         "resent": 0,
-        "maxAckMs": 233
+        "maxAckMs": 233,
+        "limited": 0,
+        "timeouts": 0,
+        "rejected": 0,
+        "parked": 0
       }
     },
     "200±60 ms": {
@@ -58,8 +66,19 @@
         "acked": 8,
         "coalesced": 0,
         "resent": 0,
-        "maxAckMs": 467
+        "maxAckMs": 467,
+        "limited": 0,
+        "timeouts": 0,
+        "rejected": 0,
+        "parked": 0
       }
+    },
+    "saturação 10 min": {
+      "gravações": 1200,
+      "enviadas": 124,
+      "porMinuto": 12.4,
+      "fundidas": 1076,
+      "recusas": 0
     }
   }
 }

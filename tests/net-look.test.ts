@@ -142,6 +142,24 @@ describe('cliente: propagação, caixa de saída e frequência', () => {
     }, 60_000);
   }
 
+  it('saturação: gravando a cada 0,5 s por 10 min (150 ± 100 ms): ≤ 12/min, nenhuma recusa do servidor, termina na última', () => {
+    const { sim, a, b, frames } = pair({ base: 150, jitter: 100 });
+    const T = 10 * 60_000;
+    frames(T + 15_000);
+    // heartbeat por auto-resposta (a simulação não tem): mantém o observador parado vivo, como o input-sim
+    for (let t = 0; t < T + 15_000; t += 30_000) sim.at(t, () => { for (const c of sim.room.conns) if (!c.closed) c.ping = sim.t; });
+    let i = 0;
+    for (let t = 2000; t < 2000 + T; t += 500) { const k = i++; sim.at(t, () => a.session.setLook(LOOKS[k % LOOKS.length])); }
+    sim.run(T + 15_000);
+    const st = a.session.lookStats;
+    expect(st.limited).toBe(0);
+    expect(st.sent).toBeLessThanOrEqual(4 + Math.ceil(0.2 * T / 1000)); // rajada + 0,2/s
+    expect(st.sent).toBeGreaterThan(100); // e não para de enviar
+    expect(b.session.peers.get('alice')!.look).toEqual(sanitizeLook(LOOKS[(i - 1) % LOOKS.length]).look);
+    expect(a.closes).toEqual([]);
+    LAT['saturação 10 min'] = { gravações: i, enviadas: st.sent, porMinuto: +(st.sent / 10).toFixed(1), fundidas: st.coalesced, recusas: st.limited };
+  }, 120_000);
+
   it('salvar em sequência rápida (editor): a mais nova vence, nada é recusado e o outro termina na última', () => {
     const { sim, a, b, frames } = pair({ base: 100, jitter: 30 });
     frames(20_000);
@@ -230,6 +248,130 @@ describe('preservação: reconexão, hibernação e resync', () => {
     expect(look.q).toBe(8);
   });
 
+});
+
+/** Sessão isolada, relógio manual: só o cliente, com respostas do servidor injetadas à mão. */
+function lone() {
+  let now = 5000;
+  const sent: Array<Record<string, unknown>> = [];
+  const s = new NetSession({ map: scene.map, now: () => now, send: (t) => sent.push(JSON.parse(t)), build: 'x', contentHash: CONTENT_HASH, cs: 'csxxxxxxxxxxxxxx' });
+  s.onOpen();
+  s.onText(encode({ t: 'welcome', you: 'ana', ep: 'e', rs: 0, now, lastQ: null, room: { id: 'a-resenha', version: 1 }, avatars: [{ id: 'ana', name: 'ana', look: defaultLook(), dir: 'SE', m: { k: 'i', p: [1.5, 8.5], t0: now } }], cap: 25 }));
+  const looks = () => sent.filter((m) => m.t === 'look') as Array<{ q: number; look: unknown }>;
+  /** avança o relógio em passos de 100 ms, chamando tick() como o quadro faria */
+  const run = (ms: number) => { for (let t = 0; t < ms; t += 100) { now += 100; s.tick(); } };
+  const reply = (m: ServerMsg) => s.onText(encode(m));
+  return { s, looks, run, reply, now: () => now };
+}
+
+describe('caixa de saída de look: erros e ausência de confirmação', () => {
+  it('rate_limited não trava: a mais nova é preservada e reenviada com espera crescente e limitada', () => {
+    const { s, looks, run, reply } = lone();
+    s.setLook(LOOKS[0]);
+    reply({ t: 'error', code: 'rate_limited', re: 'look' });
+    s.setLook(LOOKS[1]); // intenção mais nova chega durante a espera
+    run(900);
+    expect(looks()).toHaveLength(1); // ainda esperando (1 s)
+    run(200);
+    expect(looks()).toHaveLength(2);
+    expect(looks()[1].look).toEqual(LOOKS[1]); // a mais nova, não a recusada
+    expect(looks()[1].q).toBeGreaterThan(looks()[0].q);
+    reply({ t: 'ack', q: looks()[1].q });
+    expect(s.lookPending).toBe(false);
+    expect(s.lookStats).toMatchObject({ limited: 1, acked: 1 });
+  });
+
+  it('mais nova gravada enquanto a recusada estava em voo: a recusa não a sobrescreve', () => {
+    const { s, looks, run, reply } = lone();
+    s.setLook(LOOKS[0]);
+    s.setLook(LOOKS[1]); // espera: só uma em voo
+    reply({ t: 'error', code: 'rate_limited', re: 'look' });
+    run(1100);
+    expect(looks().map((m) => m.look)).toEqual([LOOKS[0], LOOKS[1]]);
+  });
+
+  it('recusas seguidas: espera dobra (1, 2, 4, 8 s) e para após 5 tentativas; nova gravação ou reconexão retomam', () => {
+    const { s, looks, run, reply } = lone();
+    s.setLook(LOOKS[0]);
+    const gaps: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const n = looks().length;
+      reply({ t: 'error', code: 'rate_limited', re: 'look' });
+      let waited = 0;
+      while (looks().length === n && waited < 30_000) { run(100); waited += 100; }
+      gaps.push(looks().length > n ? waited : -1);
+    }
+    expect(gaps.slice(0, 4)).toEqual([1000, 2000, 4000, 8000]);
+    expect(gaps[4]).toBe(-1); // 5ª recusa: estacionada, sem novas tentativas sozinha
+    expect(s.lookPending).toBe(true); // a intenção continua guardada (e vai no próximo hello)
+    expect(s.lookStats.parked).toBe(1);
+    s.setLook(LOOKS[2]); // a pessoa grava de novo: volta a tentar (respeitando a espera)
+    run(20_000);
+    expect(looks().at(-1)!.look).toEqual(LOOKS[2]);
+  });
+
+  it('sem confirmação nenhuma (erro sem `re`, resposta perdida): reenvia após o prazo, uma vez por espera', () => {
+    const { s, looks, run, reply } = lone();
+    s.setLook(LOOKS[0]);
+    run(4900);
+    expect(looks()).toHaveLength(1);
+    run(200 + 1000);
+    expect(looks()).toHaveLength(2); // prazo de 5 s + espera de 1 s
+    expect(s.lookStats.timeouts).toBe(1);
+    reply({ t: 'ack', q: looks()[1].q });
+    run(20_000);
+    expect(looks()).toHaveLength(2);
+    expect(s.lookPending).toBe(false);
+  });
+
+  it('ack atrasado da tentativa anterior não confirma a nova, nem gera reenvio extra', () => {
+    const { s, looks, run, reply } = lone();
+    s.setLook(LOOKS[0]);
+    run(6200); // prazo esgotado: reenviou
+    const [first, second] = looks();
+    reply({ t: 'ack', q: first.q });
+    expect(s.lookPending).toBe(true);
+    reply({ t: 'ack', q: second.q });
+    expect(s.lookPending).toBe(false);
+  });
+
+  it('aparência que o protocolo recusaria nem entra na caixa de saída: o hello continua válido e reconecta', () => {
+    const { sim, a, b, frames } = pair({ base: 50, jitter: 0 });
+    frames(20_000);
+    sim.at(2000, () => { a.session.setLook({ huge: 'x'.repeat(1500) }); a.session.setLook([1, 2]); });
+    sim.at(3000, () => a.disconnect());
+    sim.at(4000, () => a.connect());
+    sim.run(20_000);
+    expect(a.session.stats.welcomes).toBe(2);
+    expect(a.session.lookStats).toMatchObject({ sent: 0, rejected: 2 });
+    expect(b.session.peers.has('alice')).toBe(true);
+  });
+
+  it('defensivo: erro de conteúdo com `re: look` (forma inválida, não falta de ficha) descarta essa, sem laço', () => {
+    const { s, looks, run, reply } = lone();
+    s.setLook(LOOKS[0]);
+    reply({ t: 'error', code: 'bad_fields', re: 'look' });
+    run(30_000);
+    expect(looks()).toHaveLength(1);
+    expect(s.lookPending).toBe(false);
+    expect(s.lookStats.rejected).toBe(1);
+  });
+
+  it('servidor real: balde `total` esgotado na chegada da look (rajada de outras mensagens) → recupera sozinho', () => {
+    const { sim, a, b, frames } = pair({ base: 50, jitter: 0 });
+    frames(40_000);
+    // 17 mensagens na mesma conexão esgotam o `total` (8/s, rajada 16) logo antes da look chegar
+    sim.at(2040, () => { for (let i = 0; i < 17; i++) sim.room.message(a.conn!, JSON.stringify({ t: 'time', c: i })); });
+    sim.at(2100, () => a.session.setLook(LOOKS[4]));
+    sim.run(40_000);
+    expect(b.session.peers.get('alice')!.look).toEqual(sanitizeLook(LOOKS[4]).look);
+    expect(a.session.lookPending).toBe(false);
+    expect(a.session.lookStats.limited).toBeGreaterThanOrEqual(1);
+    expect(a.closes).toEqual([]);
+  });
+});
+
+describe('aparência: hibernação e resync', () => {
   it('hibernação: a aparência vem dos anexos; o snapshot da época nova e os eventos seguintes a levam', () => {
     const { sim, a, b, frames } = pair({ base: 60, jitter: 0 });
     frames(12_000);

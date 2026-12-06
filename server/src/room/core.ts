@@ -8,7 +8,7 @@
 import type { Vec2 } from '../../../src/core/iso';
 import { directionFromVector, type Direction } from '../../../src/core/direction';
 import {
-  creditAt, evaluate, judgeAnchor, keyVector, KEY_NONE, newCredit, planPath, settleAt, type AnchorVerdict, type Credit, type Motion,
+  creditAt, CREDIT_MAX, evaluate, judgeAnchor, keyVector, KEY_NONE, newCredit, planPath, settleAt, type AnchorVerdict, type Credit, type Motion,
 } from '../../../src/core/motion';
 import type { RoomScene } from '../../../src/world/room';
 import {
@@ -61,6 +61,8 @@ export interface Host {
   /** Marco da conexão encerrada: idempotência (lastQ) e ponto de retomada (P1.1: sobrevive à hibernação). */
   saveMark(user: string, cs: string, lastQ: number, at: number, back: ResumePoint | null): void;
   loadMark(user: string, cs: string, since: number): Mark | null;
+  /** Uso único: apaga os pontos de retomada guardados desta identidade (qualquer `cs`). */
+  clearBacks(user: string): void;
   sanitizeLook(raw: unknown): unknown;
   defaultLook(): unknown;
   log?(event: string, data: Record<string, unknown>): void;
@@ -83,11 +85,11 @@ export const LIMITS: Record<string, Bucket> = {
   resync: { rate: 0.2, burst: 1 },
   probe: { rate: 5, burst: 10 },
   /**
-   * P1.1: aparência. O editor só envia ao salvar/fechar e o cliente agrupa (a mais nova vence)
-   * a 0,5/s com rajada 3; o servidor tolera o dobro. Pior caso por conexão: 1 msg/s, já contida
-   * no balde `total` (8/s) — não amplia o orçamento por conexão.
+   * P1.1: aparência. O cliente oficial agrupa (a mais nova vence) a 0,2/s com rajada 4; o servidor
+   * tolera um pouco mais (0,25/s, rajada 5) para nunca recusar o oficial por variação de latência.
+   * Teto válido por conexão: 15/min, dentro do `total` (8/s, inalterado).
    */
-  look: { rate: 1, burst: 5 },
+  look: { rate: 0.25, burst: 5 },
 };
 export const DEAD_AFTER_MS = 75_000;
 export const RESUME_MS = 60_000;
@@ -258,8 +260,9 @@ export class RoomCore {
       credit = this.chargeQuantization(inherited.credit ?? newCredit(inherited.connectedAt), ev.p, p, now);
     } else {
       // memória do objeto; se ele hibernou/foi despejado durante a queda, o marco da mesma página (cs)
-      const back = msg.resume ? (this.lastPos.get(a.id) ?? mark?.back ?? undefined) : undefined;
-      if (back && now - back.at <= RESUME_MS) {
+      const cand = msg.resume ? (this.lastPos.get(a.id) ?? mark?.back ?? null) : null;
+      const back = cand && this.validBack(cand, now) ? cand : null;
+      if (back) {
         m = { kind: 'idle', p: back.p, t0: now };
         credit = back.credit;
       } else {
@@ -269,6 +272,11 @@ export class RoomCore {
       }
       dir = (this.scene.spawn().facing as Direction) ?? 'SE';
     }
+    // ponto de retomada é de uso único: qualquer entrada admitida invalida os guardados (memória e
+    // SQLite, todas as páginas). Sem isso, um ponto antigo voltaria depois de a pessoa ter andado
+    // para longe (outra página, hibernação, deploy sem *hook*) — um teleporte fora do orçamento.
+    this.lastPos.delete(a.id);
+    this.host.clearBacks(a.id);
     const look = msg.look !== undefined ? this.host.sanitizeLook(msg.look) : (inherited?.look ?? this.host.defaultLook());
     const next: Attachment = {
       ...a, hello: true, look, dir, m: motionToWire(m), credit, cs: msg.cs, lastQ: lastQ ?? 0,
@@ -432,6 +440,15 @@ export class RoomCore {
     const rj = now - a.rejects.since > 60_000 ? { n: weight, since: now } : { n: a.rejects.n + weight, since: a.rejects.since };
     c.setAtt({ ...c.att, rejects: rj });
     if (rj.n > REJECTS_KICK) this.drop(c, CLOSE.rate_limited, 'abuse');
+  }
+
+  /** Ponto de retomada utilizável: recente (≤ RESUME_MS, nunca no futuro), num tile caminhável e com crédito dentro do teto. */
+  private validBack(b: ResumePoint, now: number): boolean {
+    const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+    if (!fin(b?.p?.x) || !fin(b.p.y) || !fin(b.at) || !fin(b.credit?.value) || !fin(b.credit.at)) return false;
+    if (b.at > now || now - b.at > RESUME_MS) return false;
+    if (b.credit.at > now || b.credit.value < 0 || b.credit.value > CREDIT_MAX) return false;
+    return this.scene.map.isWalkable(Math.floor(b.p.x), Math.floor(b.p.y)); // fora do mapa = não caminhável
   }
 
   /** Fecha por iniciativa do servidor e já processa a saída (o close do runtime vira no-op). */

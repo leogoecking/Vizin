@@ -47,6 +47,8 @@ export class RoomDO extends DurableObject<Env> {
         ctx.storage.sql.exec('DELETE FROM marks WHERE closed_at < ?', at - MARK_RETENTION_MS);
         ctx.storage.sql.exec('INSERT OR REPLACE INTO marks (user, cs, last_q, closed_at, back) VALUES (?, ?, ?, ?, ?)', user, cs, lastQ, at, back ? JSON.stringify(back) : null);
       },
+      // uso único do ponto de retomada; só grava se houver ponto (uma linha, na reconexão em ≤ 60 s)
+      clearBacks: (user) => { ctx.storage.sql.exec('UPDATE marks SET back = NULL WHERE user = ? AND back IS NOT NULL', user); },
       loadMark: (user, cs, since) => {
         const row = ctx.storage.sql.exec<{ last_q: number; back: string | null }>('SELECT last_q, back FROM marks WHERE user = ? AND cs = ? AND closed_at >= ?', user, cs, since).toArray()[0];
         return row ? { lastQ: row.last_q, back: row.back ? parseBack(row.back) : null } : null;

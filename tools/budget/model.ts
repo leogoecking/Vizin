@@ -198,6 +198,64 @@ export function maxUsers(profile: Profile, hours: number, cap = 1): number {
 const pct = (x: number) => `${(x * 100).toFixed(x < 0.1 ? 1 : 0).replace(".", ",")}%`;
 const n = (x: number) => Math.round(x).toLocaleString('pt-BR');
 
+/**
+ * Troca de aparência (P1.1). Tetos por jogador, em mensagens/min: cliente oficial (fusão + balde do
+ * cliente) e servidor (balde `look`, o máximo válido de um cliente adulterado). "Antes" = 1ª versão
+ * do PR da P1.1; "agora" = revisão. tests/budget.test.ts confere que batem com o código.
+ */
+export const LOOK_LIMITS = {
+  antes: { clientPerMin: 30, serverPerMin: 60 },
+  agora: { clientPerMin: 0.2 * 60, serverPerMin: 0.25 * 60 },
+} as const;
+
+/** Cenários de uso de aparência sobre o perfil medido (movimento simultâneo, ~50% andando). */
+export function lookScenarios(limits: { clientPerMin: number; serverPerMin: number }) {
+  return [
+    { name: 'Sem trocas (base: perfil medido P1.0)', perMin: 0 },
+    { name: 'Normal: 5 gravações por sessão de 40 min', perMin: 5 / ASSUMPTIONS.sessionMin },
+    { name: 'Editor em uso a sessão toda: 1 gravação/min', perMin: 1 },
+    { name: 'Saturação do cliente oficial (todos gravando sem parar)', perMin: limits.clientPerMin },
+    { name: 'Teto do servidor (todos com cliente adulterado)', perMin: limits.serverPerMin },
+  ];
+}
+
+/** Uso com `perMin` trocas de aparência por jogador somadas ao perfil medido. */
+export function withLook(users: number, hours: number, perMin: number): Usage {
+  const base = PROFILES.find((p) => p.id === 'medido-p10')!;
+  return estimate({ users, hours, profile: { ...base, msgsPerMin: base.msgsPerMin + perMin } });
+}
+
+/**
+ * Linhas extras no SQLite do DO pelo uso único do ponto de retomada: no máximo 1 por reconexão que
+ * acontece até 60 s depois de uma queda (a coluna não tem índice). Teto: toda reconexão modelada.
+ */
+export function resumeClearRows(users: number, hours: number, a: Assumptions = ASSUMPTIONS): number {
+  return users * hours * a.reconnectsPerUserHour + users * a.deploysPerDay * Math.min(1, hours / 24);
+}
+
+function lookReport(out: string[]): void {
+  const users = 25;
+  out.push(`\n#### Troca de aparência (P1.1): ${users} simultâneos, perfil medido (movimento) + trocas\n`);
+  out.push('| Cenário | Trocas/min por jogador (antes → agora) | Msgs/min por jogador | DO req. 12 h | DO req. 24 h | DO GB-s 24 h | Máx. simultâneos 24 h (100%) |');
+  out.push('|---|---:|---:|---:|---:|---:|---:|');
+  const before = lookScenarios(LOOK_LIMITS.antes);
+  lookScenarios(LOOK_LIMITS.agora).forEach((sc, i) => {
+    const s12 = shares(withLook(users, 12, sc.perMin));
+    const s24 = shares(withLook(users, 24, sc.perMin));
+    const b24 = shares(withLook(users, 24, before[i].perMin));
+    let lo = 0, hi = 5000;
+    while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (Math.max(...Object.values(shares(withLook(mid, 24, sc.perMin)))) <= 1) lo = mid; else hi = mid - 1; }
+    const fmt = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(3).replace('.', ','));
+    const was = before[i].perMin !== sc.perMin ? `${fmt(before[i].perMin)} → ${fmt(sc.perMin)}` : fmt(sc.perMin);
+    const was24 = before[i].perMin !== sc.perMin ? ` (antes ${pct(b24['DO req.'])})` : '';
+    out.push(`| ${sc.name} | ${was} | ${fmt(31 + sc.perMin)} | ${pct(s12['DO req.'])} | ${pct(s24['DO req.'])}${was24} | ${pct(s24['DO GB-s'])} | ${lo} |`);
+  });
+  const one = (perMin: number) => (perMin * 60 * 24) / WS_RATIO / FREE.doRequests;
+  out.push(`\nUm único cliente adulterado no teto válido de \`look\` por 24 h: ${pct(one(LOOK_LIMITS.agora.serverPerMin))} das requisições de DO do dia (antes ${pct(one(LOOK_LIMITS.antes.serverPerMin))}).`);
+  const rows = resumeClearRows(users, 24);
+  out.push(`Uso único do ponto de retomada, ${users} simultâneos por 24 h: até ${n(rows)} linhas gravadas a mais (${pct(rows / FREE.doRowsWritten)} da franquia), contra ${n(estimate({ users, hours: 24, profile: PROFILES[3] }).doRowsWritten)} já modeladas.`);
+}
+
 export function report(): string {
   const out: string[] = [];
   const users = [10, 20, 30, 50, 100];
@@ -242,6 +300,7 @@ export function report(): string {
     const gbs = (msgs * (ASSUMPTIONS.secondsPerMsg) + Math.min(msgs, rooms * 12 * 360) * ASSUMPTIONS.secondsPerWake) * GBS_PER_SECOND;
     out.push(`| ${u} | ${n(msgs)} | ${n(msgs / WS_RATIO)} | ${pct(msgs / WS_RATIO / FREE.doRequests)} | ${n(gbs)} | ${pct(gbs / FREE.doGbSeconds)} |`);
   }
+  lookReport(out);
   return out.join('\n');
 }
 

@@ -138,7 +138,7 @@ flowchart TD
 
 **Situação (2026-12-06):** implementada e em revisão (PR aberto, sem merge nem deploy). Registro e evidências em [p1.1-sincronizacao-avatares.md](p1.1-sincronizacao-avatares.md).
 - [x] Testes de contrato do protocolo e *golden files* no CI (`tests/protocol-contract.test.ts`).
-- [x] CA-11: aparência pelo editor visível ao outro navegador em 100–195 ms (5 gravações na execução registrada, máx. < 1 s em todas as 5 execuções do roteiro; LOCAL); aparência adulterada enviada à mão saneada.
+- [x] CA-11: aparência pelo editor visível ao outro navegador em 121–269 ms (5 gravações na execução registrada, com os limites revisados antes do merge; máx. < 1 s em todas as execuções do roteiro; LOCAL); aparência adulterada enviada à mão saneada.
 - [x] CA-09: queda de 20 s com reconexão automática, mesma posição e mesma aparência (LOCAL, workerd + Chromium).
 - [x] CA-02: suítes de cliente malicioso da P1.0 reexecutadas sem falha; nada mudou na validação de movimento.
 - [ ] CA-01: aprovado **só em LOCAL** (dois navegadores na mesma máquina, teclado e clique, mesmo tile). **Redes diferentes: pendente** (exige o staging, 👤).

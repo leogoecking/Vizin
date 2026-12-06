@@ -12,7 +12,7 @@ import { SelfPredictor, type LocalEntry } from './predict';
 import { INTERP_DELAY_MS, RemoteAvatar } from './remote';
 import { Sequencer } from './sequencer';
 import {
-  encode, MAX_BATCH, MAX_REPLAY_MS, motionFromWire, parseServer, PROTO, type AvatarWire, type ClientMsg, type HistEntry, type MotionWire, type ServerMsg,
+  encode, MAX_BATCH, MAX_REPLAY_MS, motionFromWire, parseServer, PROTO, type AvatarWire, type ClientMsg, type HistEntry, type MotionWire, type ServerMsg, lookFits,
 } from './protocol';
 
 export interface SessionOptions {
@@ -72,12 +72,20 @@ const LIMITED_BACKOFF = 800;
 const LIMITED_BACKOFF_MAX = 10_000;
 
 /**
- * Aparência (P1.1): espelho conservador do balde `look` do servidor (1/s, rajada 5). O editor só
- * envia ao salvar ou fechar; se o jogador salvar mais rápido que isso, a mais nova substitui a que
- * espera (é estado: só a última importa) e nada se perde nem é recusado.
+ * Aparência (P1.1): espelho conservador do balde `look` do servidor (0,25/s, rajada 5). O editor só
+ * envia ao salvar ou fechar; 4 gravações seguidas saem na hora (CA-11 < 1 s) e, acima disso, a mais
+ * nova substitui a que espera (é estado: só a última importa). Saturação: 12/min por jogador
+ * (custo quantificado em docs/infrastructure-budget.md, "Troca de aparência").
  */
-const LOOK_RATE = 0.5;
-const LOOK_BURST = 3;
+export const LOOK_RATE = 0.2;
+export const LOOK_BURST = 4;
+/** Sem `ack` nesse prazo (conexão aberta), a enviada conta como perdida e volta à fila. */
+const LOOK_ACK_TIMEOUT = 5000;
+/** Espera após recusa (`rate_limited`) ou prazo esgotado: dobra a cada falha seguida, até o teto. */
+const LOOK_RETRY_BASE = 1000;
+const LOOK_RETRY_MAX = 8000;
+/** Falhas seguidas antes de estacionar (a intenção fica guardada; nova gravação ou reconexão retomam). */
+const LOOK_MAX_FAILS = 5;
 
 /** Prioridade no controle: parar > reancorar > mudança (direção/clique). */
 type Level = 'stop' | 'anchor' | 'change';
@@ -145,9 +153,12 @@ export class NetSession {
   private lookSent: { q: number; look: unknown; at: number } | null = null;
   private lookTokens = LOOK_BURST;
   private lookTokensAt = 0;
+  /** Recuperação limitada: falhas seguidas e instante mínimo da próxima tentativa. */
+  private lookFails = 0;
+  private lookRetryAt = -Infinity;
   /** Aparência própria confirmada (eco saneado do servidor). */
   selfLook: unknown = undefined;
-  readonly lookStats = { sent: 0, acked: 0, coalesced: 0, resent: 0, maxAckMs: 0 };
+  readonly lookStats = { sent: 0, acked: 0, coalesced: 0, resent: 0, maxAckMs: 0, limited: 0, timeouts: 0, rejected: 0, parked: 0 };
 
   constructor(private readonly opt: SessionOptions) {
     this.clock = new ClockSync(opt.now);
@@ -339,9 +350,12 @@ export class NetSession {
    * para a sala assim que houver ficha; se outra chegar antes, a mais nova substitui a que espera.
    */
   setLook(look: unknown): void {
+    // fora da forma do protocolo: recusada aqui (no `hello`, envenenaria toda reconexão)
+    if (!lookFits(look)) { this.lookStats.rejected++; return; }
     this.opt.look = look;
     if (this.lookWant !== undefined) this.lookStats.coalesced++;
     this.lookWant = look;
+    this.lookFails = 0; // intenção nova da pessoa: tira do estacionamento (a espera em curso vale)
     this.flushLook(this.opt.now());
   }
 
@@ -354,6 +368,7 @@ export class NetSession {
   private flushLook(now: number): void {
     // uma por vez: o eco que chegar é sempre o da enviada (nunca uma mais velha por cima da nova)
     if (this.lookWant === undefined || this.lookSent !== null || !this.connected || !this.ready) return;
+    if (now < this.lookRetryAt || this.lookFails >= LOOK_MAX_FAILS) return;
     this.lookTokens = Math.min(LOOK_BURST, this.lookTokens + (LOOK_RATE * Math.max(0, now - this.lookTokensAt)) / 1000);
     this.lookTokensAt = now;
     if (this.lookTokens < 1) return;
@@ -370,7 +385,32 @@ export class NetSession {
       this.lookStats.acked++;
       this.lookStats.maxAckMs = Math.max(this.lookStats.maxAckMs, now - this.lookSent.at);
       this.lookSent = null;
+      this.lookFails = 0;
+      this.lookRetryAt = -Infinity;
     }
+  }
+
+  /**
+   * A enviada não foi aceita (recusa por ficha ou prazo sem `ack`): volta à fila — a não ser que já
+   * haja uma mais nova, que vence — e a próxima tentativa espera 1, 2, 4, 8 s. Na 5ª falha seguida
+   * estaciona: nada sai sozinho até nova gravação ou reconexão (cujo `hello` já leva a aparência).
+   * Reenviar é seguro: `look` é estado, e o `q` novo nunca é tomado por duplicata.
+   */
+  private lookFailed(now: number): void {
+    if (!this.lookSent) return;
+    if (this.lookWant === undefined) this.lookWant = this.lookSent.look;
+    this.lookSent = null;
+    this.lookFails++;
+    this.lookRetryAt = now + Math.min(LOOK_RETRY_MAX, LOOK_RETRY_BASE * 2 ** (this.lookFails - 1));
+    if (this.lookFails >= LOOK_MAX_FAILS) this.lookStats.parked++;
+  }
+
+  private onLookError(code: string, now: number): void {
+    if (!this.lookSent) return;
+    if (code === 'rate_limited') { this.lookStats.limited++; this.lookFailed(now); return; }
+    // recusa de conteúdo (forma inválida): repetir a mesma daria o mesmo erro; descarta só essa
+    this.lookStats.rejected++;
+    this.lookSent = null;
   }
 
   /** Chamar a cada quadro: relógio, reancoragem e sincronização periódica. */
@@ -379,7 +419,10 @@ export class NetSession {
     this.clock.tick();
     this.slewDelay(now);
     if (!this.connected) return;
-    if (this.ready) this.flushLook(now);
+    if (this.ready) {
+      if (this.lookSent && now - this.lookSent.at > LOOK_ACK_TIMEOUT) { this.lookStats.timeouts++; this.lookFailed(now); }
+      this.flushLook(now);
+    }
     if (this.self && this.ready) {
       this.flush(now);
       // reancoragem: só sem nada por enviar (a mensagem que sair já é a âncora) e com ficha
@@ -454,6 +497,7 @@ export class NetSession {
           this.self?.predictor.onMoveError();
           if (m.code === 'rate_limited') this.onMoveLimited(now);
         }
+        if (m.re === 'look') this.onLookError(m.code, now);
         this.onEvent({ kind: 'error', code: m.code, re: m.re });
         return;
       case 'notice': this.onEvent({ kind: 'notice', code: m.code }); return;
@@ -497,6 +541,8 @@ export class NetSession {
     this.q = Math.max(this.q, m.lastQ ?? 0);
     this.lookTokens = LOOK_BURST;
     this.lookTokensAt = now;
+    this.lookFails = 0;
+    this.lookRetryAt = -Infinity;
     if (this.lookSent) {
       if (m.lastQ !== null && m.lastQ >= this.lookSent.q) this.onAck(this.lookSent.q, now);
       else {
