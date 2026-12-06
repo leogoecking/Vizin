@@ -40,9 +40,20 @@ test('varredura de fluidez', () => {
       }
     }
   }
+  // F1, opção A: picos isolados de +200 ms (300–750 ms de duração) em 40 instantes por latência.
+  // Meta: ≤ 2 cortes por pico, cada ≤ 0,25 tile, 0 recusas, 0 saltos. Erro remoto e convergência
+  // durante o pico são registrados (não são metas: o atraso físico de 200 ms já vale 0,64 tile).
   const spikes = [50, 150, 250].map((base) => {
-    const r = twoClients({ seconds: 30, link: { base, jitter: JITTER, spike: { at: 25_000, extra: 200, dur: 400 } }, script: keyboardScript, seed: 9 });
-    return { base, cuts: r.cuts, rejects: r.rejects, maxSelfCorrection: +(r.selfCorrections?.maxCorrection ?? 0).toFixed(3), errMax: +r.fluidity.errMax.toFixed(3) };
+    const acc = { base, runs: 0, cuts: 0, maxCutsPerSpike: 0, rejects: 0, maxSelfCorrection: 0, jumpsPerMin: 0, errMax: 0, convergenceMax: 0 };
+    for (let k = 0; k < 40; k++) {
+      const r = twoClients({ seconds: 30, link: { base, jitter: JITTER, spike: { at: 15_000 + k * 137, extra: 200, dur: 300 + (k % 4) * 150 } }, script: keyboardScript, seed: 9 + k });
+      acc.runs++; acc.cuts += r.cuts; acc.maxCutsPerSpike = Math.max(acc.maxCutsPerSpike, r.cuts); acc.rejects += r.rejects - r.cuts;
+      acc.maxSelfCorrection = Math.max(acc.maxSelfCorrection, +(r.selfCorrections?.maxCorrection ?? 0).toFixed(3));
+      acc.jumpsPerMin = Math.max(acc.jumpsPerMin, +r.fluidity.jumpsPerMin.toFixed(2));
+      acc.errMax = Math.max(acc.errMax, +r.fluidity.errMax.toFixed(3));
+      acc.convergenceMax = Math.max(acc.convergenceMax, Math.round(r.fluidity.convergenceMax));
+    }
+    return { ...acc, pass: acc.maxCutsPerSpike <= 2 && acc.rejects === 0 && acc.maxSelfCorrection <= 0.25 && acc.jumpsPerMin === 0 };
   });
   const by = (k: (r: Row) => string) => {
     const g: Record<string, { pass: number; total: number }> = {};

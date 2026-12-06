@@ -76,6 +76,9 @@ Cenários mínimos, cada um gravado como vídeo curto na alpha:
 ## 6. Segurança
 
 - **Propriedade do limite de deslocamento** (`src/core/motion.ts`): para qualquer agenda de mensagens, âncora adversária, troca de modo e janela de tempo, `D ≤ 0,75 + 3,52·T`. Um cliente honesto com variação de latência ≤ 50 ms nunca é cortado ([ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10)).
+- **Propriedades da rota e do crédito** (ADR-0004 rev. 1.3):
+  - toda posição aceita ou cortada está no fio, livre e alcançável de `ps` por rota exata (reta ou L), também quando a âncora só era alcançável em L (`tests/motion.test.ts`);
+  - reconexões e substituições em agendas aleatórias, parado, não aceitam mais que `0,75 + 0,32·T` (`tests/room.test.ts`).
 - **Fuzz dos validadores:** mensagens geradas (estruturas aleatórias, tipos trocados, Unicode hostil, tamanhos-limite) nunca derrubam a sala, e toda mensagem aceita satisfaz o esquema.
 - **Cliente malicioso** (bot):
   - **movimento:** teleporte, atravessar parede, velocidade acima do limite, **frequência alta para acumular tolerância** e **alternância rápida teclado/clique** (a distância aceita deve respeitar `0,75 + 3,52·T`), rajada após ficar parado, `t` do cliente adulterado;
@@ -101,7 +104,7 @@ Cenários mínimos, cada um gravado como vídeo curto na alpha:
 | Ensaio | Fase | Configuração | Aprovação |
 |---|---|---|---|
 | Base | P1.0 | 10 e 30 bots, 15 min, Típico | Medições registradas; consumo dentro de ±30% do modelo ou modelo corrigido |
-| Fluidez | P1.0 | 2 clientes medidos + 10 bots; latência de 50/150/250 ms, *jitter* ±50 ms; trajetórias **alinhadas no tempo** (atraso `δ*` separado do erro de posição) | Critérios da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10) |
+| Fluidez | P1.0 | 2 clientes medidos + 10 bots; latência de 50/150/250 ms, *jitter* ±50 ms; trajetórias **alinhadas no tempo** (atraso `δ*` separado do erro de posição; latência completa origem→observador); aquecimento de 10 s reportado à parte; picos isolados de +200 ms | Critérios da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10) (rev. 1.3) |
 | Movimento legítimo | P1.0 | 60 s de teclado contínuo e 60 s alternando teclado/clique, nas três latências | 0 cortes e 0 recusas |
 | Alpha 1 | Entrada A1 | 30 bots, 15 min, Típico (CA-10) | p95 < 150 ms; consumo projetado < 50% |
 | Alpha 2 | Entrada A2 | 50 bots, 2 instâncias, 30 min | Sem erros; consumo projetado < 50% |

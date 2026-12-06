@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { TileMap } from '../src/core/map';
 import { collides } from '../src/core/collision';
 import {
-  CREDIT_MAX, CREDIT_RATE, evaluate, judgeAnchor, KEY_NONE, KEY_TIMEOUT, keyCode, keyCodeFromVector, keyVector,
-  newCredit, pathLength, planPath, qv, qvFree, reachable, segmentBlocked, type Credit, type Motion,
+  correctionRoute, CREDIT_MAX, CREDIT_RATE, creditAt, evaluate, judgeAnchor, KEY_NONE, KEY_TIMEOUT, keyCode, keyCodeFromVector, keyVector,
+  newCredit, pathLength, planPath, qv, qvFree, reachable, segmentBlocked, segmentClear, settle, settleAt, type Credit, type Motion,
 } from '../src/core/motion';
 import { AVATAR_RADIUS, AVATAR_SPEED } from '../src/core/world';
 import { buildRoom } from '../src/world/room';
@@ -372,5 +372,103 @@ describe('posições difundidas nunca colidem (achado da carga P1.0)', () => {
         expect(collides(m, e.p.x, e.p.y, AVATAR_RADIUS)).toBe(false);
       }
     }
+  });
+});
+
+describe('corte e quantização preservam a rota da correção (hardening P1.0)', () => {
+  // Antes: a âncora era aceita pela reta OU por um L, mas o corte era sempre calculado na reta
+  // ps→p e só depois "consertado" por qvFree (que não olha a rota). Numa âncora aceita em L, o
+  // ponto da reta pode estar dentro da quina (qvFree não acha vizinho livre a 1e-3) ou do outro
+  // lado dela (teleporte de alguns centésimos através do canto).
+  const corner = new TileMap(12, 12, [{ id: 'b', kind: 'wall', blocking: true, x: 6, y: 5, w: 1, h: 1 }]);
+  const valid = (map: TileMap, ps: Vec2, v: ReturnType<typeof judgeAnchor>, avail: number) => {
+    expect(collides(map, v.p.x, v.p.y, AVATAR_RADIUS)).toBe(false);
+    if (v.kind === 'reject') { expect(v.p).toEqual(ps); return; }
+    expect(v.p).toEqual(qv(v.p)); // está no fio
+    expect(correctionRoute(map, ps, v.p)).not.toBeNull(); // rota exata (reta ou L) livre
+    // dentro do crédito; com crédito ~0, sobra só a quantização para o fio (ε ≤ 1,42e-3)
+    expect(Math.hypot(v.p.x - ps.x, v.p.y - ps.y)).toBeLessThanOrEqual(Math.max(avail, 1.42e-3) + 1e-12);
+    expect(v.credit.value).toBeGreaterThanOrEqual(0);
+  };
+
+  it('regressão: âncora aceita em L e cortada — o corte segue o L, não a reta pela quina', () => {
+    const ps = { x: 5.6, y: 5.6 }, p = { x: 6.6, y: 6.6 };
+    expect(segmentClear(corner, ps, p)).toBe(false); // a reta raspa o bloco
+    expect(correctionRoute(corner, ps, p)).toEqual([ps, { x: 5.6, y: 6.6 }, p]); // L y→x
+    for (const value of [0.05, 0.3, 0.5, 0.7, 0.9, 1.2]) {
+      const credit: Credit = { value, at: 0 };
+      const v = judgeAnchor(corner, ps, p, credit, 0);
+      expect(v.kind).toBe('cut');
+      valid(corner, ps, v, creditAt(credit, 0));
+    }
+    // o ponto que a versão anterior escolheria (na reta, a 0,297 de ps) colide com o bloco
+    const f = 0.297 / Math.hypot(1, 1);
+    expect(collides(corner, ps.x + f, ps.y + f, AVATAR_RADIUS)).toBe(true);
+  });
+
+  it('correctionRoute é exata: reta que raspa a quina sem L livre é bloqueada', () => {
+    const squeeze = new TileMap(12, 12, [
+      { id: 'b1', kind: 'wall', blocking: true, x: 6, y: 5, w: 1, h: 1 },
+      { id: 'b2', kind: 'wall', blocking: true, x: 5, y: 6, w: 1, h: 1 },
+    ]);
+    expect(reachable(squeeze, { x: 5.6, y: 5.6 }, { x: 6.6, y: 6.6 })).toBe(false);
+    expect(reachable(corner, { x: 5.6, y: 5.6 }, { x: 5.6, y: 5.6 })).toBe(true);
+  });
+
+  /** Mapas com blocos aleatórios + a sala real: quinas por toda parte. */
+  const maps = (() => {
+    const out: TileMap[] = [resenha];
+    for (let k = 0; k < 6; k++) {
+      const r = rng(900 + k);
+      const blocks = Array.from({ length: 30 }, (_, i) => ({ id: `b${i}`, kind: 'wall' as const, blocking: true, x: 1 + Math.floor(r() * 18), y: 1 + Math.floor(r() * 18), w: 1, h: 1 }));
+      out.push(new TileMap(20, 20, blocks));
+    }
+    return out;
+  })();
+
+  it('propriedade: aceito/cortado está no fio, livre, alcançável de ps pela rota exata e dentro do crédito', () => {
+    const stats = { accept: 0, cut: 0, reject: 0, lCut: 0, lAccept: 0 };
+    for (const [mi, map] of maps.entries()) {
+      const r = rng(31 + mi);
+      for (let i = 0; i < 20_000; i++) {
+        const ps = { x: 1 + r() * (map.width - 2), y: 1 + r() * (map.height - 2) };
+        if (collides(map, ps.x, ps.y, AVATAR_RADIUS)) continue;
+        // âncoras perto de quinas: direção e distância aleatórias até 1,6 tile (inclui saltos)
+        const ang = r() * Math.PI * 2, dist = r() * 1.6;
+        const p = { x: ps.x + Math.cos(ang) * dist, y: ps.y + Math.sin(ang) * dist };
+        const credit: Credit = { value: r() * CREDIT_MAX, at: 0 };
+        const t = r() < 0.5 ? 0 : r() * 2000;
+        const v = judgeAnchor(map, ps, p, credit, t);
+        valid(map, ps, v, creditAt(credit, t));
+        stats[v.kind]++;
+        if (v.kind !== 'reject' && !segmentClear(map, ps, p)) stats[v.kind === 'cut' ? 'lCut' : 'lAccept']++;
+      }
+    }
+    // cobertura: o gerador exercita cortes e aceitações por L, não só a reta
+    expect(stats.cut).toBeGreaterThan(5_000);
+    expect(stats.lCut).toBeGreaterThan(100);
+    expect(stats.lAccept).toBeGreaterThan(100);
+  });
+
+  it('propriedade: quantização da posição autoritativa (settleAt/settle) nunca cruza quina', () => {
+    let near = 0;
+    for (const [mi, map] of maps.entries()) {
+      const r = rng(77 + mi);
+      for (let i = 0; i < 20_000; i++) {
+        // pontos encostados em bordas de tile, onde o arredondamento muda a ocupação da caixa
+        const tx = 1 + Math.floor(r() * (map.width - 2)), ty = 1 + Math.floor(r() * (map.height - 2));
+        const e = (r() - 0.5) * 2e-3;
+        const p = r() < 0.5 ? { x: tx + AVATAR_RADIUS + e, y: ty + r() } : { x: tx + r(), y: ty + 1 - AVATAR_RADIUS + e };
+        if (collides(map, p.x, p.y, AVATAR_RADIUS)) continue;
+        near++;
+        const s = settleAt(map, p);
+        expect(collides(map, s.x, s.y, AVATAR_RADIUS)).toBe(false);
+        expect(reachable(map, p, s)).toBe(true);
+        expect(Math.hypot(s.x - p.x, s.y - p.y)).toBeLessThanOrEqual(1.42e-3);
+        const q = settle(map, p, p);
+        expect(q).toEqual(s);
+      }
+    }
+    expect(near).toBeGreaterThan(50_000);
   });
 });

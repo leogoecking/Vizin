@@ -60,7 +60,7 @@ test('frota virtual', () => {
   }
   for (const f of found.slice(0, 6)) console.log(JSON.stringify(f));
   mkdirSync('docs/evidence/p1.0', { recursive: true });
-  writeFileSync('docs/evidence/p1.0/fleet-sim.json', JSON.stringify({
+  writeFileSync(`docs/evidence/p1.0/fleet-sim${process.env.LAT ? `-lat${process.env.LAT}` : ''}.json`, JSON.stringify({
     kind: 'SIMULAÇÃO (tempo virtual; RoomCore + NetSession reais)', bots: N, minutesPerSeed: MIN,
     link: { base: Number(process.env.LAT ?? 1), jitter: Number(process.env.JIT ?? 1) }, rows, rejectSamples: found.slice(0, 6),
   }, null, 2) + '\n');

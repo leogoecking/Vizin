@@ -135,7 +135,7 @@ function withinStep(map: TileMap, pos: Vec2, next: Vec2, f: number): Vec2 {
  * cada par de cruzamentos consecutivos. Usado no passo do teclado, curto demais para a amostragem
  * de `segmentBlocked` (que só veria as pontas e deixaria a reta raspar uma quina).
  */
-function segmentClear(map: TileMap, a: Vec2, b: Vec2): boolean {
+export function segmentClear(map: TileMap, a: Vec2, b: Vec2): boolean {
   const ts = [0, 1];
   const dx = b.x - a.x, dy = b.y - a.y;
   for (const [o, d] of [[a.x, dx], [a.y, dy]] as const) {
@@ -232,18 +232,69 @@ export function segmentBlocked(map: TileMap, a: Vec2, b: Vec2): boolean {
 }
 
 /**
- * `b` é alcançável a partir de `a` sem atravessar bloqueio? Aceita o segmento reto livre
- * (amostrado a cada 0,1 tile) ou um "L" deslizando por eixo (x→y ou y→x) com o mesmo integrador
- * de colisão do movimento — o caso de quem contorna uma quina com alguns ms de diferença.
+ * Rota livre de a até b, verificada de forma EXATA (`segmentClear`): a reta, ou um "L" por eixo
+ * (x→y ou y→x) com os dois trechos livres — o caso de quem contorna uma quina com alguns ms de
+ * diferença. Devolve os vértices ([a, b] ou [a, quina, b]) ou null se nenhuma rota servir.
  * Nenhuma das rotas atravessa parede; a distância creditada continua sendo |b − a|.
  */
+export function correctionRoute(map: TileMap, a: Vec2, b: Vec2): Vec2[] | null {
+  if (collides(map, a.x, a.y, AVATAR_RADIUS) || collides(map, b.x, b.y, AVATAR_RADIUS)) return null;
+  if (segmentClear(map, a, b)) return [a, b];
+  for (const k of [{ x: b.x, y: a.y }, { x: a.x, y: b.y }]) {
+    if (segmentClear(map, a, k) && segmentClear(map, k, b)) return [a, k, b];
+  }
+  return null;
+}
+
+/** `b` é alcançável a partir de `a` por uma rota de correção livre (reta ou L, exata)? */
 export function reachable(map: TileMap, a: Vec2, b: Vec2): boolean {
-  if (!segmentBlocked(map, a, b)) return true;
-  const close = (p: Vec2) => Math.abs(p.x - b.x) < 1e-6 && Math.abs(p.y - b.y) < 1e-6;
-  const xFirst = moveWithCollision(map, moveWithCollision(map, a, { x: b.x - a.x, y: 0 }, AVATAR_RADIUS), { x: 0, y: b.y - a.y }, AVATAR_RADIUS);
-  if (close(xFirst)) return true;
-  const yFirst = moveWithCollision(map, moveWithCollision(map, a, { x: 0, y: b.y - a.y }, AVATAR_RADIUS), { x: b.x - a.x, y: 0 }, AVATAR_RADIUS);
-  return close(yFirst);
+  return correctionRoute(map, a, b) !== null;
+}
+
+/**
+ * Quantiza `x` para o fio (grade de 1e-3) preservando a rota a partir de `from`: entre qv(x) e os
+ * 4 vizinhos da grade (distância ≤ 1,42e-3), o primeiro livre e alcançável de `from`. Uma posição
+ * quantizada perto de quina pode cair do outro lado dela; esta escolha nunca cai. Null se nenhum
+ * candidato servir (ex.: o próprio `x` não alcançável). Determinística.
+ */
+export function settle(map: TileMap, from: Vec2, x: Vec2): Vec2 | null {
+  const q = qv(x);
+  const cands: Vec2[] = [q];
+  for (const cx of [Math.floor(x.x * Q) / Q, Math.ceil(x.x * Q) / Q]) {
+    for (const cy of [Math.floor(x.y * Q) / Q, Math.ceil(x.y * Q) / Q]) {
+      if (!cands.some((c) => c.x === cx && c.y === cy)) cands.push({ x: cx, y: cy });
+    }
+  }
+  const head = cands.shift()!;
+  cands.sort((u, v) => Math.hypot(u.x - x.x, u.y - x.y) - Math.hypot(v.x - x.x, v.y - x.y));
+  for (const c of [head, ...cands]) if (reachable(map, from, c)) return c;
+  return null;
+}
+
+/** Quantização da posição autoritativa sem correção (parada, recusa, retomada): fica alcançável. */
+export function settleAt(map: TileMap, p: Vec2): Vec2 {
+  return settle(map, p, p) ?? qvFree(map, p);
+}
+
+/** Ponto da rota (polilinha de trechos por eixo ou reta) a distância EUCLIDIANA `b` de route[0]. */
+function alongRoute(route: Vec2[], b: number): Vec2 {
+  const a = route[0];
+  if (route.length === 2) {
+    const c = Math.hypot(route[1].x - a.x, route[1].y - a.y);
+    const f = c > 0 ? Math.min(1, b / c) : 0;
+    return { x: a.x + (route[1].x - a.x) * f, y: a.y + (route[1].y - a.y) * f };
+  }
+  // L: o 1º trecho sai de `a` por um eixo e o 2º é perpendicular — |p − a| cresce monotonamente.
+  const [, k, e] = route;
+  const l1 = Math.hypot(k.x - a.x, k.y - a.y);
+  if (b <= l1) {
+    const f = l1 > 0 ? b / l1 : 0;
+    return { x: a.x + (k.x - a.x) * f, y: a.y + (k.y - a.y) * f };
+  }
+  const l2 = Math.hypot(e.x - k.x, e.y - k.y);
+  const s = Math.min(l2, Math.sqrt(Math.max(0, b * b - l1 * l1)));
+  const f = l2 > 0 ? s / l2 : 0;
+  return { x: k.x + (e.x - k.x) * f, y: k.y + (e.y - k.y) * f };
 }
 
 // ---- crédito de correção ----
@@ -276,14 +327,20 @@ export function judgeAnchor(map: TileMap, ps: Vec2, p: Vec2, credit: Credit, t: 
   if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || collides(map, p.x, p.y, AVATAR_RADIUS)) return { kind: 'reject', p: ps, reason: 'invalid', credit: keep };
   const c = Math.hypot(p.x - ps.x, p.y - ps.y);
   if (c > JUMP_REJECT) return { kind: 'reject', p: ps, reason: 'jump', credit: keep };
-  if (c > 0 && !reachable(map, ps, p)) return { kind: 'reject', p: ps, reason: 'blocked', credit: keep };
-  // a correção é medida até o ponto QUANTIZADO que será difundido: o crédito nunca fica negativo
-  const pq = qvFree(map, p);
-  const cq = Math.hypot(pq.x - ps.x, pq.y - ps.y);
-  if (cq <= avail) return { kind: 'accept', p: pq, correction: cq, credit: { value: avail - cq, at: t } };
-  // corte: recua 3e-3 para que a quantização livre (erro ≤ 1,42e-3) não exceda o crédito
-  const f = Math.max(0, avail - 0.003) / c;
-  const cut = qvFree(map, { x: ps.x + (p.x - ps.x) * f, y: ps.y + (p.y - ps.y) * f });
+  const route = c > 0 ? correctionRoute(map, ps, p) : [ps, p];
+  if (!route) return { kind: 'reject', p: ps, reason: 'blocked', credit: keep };
+  // a correção é medida até o ponto QUANTIZADO que será difundido, escolhido alcançável de ps
+  // (pela mesma rota): o crédito nunca fica negativo e a posição difundida nunca cruza uma quina
+  const pq = settle(map, ps, p);
+  if (pq) {
+    const cq = Math.hypot(pq.x - ps.x, pq.y - ps.y);
+    if (cq <= avail) return { kind: 'accept', p: pq, correction: cq, credit: { value: avail - cq, at: t } };
+  }
+  // corte AO LONGO DA ROTA validada (reta ou L): na reta ps→p de uma âncora aceita em L, o ponto
+  // cortado poderia estar dentro da quina ou do outro lado dela. Recua 3e-3 para que a
+  // quantização (erro ≤ 1,42e-3) não exceda o crédito.
+  const b = Math.max(0, Math.min(avail, c) - 0.003);
+  const cut = settle(map, ps, alongRoute(route, b)) ?? settleAt(map, ps);
   const used = Math.min(avail, Math.hypot(cut.x - ps.x, cut.y - ps.y));
   return { kind: 'cut', p: cut, correction: used, credit: { value: avail - used, at: t } };
 }

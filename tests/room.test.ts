@@ -138,6 +138,89 @@ describe('duplicatas e reconexão', () => {
   });
 });
 
+describe('crédito de correção sobrevive a reconexões (hardening P1.0)', () => {
+  // Antes: todo hello criava crédito cheio (0,75), inclusive ao herdar a posição de uma conexão
+  // substituída ou retomada. Reconectar em sequência dava 0,75 tile de "teleporte" a cada vez.
+  const me = (room: MemoryRoom, id = 'ana') => {
+    const w = room.core.snapshotAvatars().find((x) => x.id === id)!;
+    return w.m.p;
+  };
+  /** Livre na sala: direção (unitária) em que 0,7 tile a partir de p não esbarra em nada. */
+  const freeDir = (p: [number, number]): [number, number] => {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      if (!segmentBlocked(scene.map, { x: p[0], y: p[1] }, { x: p[0] + dx * 0.8, y: p[1] + dy * 0.8 })) return [dx, dy];
+    }
+    throw new Error('spawn sem saída');
+  };
+
+  it('substituição (4002) herda o crédito gasto: a âncora seguinte é cortada, não aceita', () => {
+    const { room } = setup();
+    const a1 = new Client(room, 'ana'); a1.hello();
+    const p0 = me(room); const [dx, dy] = freeDir(p0);
+    a1.send({ t: 'move.key', d: KEY_NONE, p: [p0[0] + dx * 0.7, p0[1] + dy * 0.7] }); // gasta 0,7
+    expect(a1.last('move.reject')).toBeUndefined();
+    const spent = a1.conn.att.credit!.value;
+    expect(spent).toBeLessThan(0.06);
+    const a2 = new Client(room, 'ana'); a2.hello({ cs: 'cs-ana-0002' });
+    expect(a1.closed?.code).toBe(CLOSE.replaced);
+    expect(a2.conn.att.credit!.value).toBeLessThanOrEqual(spent + 1e-9);
+    const p1 = me(room);
+    a2.send({ t: 'move.key', d: KEY_NONE, p: [p1[0] - dx * 0.7, p1[1] - dy * 0.7] });
+    expect(a2.last('move.reject')?.cut).toBe(true);
+  });
+
+  it('retomada (resume) em até 60 s herda o crédito; a reposição conta do instante do anexo antigo', () => {
+    const { room, advance } = setup();
+    const a = new Client(room, 'ana'); a.hello();
+    const p0 = me(room); const [dx, dy] = freeDir(p0);
+    a.send({ t: 'move.key', d: KEY_NONE, p: [p0[0] + dx * 0.7, p0[1] + dy * 0.7] });
+    const spent = a.conn.att.credit!;
+    room.clientClose(a.conn);
+    advance(1_000); // repõe 0,32
+    const b = new Client(room, 'ana'); b.hello({ resume: true });
+    const c = b.conn.att.credit!;
+    expect(c.value + 0.32 * ((c.at - spent.at) / 1000)).toBeLessThanOrEqual(spent.value + 0.32 * 1 + 1e-6);
+    const p1 = me(room);
+    b.send({ t: 'move.key', d: KEY_NONE, p: [p1[0] - dx * 0.7, p1[1] - dy * 0.7] });
+    expect(b.last('move.reject')?.cut).toBe(true);
+    // sem resume, volta ao spawn: crédito novo não dá vantagem (posição fixa do servidor)
+    room.clientClose(b.conn);
+    const s = new Client(room, 'ana'); s.hello();
+    expect(s.conn.att.credit!.value).toBe(0.75);
+  });
+
+  it('propriedade: reconexões e substituições sucessivas não somam crédito — D ≤ 0,75 + 0,32·T parado', () => {
+    // Cliente adversário parado (só correções, nenhum deslocamento autoritativo): pede 0,7 tile
+    // a cada mensagem e, entre elas, reconecta por substituição ou por close + resume, em
+    // agendas aleatórias. Toda a distância aceita sai do crédito: D ≤ Cmax + r·T (+ ε do fio).
+    for (let seed = 1; seed <= 40; seed++) {
+      let x = seed * 2654435761 % 2 ** 32;
+      const r = () => { x = (x * 1664525 + 1013904223) % 2 ** 32; return x / 2 ** 32; };
+      const { room, advance } = setup();
+      let c = new Client(room, 'ana'); c.hello();
+      let n = 0, total = 0, T = 0, msgs = 0;
+      let prev = me(room);
+      for (let i = 0; i < 60; i++) {
+        const dt = Math.floor(r() * 300);
+        advance(dt); T += dt / 1000;
+        const roll = r();
+        if (roll < 0.35) { c = new Client(room, 'ana'); c.hello({ cs: `cs-ana-${String(++n).padStart(4, '0')}` }); }
+        else if (roll < 0.6) { room.clientClose(c.conn); c = new Client(room, 'ana'); c.hello({ resume: true, cs: `cs-ana-${String(++n).padStart(4, '0')}` }); }
+        const cur = me(room);
+        total += Math.hypot(cur[0] - prev[0], cur[1] - prev[1]); prev = cur;
+        const ang = r() * Math.PI * 2;
+        c.send({ t: 'move.key', d: KEY_NONE, p: [Math.round((cur[0] + Math.cos(ang) * 0.7) * 1000) / 1000, Math.round((cur[1] + Math.sin(ang) * 0.7) * 1000) / 1000] });
+        msgs++;
+        const nxt = me(room);
+        total += Math.hypot(nxt[0] - prev[0], nxt[1] - prev[1]); prev = nxt;
+        if (c.closed) break; // expulso por recusas: fim da agenda
+      }
+      // ε: no máximo 1,42e-3 de quantização por evento sem crédito
+      expect({ seed, ok: total <= 0.75 + 0.32 * T + 1.5e-3 * (msgs + n) }).toEqual({ seed, ok: true });
+    }
+  });
+});
+
 describe('épocas e hibernação (simulada)', () => {
   it('ao reconstruir (hibernação/despejo), a sala volta pelos anexos com nova época; snapshot rs 0 antes do primeiro evento', () => {
     const { room } = setup();

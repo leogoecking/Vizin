@@ -1,11 +1,12 @@
 // Avatares remotos (P1.0): desenhados no relógio do servidor com atraso fixo, avaliando a
 // mesma função de movimento do servidor. Uma mudança de movimento que chega "atrasada" (o
-// novo t0 já passou do instante desenhado) vira correção suavizada em BLEND_MS, nunca salto.
+// novo t0 já passou do instante desenhado) vira correção suavizada (≥ BLEND_MS, a no máximo
+// BLEND_SPEED tiles/s além da caminhada), nunca salto.
 import type { Vec2 } from '../core/iso';
 import type { TileMap } from '../core/map';
 import { evaluate, type Motion } from '../core/motion';
 import type { Direction } from '../core/direction';
-import { BLEND_MS } from './predict';
+import { BLEND_MS, blendMs } from './predict';
 
 /** Atraso de interpolação (ms do servidor). */
 export const INTERP_DELAY_MS = 100;
@@ -15,6 +16,7 @@ const SNAP_TILES = 2;
 export class RemoteAvatar {
   private offset: Vec2 = { x: 0, y: 0 };
   private offsetAt = -Infinity;
+  private offsetMs = BLEND_MS;
   readonly stats = { corrections: 0, sumCorrection: 0, maxCorrection: 0, snaps: 0 };
 
   constructor(private readonly map: TileMap, public m: Motion, public dir: Direction) {}
@@ -50,7 +52,7 @@ export class RemoteAvatar {
       this.stats.sumCorrection += c;
       this.stats.maxCorrection = Math.max(this.stats.maxCorrection, c);
       if (c > SNAP_TILES) { this.offset = { x: 0, y: 0 }; this.stats.snaps++; }
-      else { this.offset = { x: before.x - after.x, y: before.y - after.y }; this.offsetAt = at; }
+      else { this.offset = { x: before.x - after.x, y: before.y - after.y }; this.offsetAt = at; this.offsetMs = blendMs(c); }
     }
   }
 
@@ -63,7 +65,7 @@ export class RemoteAvatar {
 
   private posNoQueue(renderT: number): Vec2 {
     const p = evaluate(this.map, this.m, renderT).p;
-    const k = 1 - Math.min(1, Math.max(0, renderT - this.offsetAt) / BLEND_MS);
+    const k = 1 - Math.min(1, Math.max(0, renderT - this.offsetAt) / this.offsetMs);
     return { x: p.x + this.offset.x * k, y: p.y + this.offset.y * k };
   }
 

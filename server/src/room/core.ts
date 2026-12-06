@@ -8,7 +8,7 @@
 import type { Vec2 } from '../../../src/core/iso';
 import { directionFromVector, type Direction } from '../../../src/core/direction';
 import {
-  evaluate, judgeAnchor, keyVector, KEY_NONE, newCredit, planPath, qvFree, type AnchorVerdict, type Credit, type Motion,
+  creditAt, evaluate, judgeAnchor, keyVector, KEY_NONE, newCredit, planPath, settleAt, type AnchorVerdict, type Credit, type Motion,
 } from '../../../src/core/motion';
 import type { RoomScene } from '../../../src/world/room';
 import {
@@ -90,8 +90,8 @@ export class RoomCore {
   readonly ep: string;
   private rs = 0;
   private announced = false;
-  /** Última posição de quem saiu, para retomada (memória: perde-se ao hibernar). */
-  private readonly lastPos = new Map<string, { p: Vec2; at: number }>();
+  /** Última posição (e crédito) de quem saiu, para retomada (memória: perde-se ao hibernar). */
+  private readonly lastPos = new Map<string, { p: Vec2; at: number; credit: Credit }>();
   /** Medição: mensagens enviadas por esta instância em memória. */
   readonly counters = { in: 0, out: 0, bytesOut: 0, wakes: 1 };
 
@@ -231,17 +231,24 @@ export class RoomCore {
     else lastQ = this.host.loadMark(a.id, msg.cs, now - MARK_RETENTION_MS);
 
     // posição: herdada > retomada (memória, 60 s) > spawn
+    // crédito: herdado junto com a posição (reconectar nunca recarrega a folga de correção; a
+    // reposição continua contando do instante do anexo antigo); crédito novo só no spawn
     let m: Motion;
     let dir: Direction;
+    let credit: Credit;
     if (inherited?.m) {
       const ev = evaluate(this.scene.map, motionFromWire(inherited.m), now);
-      m = { kind: 'idle', p: qvFree(this.scene.map, ev.p), t0: now };
+      const p = settleAt(this.scene.map, ev.p);
+      m = { kind: 'idle', p, t0: now };
       dir = inherited.dir ?? 'SE';
+      credit = this.chargeQuantization(inherited.credit ?? newCredit(inherited.connectedAt), ev.p, p, now);
     } else {
       const back = msg.resume ? this.lastPos.get(a.id) : undefined;
       if (back && now - back.at <= RESUME_MS) {
         m = { kind: 'idle', p: back.p, t0: now };
+        credit = back.credit;
       } else {
+        credit = newCredit(now);
         const s = this.scene.spawn();
         m = { kind: 'idle', p: { x: s.tile[0] + 0.5, y: s.tile[1] + 0.5 }, t0: now };
       }
@@ -249,7 +256,7 @@ export class RoomCore {
     }
     const look = msg.look !== undefined ? this.host.sanitizeLook(msg.look) : (inherited?.look ?? this.host.defaultLook());
     const next: Attachment = {
-      ...a, hello: true, look, dir, m: motionToWire(m), credit: newCredit(now), cs: msg.cs, lastQ: lastQ ?? 0,
+      ...a, hello: true, look, dir, m: motionToWire(m), credit, cs: msg.cs, lastQ: lastQ ?? 0,
     };
     c.setAtt(next);
     this.sendTo(c, {
@@ -269,14 +276,14 @@ export class RoomCore {
     const stats = { ...a.stats };
     let rejects = a.rejects;
     if (!p) {
-      const start = qvFree(this.scene.map, ev.p);
+      const start = settleAt(this.scene.map, ev.p);
       return { start, credit: this.chargeQuantization(credit0, ev.p, start, now), verdict: null, next: { stats, rejects } };
     }
     const verdict = judgeAnchor(this.scene.map, ev.p, { x: p[0], y: p[1] }, credit0, now);
     let start: Vec2;
     let credit = verdict.credit;
     if (verdict.kind === 'reject') {
-      start = qvFree(this.scene.map, ev.p);
+      start = settleAt(this.scene.map, ev.p);
       credit = this.chargeQuantization(credit, ev.p, start, now);
       stats.rejects++;
       rejects = now - a.rejects.since > 60_000 ? { n: 1, since: now } : { n: a.rejects.n + 1, since: a.rejects.since };
@@ -344,7 +351,7 @@ export class RoomCore {
   /** Arredondar a posição autoritativa para o fio é um deslocamento: desconta do crédito. */
   private chargeQuantization(credit: Credit, exact: Vec2, quant: Vec2, now: number): Credit {
     const d = Math.hypot(quant.x - exact.x, quant.y - exact.y);
-    const v = Math.min(0.75, credit.value + 0.32 * Math.max(0, (now - credit.at) / 1000));
+    const v = creditAt(credit, now);
     return { value: Math.max(0, v - d), at: now };
   }
 
@@ -372,7 +379,11 @@ export class RoomCore {
     const a = c.att;
     if (!a.hello || a.replaced) return;
     const now = this.host.now();
-    if (a.m) this.lastPos.set(a.id, { p: qvFree(this.scene.map, evaluate(this.scene.map, this.motion(a), now).p), at: now });
+    if (a.m) {
+      const ex = evaluate(this.scene.map, this.motion(a), now).p;
+      const p = settleAt(this.scene.map, ex);
+      this.lastPos.set(a.id, { p, at: now, credit: this.chargeQuantization(a.credit ?? newCredit(a.connectedAt), ex, p, now) });
+    }
     if (a.cs) this.host.saveMark(a.id, a.cs, a.lastQ ?? 0, now);
     c.setAtt({ ...a, hello: false });
     this.host.log?.('leave', { user: a.id, in: a.stats.in, cuts: a.stats.cuts, rejects: a.stats.rejects, ms: now - a.connectedAt });

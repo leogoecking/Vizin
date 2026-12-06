@@ -42,24 +42,39 @@
     "spikes": [
       {
         "base": 50,
-        "cuts": 0,
+        "runs": 40,
+        "cuts": 6,
+        "maxCutsPerSpike": 2,
         "rejects": 0,
-        "maxSelfCorrection": 0,
-        "errMax": 0.01
+        "maxSelfCorrection": 0.161,
+        "jumpsPerMin": 0,
+        "errMax": 0.871,
+        "convergenceMax": 1583,
+        "pass": true
       },
       {
         "base": 150,
-        "cuts": 0,
+        "runs": 40,
+        "cuts": 5,
+        "maxCutsPerSpike": 2,
         "rejects": 0,
-        "maxSelfCorrection": 0,
-        "errMax": 0.01
+        "maxSelfCorrection": 0.161,
+        "jumpsPerMin": 0,
+        "errMax": 0.871,
+        "convergenceMax": 183,
+        "pass": true
       },
       {
         "base": 250,
-        "cuts": 0,
+        "runs": 40,
+        "cuts": 5,
+        "maxCutsPerSpike": 2,
         "rejects": 0,
-        "maxSelfCorrection": 0,
-        "errMax": 0.074
+        "maxSelfCorrection": 0.161,
+        "jumpsPerMin": 0,
+        "errMax": 0.888,
+        "convergenceMax": 100,
+        "pass": true
       }
     ]
   },

@@ -18,16 +18,25 @@ import {
 import type { ClientMsg, MotionWire } from './protocol';
 import { motionFromWire } from './protocol';
 
-/** Duração da suavização de uma correção (ms). */
+/** Duração mínima da suavização de uma correção (ms). */
 export const BLEND_MS = 120;
+/**
+ * Velocidade extra máxima da suavização (tiles/s). Correções maiores (pico de latência, corte)
+ * levam mais que BLEND_MS para que caminhada + correção fique < 2× 3,2 tiles/s: nenhum quadro
+ * vira "salto". 0,288 tile ainda cabe em 120 ms; 0,64 tile (pico de +200 ms) leva ~267 ms.
+ */
+export const BLEND_SPEED = 2.4;
+/** Duração da suavização para uma correção de `c` tiles (ms). */
+export const blendMs = (c: number): number => Math.max(BLEND_MS, (c / BLEND_SPEED) * 1000);
 
 export class SelfPredictor {
   m: Motion;
   private readonly pending: number[] = [];
   private lastKeySend = -Infinity;
-  /** Correção visual restante: desenha em pos + offset, decaindo até zero em BLEND_MS. */
+  /** Correção visual restante: desenha em pos + offset, decaindo até zero em blendMs(c). */
   private offset: Vec2 = { x: 0, y: 0 };
   private offsetAt = 0;
+  private offsetMs = BLEND_MS;
   readonly stats = { corrections: 0, maxCorrection: 0, snaps: 0 };
 
   constructor(private readonly map: TileMap, p: Vec2, now: number) {
@@ -93,13 +102,13 @@ export class SelfPredictor {
       this.stats.corrections++;
       this.stats.maxCorrection = Math.max(this.stats.maxCorrection, c);
       if (c > 2) { this.offset = { x: 0, y: 0 }; this.stats.snaps++; } // salto grande: sem arrastar pela parede
-      else { this.offset = { x: before.x - after.x, y: before.y - after.y }; this.offsetAt = now; }
+      else { this.offset = { x: before.x - after.x, y: before.y - after.y }; this.offsetAt = now; this.offsetMs = blendMs(c); }
     }
     return c;
   }
 
   private currentOffset(now: number): Vec2 {
-    const k = 1 - Math.min(1, (now - this.offsetAt) / BLEND_MS);
+    const k = 1 - Math.min(1, (now - this.offsetAt) / this.offsetMs);
     return { x: this.offset.x * k, y: this.offset.y * k };
   }
 
