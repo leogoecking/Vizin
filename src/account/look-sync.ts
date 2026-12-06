@@ -10,7 +10,12 @@
 // - Pendente guardada no navegador até a confirmação: sobrevive a recarregar/fechar a página e é
 //   reenviada na volta (só se ainda for mais nova que a da conta). Ao esconder a página, um envio
 //   `keepalive` tenta adiantar.
-// - Falhas: 429 respeita Retry-After (cota diária → espera longa, sem insistir); rede/5xx/tempo
+// - Armazenamento compartilhado entre abas: uma confirmação só apaga a pendente guardada se ela
+//   não for mais nova que a revisão confirmada (outra aba pode ter gravado uma mais recente).
+// - "Salvo na conta" exige 200 com corpo válido: `applied` booleano e `rev` inteiro (aplicada:
+//   igual à enviada; recusada por antiga: ≥ à enviada). Corpo inválido conta como falha temporária.
+// - Falhas: 429 respeita Retry-After por inteiro, mesmo acima de 60 s, inclusive para retryNow(),
+//   novas alterações e o keepalive (cota diária → espera longa, sem insistir); rede/5xx/tempo
 //   esgotado → espera crescente 2–60 s, no máximo MAX_ATTEMPTS seguidas, depois para até a próxima
 //   alteração, a volta da página ou retryNow(); 401 → sessão perdida, para; 400 → descarta.
 import type { Fetch } from './client';
@@ -54,6 +59,8 @@ export class AccountLookSync {
   private attempts = 0;
   private timer: unknown = null;
   private stopped = false;
+  /** Retry-After do servidor: nenhum envio antes deste instante. */
+  private notBefore = 0;
   status: LookSyncStatus = { kind: 'idle' };
   readonly stats = { sent: 0, applied: 0, stale: 0, retries: 0, keepalive: 0 };
 
@@ -74,14 +81,14 @@ export class AccountLookSync {
     this.pending = { look, rev };
     this.write(this.pending);
     this.attempts = 0;
-    this.set({ kind: 'pending' });
+    if (!this.waiting()) this.set({ kind: 'pending' }); // durante o Retry-After o estado segue o da espera
     if (!this.inFlight) this.schedule(DEBOUNCE_MS);
   }
 
   /** Reenvia agora (ex.: a página voltou a ficar visível, ou a rede voltou). */
   retryNow(): void {
     if (this.stopped || !this.pending || this.inFlight) return;
-    if (this.status.kind === 'quota') return; // cota do dia: esperar a virada
+    if (this.waiting()) return; // Retry-After do servidor (ritmo ou cota do dia): esperar
     this.attempts = 0;
     this.schedule(0);
   }
@@ -89,7 +96,7 @@ export class AccountLookSync {
   /** Página escondida/fechando: adianta o envio com keepalive (a pendente segue guardada). */
   pagehide(): void {
     const p = this.pending ?? this.inFlight;
-    if (!p || this.stopped) return;
+    if (!p || this.stopped || this.waiting()) return;
     this.stats.keepalive++;
     void this.o.fetch('/api/look', {
       method: 'PUT', credentials: 'same-origin', keepalive: true,
@@ -97,7 +104,10 @@ export class AccountLookSync {
     }).catch(() => {});
   }
 
+  private waiting(): boolean { return this.o.now() < this.notBefore; }
+
   private schedule(ms: number): void {
+    ms = Math.max(ms, this.notBefore - this.o.now());
     if (this.timer !== null) this.o.clearTimer(this.timer);
     this.timer = this.o.setTimer(() => { this.timer = null; void this.flush(); }, ms);
   }
@@ -131,37 +141,39 @@ export class AccountLookSync {
 
   private async handle(sent: Pending, res: Response | null): Promise<void> {
     if (res && res.status === 200) {
-      let body: { applied?: boolean; rev?: number } = {};
-      try { body = await res.json(); } catch { /* corpo inesperado: trata como aplicado pela revisão enviada */ }
-      const rev = typeof body.rev === 'number' ? body.rev : sent.rev;
-      this.lastRev = Math.max(this.lastRev, rev);
-      if (body.applied === false) this.stats.stale++; else this.stats.applied++;
-      this.attempts = 0;
-      // confirmado (ou a conta já tem uma mais nova): a pendente sai se não houver outra depois
-      if (this.pending && this.pending.rev <= this.lastRev) { this.pending = null; this.clearStored(); }
-      if (this.pending) { this.schedule(0); this.set({ kind: 'pending' }); } else this.set({ kind: 'saved' });
-      return;
+      const rev = confirmedRev(sent.rev, await res.json().catch(() => null));
+      if (rev !== null) {
+        this.lastRev = Math.max(this.lastRev, rev);
+        this.attempts = 0;
+        // confirmado (ou a conta já tem uma mais nova): a pendente sai se não houver outra depois
+        if (this.pending && this.pending.rev <= this.lastRev) this.pending = null;
+        this.clearStoredUpTo(this.lastRev);
+        if (this.pending) { this.schedule(0); this.set({ kind: 'pending' }); } else this.set({ kind: 'saved' });
+        return;
+      }
+      // 200 sem revisão confirmada (proxy, página de erro, corpo truncado): não é confirmação
     }
     if (res && res.status === 401) { this.stopped = true; this.pending = null; this.clearStored(); this.set({ kind: 'signed_out' }); return; }
     if (res && (res.status === 400 || res.status === 413 || res.status === 415)) {
       // recusa definitiva desta versão; uma alteração posterior ainda pode seguir
-      if (this.pending && this.pending.rev === sent.rev) { this.pending = null; this.clearStored(); }
+      if (this.pending && this.pending.rev === sent.rev) { this.pending = null; this.clearStoredIf((r) => r === sent.rev); }
       this.set(this.pending ? { kind: 'pending' } : { kind: 'failed' });
       if (this.pending) this.schedule(0);
       return;
     }
     if (res && res.status === 429) {
-      const ra = Number(res.headers.get('retry-after'));
+      const ra = retryAfterMs(res.headers.get('retry-after'), this.o.now());
       let quota = false;
       try { quota = (await res.json())?.error === 'look_quota'; } catch { /* sem corpo */ }
-      const wait = Math.max(1000, Number.isFinite(ra) && ra > 0 ? ra * 1000 : this.backoff());
+      // Retry-After do servidor vale por inteiro (sem teto); sem ele, espera crescente
+      const wait = Math.max(1000, ra ?? this.backoff());
+      this.notBefore = this.o.now() + wait;
       this.stats.retries++;
       if (quota) { this.set({ kind: 'quota', inMs: wait }); this.schedule(wait); return; }
       this.attempts++;
       if (this.attempts > MAX_ATTEMPTS) { this.set({ kind: 'failed' }); return; }
-      const inMs = Math.min(RETRY_MAX_MS, wait);
-      this.set({ kind: 'retrying', inMs, reason: 'rate_limited' });
-      this.schedule(inMs);
+      this.set({ kind: 'retrying', inMs: wait, reason: 'rate_limited' });
+      this.schedule(wait);
       return;
     }
     // rede, tempo esgotado ou indisponibilidade (5xx, 503 auth_unavailable)
@@ -188,6 +200,32 @@ export class AccountLookSync {
   }
   private write(p: Pending): void { try { this.o.storage?.setItem(this.key(), JSON.stringify(p)); } catch { /* sem armazenamento: só em memória */ } }
   private clearStored(): void { try { this.o.storage?.removeItem(this.key()); } catch { /* */ } }
+  /** Apaga a guardada só se a condição valer para a revisão que está lá AGORA (outra aba pode ter gravado). */
+  private clearStoredIf(ok: (storedRev: number) => boolean): void {
+    const cur = this.read();
+    if (!cur || ok(cur.rev)) this.clearStored();
+  }
+  private clearStoredUpTo(rev: number): void { this.clearStoredIf((r) => r <= rev); }
+}
+
+/**
+ * Revisão confirmada por um 200 do PUT /api/look, ou null se a resposta não confirma nada:
+ * aplicada → `rev` igual à enviada; recusada por antiga → a conta tem `rev` ≥ à enviada.
+ */
+export function confirmedRev(sentRev: number, body: unknown): number | null {
+  const b = body as { applied?: unknown; rev?: unknown } | null;
+  if (!b || typeof b !== 'object' || typeof b.applied !== 'boolean' || typeof b.rev !== 'number' || !Number.isSafeInteger(b.rev)) return null;
+  if (b.applied) return b.rev === sentRev ? b.rev : null;
+  return b.rev >= sentRev ? b.rev : null;
+}
+
+/** Retry-After em ms (segundos ou data HTTP), sem teto; null se ausente ou inválido. */
+export function retryAfterMs(h: string | null, now: number): number | null {
+  if (!h) return null;
+  const t = h.trim();
+  if (/^\d+$/.test(t)) return Number(t) * 1000;
+  const at = Date.parse(t);
+  return Number.isFinite(at) ? Math.max(0, at - now) : null;
 }
 
 /** Texto curto do estado da conta para a interface (nunca diz "salvo na conta" antes da confirmação). */

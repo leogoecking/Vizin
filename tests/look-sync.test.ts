@@ -1,9 +1,9 @@
 // Aparência na conta (revisão pré-merge do PR #12, achado 3): sincronizador local-first com
 // relógio, timers, fetch e armazenamento falsos — determinístico.
 import { describe, expect, it } from 'vitest';
-import { AccountLookSync, DEBOUNCE_MS, LOOK_SYNC_KEY, MAX_ATTEMPTS, REQUEST_TIMEOUT_MS, lookSyncLabel, type LookSyncStatus } from '../src/account/look-sync';
+import { AccountLookSync, DEBOUNCE_MS, LOOK_SYNC_KEY, MAX_ATTEMPTS, REQUEST_TIMEOUT_MS, RETRY_MAX_MS, confirmedRev, lookSyncLabel, retryAfterMs, type LookSyncStatus } from '../src/account/look-sync';
 
-type Reply = { status: number; body?: unknown; headers?: Record<string, string> } | 'network' | 'hang' | 'deferred';
+type Reply = { status: number; body?: unknown; raw?: string; headers?: Record<string, string> } | 'network' | 'hang' | 'deferred';
 
 function harness(opts: { serverRev?: number; stored?: string; replies?: Reply[] } = {}) {
   let t = 1_000_000;
@@ -37,7 +37,7 @@ function harness(opts: { serverRev?: number; stored?: string; replies?: Reply[] 
         if (applied) server = { rev: b.rev };
         return Promise.resolve(Response.json({ ok: true, applied, rev: server.rev }));
       }
-      return Promise.resolve(new Response(JSON.stringify(r.body ?? {}), { status: r.status, headers: r.headers }));
+      return Promise.resolve(new Response(r.raw ?? JSON.stringify(r.body ?? {}), { status: r.status, headers: r.headers }));
     },
   });
   /** Avança o relógio rodando os timers no caminho (e as promessas pendentes). */
@@ -207,3 +207,98 @@ describe('fechamento da página e recuperação', () => {
     expect(harness({ stored: '{lixo' }).sync.recovered()).toBeNull();
   });
 });
+
+describe('ajuste pontual do PR #12: outra aba, resposta válida e Retry-After integral', () => {
+  const KEY = `${LOOK_SYNC_KEY}:u_x`;
+
+  it('confirmação de revisão antiga não apaga a pendente mais nova que outra aba gravou no localStorage', async () => {
+    const h = harness({ replies: ['deferred'] });
+    h.sync.queue({ tab: 1 });
+    await h.advance(DEBOUNCE_MS);
+    const mine = h.sent[0].rev;
+    const other = JSON.stringify({ look: { tab: 2 }, rev: mine + 5000 }); // outra aba salvou depois
+    h.store.set(KEY, other);
+    h.release.shift()!();
+    await h.advance(10);
+    expect(h.sync.status.kind).toBe('saved');
+    expect(h.store.get(KEY)).toBe(other); // continua lá para a outra aba (ou a próxima carga) enviar
+    // a guardada mais velha ou igual à confirmada ainda é limpa
+    const g = harness();
+    g.sync.queue({ v: 1 });
+    await g.advance(DEBOUNCE_MS + 10);
+    expect(g.store.size).toBe(0);
+  });
+
+  it('recusa definitiva (400) da versão desta aba não apaga a pendente de outra aba', async () => {
+    const h = harness({ replies: [{ status: 400, body: { error: 'bad_rev' } }] });
+    h.sync.queue({ tab: 1 });
+    const other = JSON.stringify({ look: { tab: 2 }, rev: 9_000_000 }); // outra aba salvou antes do envio
+    h.store.set(KEY, other);
+    await h.advance(DEBOUNCE_MS + 10);
+    expect(h.sent).toHaveLength(1);
+    expect(h.sync.status.kind).toBe('failed');
+    expect(h.store.get(KEY)).toBe(other);
+  });
+
+  it.each([
+    ['corpo vazio', { status: 200, raw: '' }],
+    ['HTML de proxy', { status: 200, raw: '<html>ok</html>' }],
+    ['JSON sem revisão', { status: 200, body: { ok: true } }],
+    ['applied sem rev', { status: 200, body: { ok: true, applied: true } }],
+    ['rev como texto', { status: 200, body: { ok: true, applied: true, rev: '1' } }],
+    ['aplicada com outra revisão', { status: 200, body: { ok: true, applied: true, rev: 7 } }],
+    ['recusada com revisão menor', { status: 200, body: { ok: true, applied: false, rev: 1 } }],
+  ] as const)('200 sem revisão confirmada (%s) não vira "Salvo na conta": guarda e tenta de novo', async (_n, reply) => {
+    const h = harness({ replies: [reply as Reply] });
+    h.sync.queue({ v: 1 });
+    await h.advance(DEBOUNCE_MS);
+    expect(h.statuses.some((s) => s.kind === 'saved')).toBe(false);
+    expect(h.sync.status).toMatchObject({ kind: 'retrying', reason: 'unavailable' });
+    expect(lookSyncLabel(h.sync.status)).not.toBe('Salvo na conta');
+    expect(h.store.size).toBe(1);
+    await h.advance(RETRY_MAX_MS); // próxima tentativa recebe uma confirmação de verdade
+    expect(h.sync.status.kind).toBe('saved');
+    expect(h.store.size).toBe(0);
+  });
+
+  it('Retry-After acima de 60 s é respeitado por inteiro: nem retryNow, nem nova alteração, nem keepalive adiantam', async () => {
+    const h = harness({ replies: [{ status: 429, body: { error: 'rate_limited' }, headers: { 'retry-after': '300' } }] });
+    h.sync.queue({ v: 1 });
+    await h.advance(DEBOUNCE_MS);
+    expect(h.sync.status).toMatchObject({ kind: 'retrying', inMs: 300_000, reason: 'rate_limited' });
+    await h.advance(RETRY_MAX_MS + 1000);
+    h.sync.retryNow(); // "online" / página visível
+    h.sync.queue({ v: 2 }); // nova alteração no editor
+    h.sync.pagehide();
+    await h.advance(300_000 - RETRY_MAX_MS - 1000 - 1); // 1 ms antes do fim
+    expect(h.sent).toHaveLength(1); // nada antes do fim do Retry-After
+    await h.advance(2);
+    expect(h.sent).toHaveLength(2);
+    expect(h.sent[1].look).toEqual({ v: 2 });
+    expect(h.sync.status.kind).toBe('saved');
+  });
+
+  it('Retry-After como data HTTP também vale por inteiro; o formato é lido sem teto', async () => {
+    expect(retryAfterMs('3600', 0)).toBe(3_600_000);
+    expect(retryAfterMs(new Date(1_000_000 + 90_000).toUTCString(), 1_000_000)).toBe(90_000);
+    expect(retryAfterMs('depois', 0)).toBeNull();
+    expect(retryAfterMs(null, 0)).toBeNull();
+    const at = new Date(1_122_000).toUTCString(); // data HTTP tem resolução de segundos; o 429 chega em 1_001_500
+    const h = harness({ replies: [{ status: 429, body: { error: 'rate_limited' }, headers: { 'retry-after': at } }] });
+    h.sync.queue({ v: 1 });
+    await h.advance(DEBOUNCE_MS);
+    expect(h.sync.status).toMatchObject({ kind: 'retrying', inMs: 120_500 });
+    await h.advance(120_499);
+    expect(h.sent).toHaveLength(1);
+    await h.advance(2);
+    expect(h.sync.status.kind).toBe('saved');
+  });
+
+  it('confirmedRev: aplicada exige a revisão enviada; recusada exige revisão da conta ≥ enviada', () => {
+    expect(confirmedRev(10, { applied: true, rev: 10 })).toBe(10);
+    expect(confirmedRev(10, { applied: false, rev: 12 })).toBe(12);
+    expect(confirmedRev(10, { applied: false, rev: 10 })).toBe(10);
+    for (const b of [null, {}, 'x', { applied: true, rev: 11 }, { applied: false, rev: 9 }, { applied: 'yes', rev: 10 }, { applied: true, rev: 10.5 }]) expect(confirmedRev(10, b)).toBeNull();
+  });
+});
+
