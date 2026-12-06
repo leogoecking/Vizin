@@ -5,9 +5,9 @@ import { TileMap } from '../src/core/map';
 import { collides } from '../src/core/collision';
 import {
   CREDIT_MAX, CREDIT_RATE, evaluate, judgeAnchor, KEY_NONE, KEY_TIMEOUT, keyCode, keyCodeFromVector, keyVector,
-  newCredit, pathLength, planPath, reachable, segmentBlocked, type Credit, type Motion,
+  newCredit, pathLength, planPath, qv, qvFree, reachable, segmentBlocked, type Credit, type Motion,
 } from '../src/core/motion';
-import { AVATAR_SPEED } from '../src/core/world';
+import { AVATAR_RADIUS, AVATAR_SPEED } from '../src/core/world';
 import { buildRoom } from '../src/world/room';
 import { MP_FURNITURE, MP_ROOM } from '../src/net/content';
 import type { Vec2 } from '../src/core/iso';
@@ -324,5 +324,53 @@ describe('propriedade: cliente honesto nunca é cortado', () => {
     }
     spaced.splice(6, 1); // sem a âncora de 6 s: a saída fica para 7 s (2 s depois da entrada)
     expect(runServer(open, { x: 5, y: 20 }, spaced, 9000, 10).cuts).toBe(0);
+  });
+});
+
+describe('posições difundidas nunca colidem (achado da carga P1.0)', () => {
+  // Antes: o passo do teclado interpolava em reta verificada só nas pontas (amostragem de 0,1
+  // tile > passo de 0,107) e raspava quinas; a posição autoritativa colidia e toda âncora
+  // honesta seguinte era recusada como inválida (avatar preso). Visto em bots: 1–2 recusas/15 min.
+  it('caso real reproduzido: teclado contra a quina não termina dentro dela', () => {
+    const m = resenhaScene.map;
+    const p = { x: 12.877135160379112, y: 1.2656903064344078 };
+    const ev = evaluate(m, { kind: 'key', p, t0: 0, d: 3 }, 934.3298653839156);
+    expect(collides(m, ev.p.x, ev.p.y, AVATAR_RADIUS)).toBe(false);
+    const ps = qvFree(m, ev.p);
+    expect(judgeAnchor(m, ps, ps, newCredit(0), 1000).kind).toBe('accept');
+  });
+
+  it('propriedade: avaliação de teclado e sua quantização nunca colidem', () => {
+    const m = resenhaScene.map;
+    const r = rng(5);
+    let n = 0;
+    for (let i = 0; i < 100_000; i++) {
+      const p = { x: 1 + r() * (m.width - 2), y: 1 + r() * (m.height - 2) };
+      if (collides(m, p.x, p.y, AVATAR_RADIUS)) continue;
+      const d = Math.floor(r() * 9);
+      if (d === KEY_NONE) continue;
+      const ev = evaluate(m, { kind: 'key', p, t0: 0, d }, r() * 1500);
+      n++;
+      expect(collides(m, ev.p.x, ev.p.y, AVATAR_RADIUS)).toBe(false);
+      const q = qv(ev.p), f = qvFree(m, ev.p);
+      expect(collides(m, q.x, q.y, AVATAR_RADIUS)).toBe(false);
+      expect(f).toEqual(q); // a rede de segurança só age se q colidir
+    }
+    expect(n).toBeGreaterThan(30_000);
+  });
+
+  it('propriedade: caminhos de clique nunca colidem', () => {
+    const m = resenhaScene.map;
+    const r = rng(9);
+    for (let i = 0; i < 800; i++) {
+      const p = { x: 1 + r() * (m.width - 2), y: 1 + r() * (m.height - 2) };
+      if (collides(m, p.x, p.y, AVATAR_RADIUS)) continue;
+      const path = planPath(m, p, { x: Math.floor(r() * m.width), y: Math.floor(r() * m.height) });
+      if (!path) continue;
+      for (let t = 0; t < 6000; t += 37) {
+        const e = evaluate(m, { kind: 'path', p, t0: 0, path }, t);
+        expect(collides(m, e.p.x, e.p.y, AVATAR_RADIUS)).toBe(false);
+      }
+    }
   });
 });

@@ -34,6 +34,28 @@ const Q = 1000;
 export const q3 = (v: number): number => Math.round(v * Q) / Q;
 export const qv = (p: Vec2): Vec2 => ({ x: q3(p.x), y: q3(p.y) });
 
+/**
+ * Quantiza sem entrar na colisão. Uma posição encostada na parede pode arredondar para dentro
+ * dela (achado na carga da P1.0: ~0,05% das paradas em parede); a posição difundida passaria a
+ * colidir e toda âncora honesta seguinte seria recusada como inválida. Entre os 4 vizinhos da
+ * grade de 1e-3 (distância ≤ 1,42e-3), escolhe o mais próximo livre. Determinística: cliente e
+ * servidor chegam ao mesmo ponto.
+ */
+export function qvFree(map: TileMap, p: Vec2): Vec2 {
+  const q = qv(p);
+  if (!collides(map, q.x, q.y, AVATAR_RADIUS)) return q;
+  let best: Vec2 | null = null;
+  let bd = Infinity;
+  for (const x of [Math.floor(p.x * Q) / Q, Math.ceil(p.x * Q) / Q]) {
+    for (const y of [Math.floor(p.y * Q) / Q, Math.ceil(p.y * Q) / Q]) {
+      if (collides(map, x, y, AVATAR_RADIUS)) continue;
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d < bd) { bd = d; best = { x, y }; }
+    }
+  }
+  return best ?? q;
+}
+
 // ---- teclado: 9 códigos (right, down) ∈ {-1,0,1}²; 4 = parado ----
 
 export const KEY_NONE = 4;
@@ -99,12 +121,41 @@ function integrateKey(map: TileMap, p: Vec2, d: number, seconds: number): { p: V
  * segmento reto estiver livre, usa a reta (sem serrilhado); senão o L, decidido por passo (contínuo).
  */
 function withinStep(map: TileMap, pos: Vec2, next: Vec2, f: number): Vec2 {
-  if (!segmentBlocked(map, pos, next)) return { x: pos.x + (next.x - pos.x) * f, y: pos.y + (next.y - pos.y) * f };
+  if (segmentClear(map, pos, next)) return { x: pos.x + (next.x - pos.x) * f, y: pos.y + (next.y - pos.y) * f };
   const l1 = Math.abs(next.x - pos.x);
   const l2 = Math.abs(next.y - pos.y);
   const s = f * (l1 + l2);
   if (s <= l1) return { x: pos.x + Math.sign(next.x - pos.x) * s, y: pos.y };
   return { x: next.x, y: pos.y + Math.sign(next.y - pos.y) * (s - l1) };
+}
+
+/**
+ * Segmento a→b inteiramente livre, de forma EXATA (não amostrada): a ocupação da caixa só muda
+ * quando uma de suas bordas cruza uma linha inteira da grade; testa as pontas e um ponto entre
+ * cada par de cruzamentos consecutivos. Usado no passo do teclado, curto demais para a amostragem
+ * de `segmentBlocked` (que só veria as pontas e deixaria a reta raspar uma quina).
+ */
+function segmentClear(map: TileMap, a: Vec2, b: Vec2): boolean {
+  const ts = [0, 1];
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [o, d] of [[a.x, dx], [a.y, dy]] as const) {
+    if (Math.abs(d) < 1e-15) continue;
+    for (const off of [-AVATAR_RADIUS, AVATAR_RADIUS - 1e-6]) { // mesmo EPS de collides
+      const e0 = o + off, e1 = o + d + off;
+      for (let k = Math.ceil(Math.min(e0, e1)); k <= Math.floor(Math.max(e0, e1)); k++) {
+        const t = (k - e0) / d;
+        if (t > 0 && t < 1) ts.push(t);
+      }
+    }
+  }
+  ts.sort((u, v) => u - v);
+  const at = (t: number) => collides(map, a.x + dx * t, a.y + dy * t, AVATAR_RADIUS);
+  if (at(0) || at(1)) return false;
+  for (let i = 0; i + 1 < ts.length; i++) {
+    if (ts[i + 1] - ts[i] < 1e-12) continue;
+    if (at((ts[i] + ts[i + 1]) / 2)) return false;
+  }
+  return true;
 }
 
 /** Posição ao longo do caminho (centros de tile, em linha reta) após percorrer `dist`. */
@@ -227,12 +278,12 @@ export function judgeAnchor(map: TileMap, ps: Vec2, p: Vec2, credit: Credit, t: 
   if (c > JUMP_REJECT) return { kind: 'reject', p: ps, reason: 'jump', credit: keep };
   if (c > 0 && !reachable(map, ps, p)) return { kind: 'reject', p: ps, reason: 'blocked', credit: keep };
   // a correção é medida até o ponto QUANTIZADO que será difundido: o crédito nunca fica negativo
-  const pq = qv(p);
+  const pq = qvFree(map, p);
   const cq = Math.hypot(pq.x - ps.x, pq.y - ps.y);
   if (cq <= avail) return { kind: 'accept', p: pq, correction: cq, credit: { value: avail - cq, at: t } };
-  // corte: recua 1,5e-3 para que a quantização (erro ≤ 7,1e-4) não exceda o crédito
-  const f = Math.max(0, avail - 0.0015) / c;
-  const cut = qv({ x: ps.x + (p.x - ps.x) * f, y: ps.y + (p.y - ps.y) * f });
+  // corte: recua 3e-3 para que a quantização livre (erro ≤ 1,42e-3) não exceda o crédito
+  const f = Math.max(0, avail - 0.003) / c;
+  const cut = qvFree(map, { x: ps.x + (p.x - ps.x) * f, y: ps.y + (p.y - ps.y) * f });
   const used = Math.min(avail, Math.hypot(cut.x - ps.x, cut.y - ps.y));
   return { kind: 'cut', p: cut, correction: used, credit: { value: avail - used, at: t } };
 }

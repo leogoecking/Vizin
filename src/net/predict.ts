@@ -13,7 +13,7 @@
 import type { Vec2 } from '../core/iso';
 import type { TileMap } from '../core/map';
 import {
-  ANCHOR_INTERVAL, evaluate, KEY_NONE, planPath, qv, type Evaluated, type Motion,
+  ANCHOR_INTERVAL, evaluate, KEY_NONE, planPath, qvFree, type Evaluated, type Motion,
 } from '../core/motion';
 import type { ClientMsg, MotionWire } from './protocol';
 import { motionFromWire } from './protocol';
@@ -41,7 +41,7 @@ export class SelfPredictor {
 
   /** Mudança de teclado (inclusive soltar: d = KEY_NONE). */
   key(d: number, now: number): ClientMsg {
-    const p = qv(this.eval(now).p);
+    const p = qvFree(this.map, this.eval(now).p);
     this.m = d === KEY_NONE ? { kind: 'idle', p, t0: now } : { kind: 'key', p, t0: now, d };
     this.pending.push(now);
     this.lastKeySend = now;
@@ -57,7 +57,7 @@ export class SelfPredictor {
 
   /** Clique: prediz o mesmo caminho que o servidor calculará; null se não houver caminho. */
   click(tile: Vec2, now: number): ClientMsg | null {
-    const from = qv(this.eval(now).p);
+    const from = qvFree(this.map, this.eval(now).p);
     const path = planPath(this.map, from, tile);
     if (!path) return null;
     this.m = { kind: 'path', p: from, t0: now, path };

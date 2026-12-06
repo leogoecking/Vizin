@@ -8,7 +8,7 @@
 import type { Vec2 } from '../../../src/core/iso';
 import { directionFromVector, type Direction } from '../../../src/core/direction';
 import {
-  evaluate, judgeAnchor, keyVector, KEY_NONE, newCredit, planPath, qv, type AnchorVerdict, type Credit, type Motion,
+  evaluate, judgeAnchor, keyVector, KEY_NONE, newCredit, planPath, qvFree, type AnchorVerdict, type Credit, type Motion,
 } from '../../../src/core/motion';
 import type { RoomScene } from '../../../src/world/room';
 import {
@@ -235,7 +235,7 @@ export class RoomCore {
     let dir: Direction;
     if (inherited?.m) {
       const ev = evaluate(this.scene.map, motionFromWire(inherited.m), now);
-      m = { kind: 'idle', p: qv(ev.p), t0: now };
+      m = { kind: 'idle', p: qvFree(this.scene.map, ev.p), t0: now };
       dir = inherited.dir ?? 'SE';
     } else {
       const back = msg.resume ? this.lastPos.get(a.id) : undefined;
@@ -269,14 +269,14 @@ export class RoomCore {
     const stats = { ...a.stats };
     let rejects = a.rejects;
     if (!p) {
-      const start = qv(ev.p);
+      const start = qvFree(this.scene.map, ev.p);
       return { start, credit: this.chargeQuantization(credit0, ev.p, start, now), verdict: null, next: { stats, rejects } };
     }
     const verdict = judgeAnchor(this.scene.map, ev.p, { x: p[0], y: p[1] }, credit0, now);
     let start: Vec2;
     let credit = verdict.credit;
     if (verdict.kind === 'reject') {
-      start = qv(ev.p);
+      start = qvFree(this.scene.map, ev.p);
       credit = this.chargeQuantization(credit, ev.p, start, now);
       stats.rejects++;
       rejects = now - a.rejects.since > 60_000 ? { n: 1, since: now } : { n: a.rejects.n + 1, since: a.rejects.since };
@@ -372,7 +372,7 @@ export class RoomCore {
     const a = c.att;
     if (!a.hello || a.replaced) return;
     const now = this.host.now();
-    if (a.m) this.lastPos.set(a.id, { p: qv(evaluate(this.scene.map, this.motion(a), now).p), at: now });
+    if (a.m) this.lastPos.set(a.id, { p: qvFree(this.scene.map, evaluate(this.scene.map, this.motion(a), now).p), at: now });
     if (a.cs) this.host.saveMark(a.id, a.cs, a.lastQ ?? 0, now);
     c.setAtt({ ...a, hello: false });
     this.host.log?.('leave', { user: a.id, in: a.stats.in, cuts: a.stats.cuts, rejects: a.stats.rejects, ms: now - a.connectedAt });
