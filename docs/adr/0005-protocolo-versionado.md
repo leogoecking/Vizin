@@ -1,53 +1,140 @@
 # ADR-0005 — Protocolo multiplayer versionado: JSON, *snapshot* + eventos, época da sala
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Fase:** P0.5
+**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 · **Fase:** P0.5
+
+> **Revisão 1.1** ([registro](../p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura)):
+> - **Idempotência:** os *nonces* guardados só no anexo da conexão não deduplicavam após reconexão. Passam a valer **sessão do cliente + sequência**, com um marco persistido ao fechar a conexão e garantias de reenvio explícitas.
+> - **Relógio:** separados heartbeat, medição de RTT e sincronização de relógio. O `pong` da auto-resposta é estático e não contém o horário do servidor.
+> - **Época e sequência:** definidas as classes de mensagem (estado sequenciado, efêmera, direcionada), o *resync*, o *snapshot* de época e o tratamento de mensagens filtradas por bloqueio. Isso alinha esta ADR com a [arquitetura](../architecture.md).
 
 ## Decisão
 
+### Transporte, formato e versão
 - **Transporte e formato:**
   - WebSocket em `wss://<host>/ws/room/<sala>`;
   - mensagens de **texto JSON** com envelope curto: `{"t":"<tipo>", ...}`;
-  - binário (ex.: MessagePack) só se a P1.0 medir que o JSON pesa no CPU ou na banda. Mensagens enviadas são grátis; o custo é por mensagem, não por byte.
-- **Versão do protocolo:**
-  - inteiro `proto` (começa em 1), enviado no `hello` junto com `build` e `catalog`, o hash do catálogo de avatar e de cenário;
+  - binário só se a P1.0 medir que o JSON pesa em CPU ou banda. Mensagens enviadas são grátis; o custo é por mensagem recebida, não por byte.
+- **Versão:**
+  - inteiro `proto` (começa em 1), enviado no `hello` com `build` e `catalog` (hash dos catálogos de avatar e cenário);
   - o servidor aceita um intervalo `[min, max]`;
-  - fora dele, fecha com o código **4001** (`proto_unsupported`) e o cliente pede para recarregar a página.
-- **Esquemas:**
-  - cada tipo tem um validador puro em `src/net/` (sem dependência externa), usado pelo servidor na entrada e pelos testes de contrato;
+  - fora dele, fecha com **4001** (`proto_unsupported`) e o cliente pede para recarregar.
+- **Validação:**
+  - cada tipo tem um validador puro em `src/net/` (sem dependência externa);
   - o validador recusa campos desconhecidos;
   - números precisam ser finitos e dentro de faixas;
   - strings têm limite de tamanho e passam por normalização NFC.
-- **Ordenação:**
-  - o DO é *single-threaded* e o WebSocket preserva a ordem por conexão;
-  - cada evento difundido leva `rs`, um contador crescente da sala, e `ep`, a **época**: um valor aleatório gerado quando o construtor roda;
-  - o cliente aplica eventos em ordem de `rs` dentro da mesma `ep`;
-  - uma `ep` nova ou um buraco em `rs` faz o cliente pedir `resync` (ou o servidor manda um *snapshot*).
-- **Snapshot inteiro, não *delta log*:**
-  - o `welcome` traz o *snapshot* da sala: até 30 avatares × ~300 B ≈ 9 KB;
-  - ao reconectar, o cliente sempre recebe o *snapshot* atual;
-  - não há registro de eventos para reprodução: o estado efêmero inteiro é pequeno, e o envio é grátis.
-- **Idempotência:** mensagens com efeito (chat, sentar, aparência) levam `n`, um *nonce* do cliente. O servidor guarda os últimos 32 *nonces* por conexão no anexo e descarta repetidos. Isso protege reenvios após reconexão.
-- **Relógio:** o `welcome` traz `now` do servidor. O cliente estima o *offset* (RTT/2) e o refina com o `pong` da auto-resposta, cujo instante é medido no cliente.
+
+### Época, sequência e classes de mensagem
+
+Toda mensagem do servidor pertence a uma de três classes:
+
+| Classe | Exemplos | Destino | Sequência | Perda |
+|---|---|---|---|---|
+| **Estado** | `join`, `leave`, `move`, `look`, `sit`, `stand`, `interact` (estado visível) | **Todas** as conexões da sala, sem filtro | `ep` + `rs` consecutivo | Buraco ⇒ *resync* |
+| **Efêmera** | `chat`, `emote`, `typing` | Todas, **menos** quem bloqueou o autor ou foi bloqueado por ele (filtro no servidor e de novo no cliente) | **Sem `rs`**. Leva `id` do evento para deduplicação visual | Aceita: não há reenvio nem *resync* |
+| **Direcionada** | `welcome`, `snapshot`, `move.reject`, `ack`, `error`, `notice`, `time` | Uma conexão | **Sem `rs`** | Não se aplica (resposta a um pedido ou aviso) |
+
+Consequências da separação:
+- **O filtro por bloqueio nunca cria buracos de sequência,** porque só atinge mensagens efêmeras. Um avatar bloqueado continua **visível** ([segurança §7](../security-and-safety.md#7-bloqueio-silenciamento-denúncias-e-moderação)), então os eventos de estado dele vão para todos.
+- **Mensagens direcionadas não consomem `rs`.** Uma recusa para um cliente não faz os outros verem um buraco.
+
+**Regras de sequência:**
+- `rs` é um contador da sala, **na memória**, incrementado a cada evento de estado difundido.
+- `ep` (época) é um valor aleatório gerado quando o construtor roda: na primeira vez, após hibernar ou após ser despejado. Uma época nova recomeça `rs` em 0.
+- **Na mesma `ep`, o cliente aplica um evento de estado só se `rs = último + 1`:**
+  - `rs ≤ último` → duplicado, ignora;
+  - `rs > último + 1` → buraco: pede `resync` e descarta eventos até receber o *snapshot*.
+- **Mudança de época:**
+  - o primeiro evento de estado difundido numa época nova é **precedido** por um `snapshot {ep, rs: 0, ...}` enviado a todas as conexões, e o evento segue com `rs: 1`;
+  - o envio é grátis, e o *snapshot* é serializado uma vez por acordada;
+  - uma acordada sem evento de estado (ex.: só um pedido `time`) não gera *snapshot*;
+  - o cliente que recebe um evento de estado com `ep` desconhecida **sem** o *snapshot* antes trata como buraco e pede `resync`.
+- **`resync`:**
+  - mensagem cliente → servidor, sem campos;
+  - resposta direcionada: `snapshot {ep, rs, avatars[], seats}`;
+  - limite de 1 a cada 5 s por conexão;
+  - também é usada quando o cliente detecta inconsistência (ex.: evento para um avatar que ele não conhece).
+- **`snapshot` e `welcome`:**
+  - o `welcome` contém um *snapshot* completo + `you` + `now` + `lastQ` (ver idempotência);
+  - o *snapshot* leva o `rs` do último evento já refletido nele; o próximo evento é `rs + 1`;
+  - não há *delta log*: o estado efêmero inteiro é pequeno (30 avatares ≈ 9 KB), e o envio é grátis.
+
+### Idempotência e garantias de reenvio
+
+**Identificadores:**
+- `cs` é a sessão do cliente: aleatória, 96 bits, gerada a cada carregamento da página;
+- `q` é um contador crescente por `cs`, só nas mensagens **com efeito**.
+
+**Marco do servidor** (*high-water mark*): `{userId, cs, lastQ}`.
+- Fica no **anexo** enquanto a conexão existe.
+- Ao fechar, é gravado na **mesma linha** em que o chat recente do usuário já é gravado ([ADR-0007](0007-camadas-de-persistencia.md)). Não custa gravação extra.
+- É consultado só por **5 minutos** após o fechamento (retenção limitada). Depois disso, um `hello` com aquele `cs` é tratado como uma sessão nova.
+- Mensagens com `q ≤ lastQ` são descartadas como duplicadas. A sequência do WebSocket é ordenada, então o servidor exige `q > lastQ`.
+
+**Retomada:**
+1. o `hello` traz `cs` e `resume`;
+2. o `welcome` devolve `lastQ`, ou `null` se o marco não existir (sessão nova, marco expirado, ou sala derrubada por deploy/despejo **antes** de gravar);
+3. o cliente mantém uma **caixa de saída** com as mensagens com efeito ainda sem confirmação;
+4. as confirmações são implícitas, pelo eco: o próprio `chat` difundido com `q`, o `sit` refletido no estado, ou `ack {q}` quando não há eco.
+
+**Garantia por tipo:**
+
+| Tipo | Natureza | Com `lastQ` conhecido | Com `lastQ = null` |
+|---|---|---|---|
+| `chat` | **Não idempotente** | Reenvia só `q > lastQ`: **exatamente uma vez** | **No máximo uma vez:** não reenvia sozinho; a mensagem aparece como "não enviada", com botão de tentar de novo |
+| `sit`, `stand`, `look` | Idempotente por natureza (define estado) | Reenvia se não confirmada | Reenvia (repetir não muda o resultado) |
+| `interact` | Pode ser idempotente (estado) ou efêmera | Como `sit` se definir estado; senão, descarta | Descarta |
+| `emote` | Efêmera | Não reenvia | Não reenvia |
+| `move.*` | Estado contínuo | Não reenvia: o *snapshot* manda | Idem |
+
+**Limites conhecidos:** se a plataforma derrubar a sala sem *hook* (deploy, atualização, despejo), o marco das conexões abertas se perde. Nesse caso vale a coluna `lastQ = null`. **Nunca se perde a garantia de "no máximo uma vez" do chat;** o que se perde é o reenvio automático.
+
+### Relógio: heartbeat, RTT e sincronização
+
+São três mecanismos com finalidades distintas:
+
+| Mecanismo | Como | Para quê | Custo |
+|---|---|---|---|
+| **Heartbeat** | O cliente envia `"ping"` a cada 25 s. `setWebSocketAutoResponse` responde `"pong"`, **uma string fixa**, sem acordar a sala | Manter a conexão ativa em proxies e NAT; o cliente detecta conexão morta (sem `pong` em 2 intervalos → reconecta); o servidor detecta conexões mortas por `getWebSocketAutoResponseTimestamp(ws)` | Não acorda o objeto; sem cobrança de duração |
+| **RTT** | O cliente mede, **com o próprio relógio**, o tempo entre o `"ping"` e o `"pong"` | Estimar a latência de rede (indicador de conexão, escolha do atraso de interpolação) | Zero extra |
+| **Sincronização de relógio** | Mensagem `time {c}` (instante do cliente) → resposta direcionada `time {c, s}` (instante do servidor). O `welcome` também traz `now` | Converter os `t0` dos movimentos para o relógio local | Mensagens recebidas (contadas no orçamento) |
+
+- **O `pong` não serve para sincronizar relógio:** é estático e não contém o horário do servidor.
+- **Algoritmo de sincronização:**
+  - no início de cada conexão, 3 pedidos `time`, espaçados de 1 s;
+  - para cada resposta: `rtt = agora − c` e `offset = s − (c + rtt/2)`;
+  - adota-se o *offset* da amostra de **menor RTT**, a menos sensível a filas;
+  - depois, 1 pedido a cada 5 minutos;
+  - se a nova amostra divergir mais de 50 ms, o *offset* é ajustado gradualmente, a no máximo 10 ms por segundo, sem saltos no tempo da simulação.
+- **Refinamento passivo, sem custo:** todo evento de estado leva `t0` do servidor. Se um evento chegar "antes" do instante local estimado (`recebido − offset < t0`), o *offset* está adiantado e é corrigido para baixo.
+- **Precisão alvo:** ±30 ms. Os eventos usam `t0` do servidor, e o cliente desenha com ~100 ms de atraso ([ADR-0004](0004-movimento-orientado-a-eventos.md)), o que absorve o erro residual.
 
 ## Mensagens iniciais (v1)
 
-| Direção | Tipo | Campos | Notas |
-|---|---|---|---|
-| C→S | `hello` | `proto, build, catalog, resume?` | Primeira mensagem; o resto é recusado antes dela |
-| S→C | `welcome` | `you, ep, rs, now, room{id,version}, snapshot[]` | |
-| C→S | `move.to` | `to:[x,y], n` | Clique (C) |
-| C→S | `move.at` | `p:[x,y], d, stop?` | Amostra de teclado (D) |
-| S→C | `move` | `id, rs, from, path[] \| p, t0, d` | Difusão |
-| S→C | `move.reject` | `p, d` | Só para o autor |
-| C→S | `chat` | `text, n` | ≤ 200 caracteres |
-| S→C | `chat` | `id, rs, text, ts` | O texto é sempre tratado como texto puro no cliente |
-| C→S/S→C | `emote` | `id` / `who, id, rs` | Lista fechada |
-| C→S/S→C | `sit`, `stand`, `interact` | `seat` / `id` | O servidor resolve concorrência de assento |
-| C→S/S→C | `look` | `look, n` / `id, look, rs` | Saneado com `sanitizeLook` |
-| S→C | `join`, `leave` | `avatar` / `id` | |
-| S→C | `notice` | `code, text?, until?` | Modo de orçamento, aviso de limite, manutenção |
-| S→C | `error` | `code, ref?` | Mensagem inválida, limite excedido |
-| C→S | `"ping"` | — | Texto puro; **auto-resposta** `"pong"` sem acordar a sala |
+| Direção | Tipo | Classe | Campos | Notas |
+|---|---|---|---|---|
+| C→S | `hello` | — | `proto, build, catalog, cs, resume?` | Primeira mensagem; o resto é recusado antes dela |
+| S→C | `welcome` | Direcionada | `you, ep, rs, now, lastQ, room{id,version}, avatars[], seats` | Contém o *snapshot* |
+| C→S | `time` | — | `c` | Até 3 no início + 1 a cada 5 min |
+| S→C | `time` | Direcionada | `c, s` | |
+| C→S | `resync` | — | — | ≤ 1 a cada 5 s |
+| S→C | `snapshot` | Direcionada (resposta) ou para todos (época nova) | `ep, rs, avatars[], seats` | |
+| C→S | `move.to` | — | `to:[x,y]` | Clique (C) |
+| C→S | `move.key` | — | `d, p` | Intenção com âncora (E) |
+| S→C | `move` | Estado | `ep, rs, id, from, path[] \| {p, d}, t0` | |
+| S→C | `move.reject` | Direcionada | `p, d, cut?` | `cut: true` = corte por crédito (não é suspeita) |
+| C→S | `chat` | — | `text, q` | ≤ 200 caracteres |
+| S→C | `chat` | Efêmera | `id, from, text, ts, q?` | `q` só no eco para o autor. Sempre texto puro no cliente |
+| C→S/S→C | `emote` | — / Efêmera | `id` / `id, from, emote` | Lista fechada; sem `q` |
+| C→S | `sit`, `stand`, `interact` | — | `seat \| id, q` | |
+| S→C | `sit`, `stand`, `interact` | Estado | `ep, rs, who, seat \| id` | O primeiro a chegar ao assento vence |
+| C→S | `look` | — | `look, q` | Saneado com `sanitizeLook` |
+| S→C | `look` | Estado | `ep, rs, id, look` | |
+| S→C | `join`, `leave` | Estado | `ep, rs, avatar` / `ep, rs, id` | |
+| S→C | `ack` | Direcionada | `q` | Para mensagens com efeito sem eco natural |
+| S→C | `notice` | Direcionada | `code, text?, until?` | Modo de orçamento, aviso de limite, manutenção |
+| S→C | `error` | Direcionada | `code, q?` | Mensagem inválida, limite, assento ocupado |
+| C→S | `"ping"` | — | — | Texto puro. **Auto-resposta** `"pong"` sem acordar a sala; sem horário |
 
 **Códigos de fechamento:**
 

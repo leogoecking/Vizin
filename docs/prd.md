@@ -194,7 +194,7 @@ Cada requisito tem um identificador estável, referenciado no [backlog](backlog.
 | # | Critério | Evidência |
 |---|---|---|
 | CA-01 | Duas pessoas em redes diferentes entram na mesma instância e se veem andar por clique e por teclado. Os caminhos chegam ao mesmo tile nos dois clientes | E2E com 2 navegadores + vídeo |
-| CA-02 | Um cliente adulterado que envia teleporte, atravessa paredes ou anda mais rápido que o limite é corrigido (`move.reject`) e, se insistir, desconectado | Teste de integração com cliente malicioso |
+| CA-02 | Um cliente adulterado que envia teleporte, atravessa paredes ou anda mais rápido que o limite é corrigido (`move.reject` ou corte) e, se insistir, desconectado. Aumentar a frequência de envio não aumenta a distância aceita (≤ `0,75 + 3,52·T` tiles, [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#orçamento-de-deslocamento-validação-de-velocidade)) | Teste de integração com cliente malicioso |
 | CA-03 | Dez clientes disputam o mesmo assento: exatamente um senta e os outros recebem `seat_taken` | Teste de integração |
 | CA-04 | Uma mensagem de chat com `<script>`, `javascript:` e HTML aparece como texto literal e nada executa | E2E + teste unitário do renderizador de chat |
 | CA-05 | Bloquear alguém esconde as mensagens, o balão e o perfil dessa pessoa em < 1 s e o efeito persiste após recarregar | E2E |

@@ -16,23 +16,26 @@ Os itens estão ordenados por fase do [roadmap](roadmap.md) e, dentro de cada fa
 | Id | Item | Prio. | Ref. |
 |---|---|---|---|
 | B-001 | `server/` com Wrangler, `tsconfig` de Workers, Static Assets com `run_worker_first` em `/api/*` e `/ws/*` | P0 | ADR-0002 |
-| B-002 | `src/core/motion.ts`: avaliação de posição sob demanda (caminho + t0) e validação de segmento de teclado, com testes | P0 | ADR-0004, N2 |
-| B-003 | `src/net/protocol.ts` mínimo + validadores puros + testes | P0 | ADR-0005 |
+| B-002 | `src/core/motion.ts`: avaliação de posição sob demanda (caminho ou intenção + t0), validação de segmento; deslocamento autoritativo a 3,2 tiles/s e crédito de correção (0,32 tile/s, teto 0,75); testes de propriedade (distância aceita ≤ `0,75 + 3,52·T` para qualquer frequência e troca de modo; cliente honesto nunca cortado) | P0 | ADR-0004, N2 |
+| B-003 | `src/net/protocol.ts` mínimo (inclui `time`, `resync`, `snapshot`, época e `rs`) + validadores puros + testes | P0 | ADR-0005 |
 | B-004 | `RoomDO`: `acceptWebSocket`, tags, anexos, reconstrução no construtor, auto-resposta `ping` | P0 | ADR-0003 |
 | B-005 | Teste de arquitetura: `src/net` puro; `server/` sem `src/render`/`src/ui`/`src/editor` | P0 | N3 |
-| B-006 | Cliente `?net=staging`: conecta, envia `move.to`/`move.at`, desenha os remotos (interpolação simples) | P0 | — |
+| B-006 | Cliente `?net=staging`: conecta, envia `move.to`/`move.key`, simula os remotos pela intenção (e o plano B por amostras, para comparação) | P0 | ADR-0004 |
 | B-007 | Bots de carga em Node, parametrizados pelos perfis do orçamento | P0 | quality §7 |
 | B-008 | Deploy em staging protegido (Access ou token de convite) | P0 | — |
 | B-009 | Medições: CPU por mensagem, construtor, latência no Brasil, hibernação, consumo × modelo; atualizar `ASSUMPTIONS` | P0 | budget §2 |
+| B-009a | Medição de fluidez com trajetórias alinhadas no tempo (atraso `δ*` × erro de posição) sob latência e *jitter* simulados; 60 s de movimento legítimo sem cortes | P0 | ADR-0004 |
+| B-009b | Suíte negativa da P1.0: movimento, reconexão, hibernação e acesso não autorizado ao staging | P0 | roadmap P1.0 |
 
 ## P1.1 — Sincronização de avatares
 
 | Id | Item | Prio. | Ref. |
 |---|---|---|---|
-| B-010 | Protocolo v1 completo de movimento e aparência; *golden files* `tests/protocol/` | P0 | ADR-0005 |
-| B-011 | Modo de avatar remoto no `World` (interpolação 150–200 ms) | P0 | N1 |
+| B-010 | Protocolo v1 completo de movimento e aparência; *golden files* `tests/protocol/`; classes de mensagem (estado, efêmera, direcionada) | P0 | ADR-0005 |
+| B-011 | Modo de avatar remoto no `World`: simulação pela intenção ou caminho, com ~100 ms de atraso e mescla de correções | P0 | N1, ADR-0004 |
 | B-012 | Predição local + `move.reject` com *snap* suave | P0 | RF-22, CA-02 |
-| B-013 | Época, `rs`, `resync`, estimativa de relógio | P0 | arquitetura §4 |
+| B-013 | Época, `rs`, `resync`, *snapshot* de época; sincronização de relógio por `time` (separada do *heartbeat*) | P0 | ADR-0005 |
+| B-013a | Idempotência: `cs`/`q`, marco gravado ao fechar, caixa de saída do cliente, garantias por tipo | P0 | ADR-0005 |
 | B-014 | Reconexão com *backoff* e retomada de posição pelo servidor | P0 | RF-23, CA-09 |
 | B-015 | Uma aba por conta (4002) | P1 | RF-24 |
 | B-016 | `look` sincronizado com `sanitizeLook` no servidor | P0 | RF-11, RF-12 |

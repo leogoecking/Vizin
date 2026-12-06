@@ -1,6 +1,6 @@
 # Estratégia de qualidade
 
-**P0.5 · Versão 1 · 2026-12-05**
+**P0.5 · Versão 1.1 · 2026-12-06**
 
 **Objetivo:**
 - cada fase do [roadmap](roadmap.md) sai com critérios de aceite verificáveis e **evidências reproduzíveis**;
@@ -69,12 +69,19 @@ Cenários mínimos, cada um gravado como vídeo curto na alpha:
 | Bloqueio e denúncia | 3 navegadores (usuário, alvo, moderador) | CA-05, CA-06 |
 | Queda de rede | 1 navegador com rede cortada por 20 s | CA-09 |
 | Versão desatualizada | Cliente com `proto` antigo | Tela de recarregar |
+| Hibernação | 2 navegadores parados por 30 s, depois um anda | Estado intacto; `snapshot` de época antes do evento; sem duração cobrada enquanto ociosa (staging) |
+| Reenvio após queda | Chat enviado durante a queda | Exatamente uma vez com `lastQ` conhecido; "não enviada" com `lastQ = null` |
 | Orçamento | Modo forçado Econômico/Restrito/Fechado | CA-13 e telas de estado |
 
 ## 6. Segurança
 
+- **Propriedade do limite de deslocamento** (`src/core/motion.ts`): para qualquer agenda de mensagens, âncora adversária, troca de modo e janela de tempo, `D ≤ 0,75 + 3,52·T`. Um cliente honesto com variação de latência ≤ 50 ms nunca é cortado ([ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10)).
 - **Fuzz dos validadores:** mensagens geradas (estruturas aleatórias, tipos trocados, Unicode hostil, tamanhos-limite) nunca derrubam a sala, e toda mensagem aceita satisfaz o esquema.
-- **Cliente malicioso** (bot): teleporte, atravessar parede, velocidade, assento remoto, emote inexistente, aparência inválida, cabeçalho `X-Vz-Identity` forjado no *upgrade*, `Origin` de outro site, mensagem antes do `hello`.
+- **Cliente malicioso** (bot):
+  - **movimento:** teleporte, atravessar parede, velocidade acima do limite, **frequência alta para acumular tolerância** e **alternância rápida teclado/clique** (a distância aceita deve respeitar `0,75 + 3,52·T`), rajada após ficar parado, `t` do cliente adulterado;
+  - **reconexão:** retomada com posição falsa, mensagem repetida com `q ≤ lastQ`, `resync` em excesso;
+  - **outros:** assento remoto, emote inexistente, aparência inválida, cabeçalho `X-Vz-Identity` forjado no *upgrade*, `Origin` de outro site, mensagem antes do `hello`.
+- **Acesso não autorizado ao staging** (desde a P1.0): sem token ou Access, token inválido ou expirado, `Origin` fora da lista. A resposta deve vir do Worker **sem acordar o DO**, conferido no Analytics.
 - **Autorização:** uma matriz rota × papel × relação (dono, amigo, bloqueado, estranho), com teste para cada célula relevante.
 - **Sessão:** cookie com os atributos corretos; sessão revogada fecha o WebSocket; *state*/*nonce* de uso único.
 - **Estático:**
@@ -94,6 +101,8 @@ Cenários mínimos, cada um gravado como vídeo curto na alpha:
 | Ensaio | Fase | Configuração | Aprovação |
 |---|---|---|---|
 | Base | P1.0 | 10 e 30 bots, 15 min, Típico | Medições registradas; consumo dentro de ±30% do modelo ou modelo corrigido |
+| Fluidez | P1.0 | 2 clientes medidos + 10 bots; latência de 50/150/250 ms, *jitter* ±50 ms; trajetórias **alinhadas no tempo** (atraso `δ*` separado do erro de posição) | Critérios da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10) |
+| Movimento legítimo | P1.0 | 60 s de teclado contínuo e 60 s alternando teclado/clique, nas três latências | 0 cortes e 0 recusas |
 | Alpha 1 | Entrada A1 | 30 bots, 15 min, Típico (CA-10) | p95 < 150 ms; consumo projetado < 50% |
 | Alpha 2 | Entrada A2 | 50 bots, 2 instâncias, 30 min | Sem erros; consumo projetado < 50% |
 | Hardening | P1.8 | 100 bots, 4 instâncias, picos 0→100 em 60 s, *soak* de 2 h, deploy durante o teste | CA-15; reconexão de 100% após o deploy em < 60 s |
