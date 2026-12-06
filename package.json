@@ -14,7 +14,8 @@
     "art:build": "vitest run tools/art/build-urban",
     "art:env": "vitest run tools/art/build-env",
     "evidence:p03": "vitest run tools/evidence-p03",
-    "evidence:p04": "vitest run tools/evidence-p04"
+    "evidence:p04": "vitest run tools/evidence-p04",
+    "budget": "node tools/budget/model.ts"
   },
   "dependencies": {
     "pixi.js": "^8.23.0"

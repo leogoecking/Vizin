@@ -1,0 +1,207 @@
+# Roadmap de implementação
+
+**P0.5 · Versão 1 · 2026-12-05 · Situação: proposta, aguardando aprovação do proprietário**
+
+A fundação (P0.1–P0.5) está concluída com esta fase. Daqui em diante, cada fase:
+- é uma entrega incremental, com PR e CI aprovada;
+- tem critérios de saída verificáveis e evidências reproduzíveis ([qualidade](quality-strategy.md));
+- **só começa com autorização explícita do proprietário.**
+
+**Princípio:** uma **alpha multiplayer fechada** vem antes de qualquer lançamento público. A capacidade gráfica de renderizar 500 avatares (P0.1–P0.4) **não é evidência de capacidade multiplayer**: a capacidade é medida nas fases P1.0, A1 e P1.8.
+
+---
+
+## Visão geral
+
+```mermaid
+flowchart TD
+  P10[P1.0 Prova de conceito multiplayer<br/>staging · medições] --> P11[P1.1 Sincronização de avatares<br/>protocolo v1]
+  P11 --> P12[P1.2 Identidade e autenticação<br/>D1 · OAuth · deploy de produção]
+  P12 --> P13[P1.3 Chat e presença<br/>modos de orçamento]
+  P13 --> P14[P1.4 Moderação base<br/>painel · auditoria]
+  P14 --> A1{{Alpha fechada 1<br/>até 25 convidados}}
+  A1 --> P15[P1.5 Mobiliário e emotes]
+  A1 --> P16[P1.6 Perfis e amizades]
+  P15 --> P17[P1.7 Áudio]
+  P16 --> A2{{Alpha fechada 2<br/>até 40 convidados}}
+  P17 --> A2
+  A2 --> P18[P1.8 Hardening e testes de carga]
+  P18 --> P19[P1.9 Lançamento público gratuito]
+  J[Avaliação jurídica<br/>S1–S7] -.-> A1
+  J -.-> P19
+```
+
+**Caminho crítico:** P1.0 → P1.1 → P1.2 → P1.3 → P1.4 → A1. A avaliação jurídica corre em paralelo e bloqueia a A1 (textos mínimos) e a P1.9 (textos revisados e política de idade).
+
+---
+
+## P1.0 — Prova de conceito multiplayer
+
+**Objetivo:** provar a arquitetura com o menor código possível e **substituir as premissas do orçamento por medições**.
+
+**Escopo:**
+- `server/` com Wrangler, `RoomDO` com hibernação e auto-resposta de `ping`;
+- `src/net/protocol.ts` mínimo: `hello`, `welcome`, `move.to`, `move.at`, `move`, `join`, `leave`;
+- `src/core/motion.ts`: validação de segmento e avaliação sob demanda (N2);
+- teste de arquitetura estendido (N3).
+- **Deploy manual em staging** (`*.workers.dev`), protegido por Cloudflare Access ou por um token de convite fixo. Ainda não há contas.
+- Cliente: um *flag* `?net=staging` conecta e mostra outros avatares. O modo offline continua o padrão.
+- **Bots de carga** (Node, WebSocket) parametrizados pelos perfis do orçamento.
+
+**Fora:** autenticação, D1, chat, polimento de interpolação.
+
+**Critérios de saída:**
+- [ ] Dois navegadores em redes diferentes se veem andar (clique e teclado).
+- [ ] Um teste em staging comprova a **hibernação** (sala ociosa sem duração cobrada no Analytics) e a reconstrução pelos anexos.
+- [ ] Medições:
+  - [ ] CPU e duração por mensagem;
+  - [ ] tempo do construtor;
+  - [ ] latência p50/p95 de repasse a partir do Brasil;
+  - [ ] bytes de *snapshot* e de anexo;
+  - [ ] consumo real de 10 e 30 bots por 15 min, comparado ao modelo.
+- [ ] O [orçamento](infrastructure-budget.md) é atualizado com os valores medidos (o `ASSUMPTIONS` do modelo).
+- [ ] **Decisão go/no-go** do proprietário sobre a stack ([ADR-0002](adr/0002-cloudflare-workers-do-d1.md)), com as medições em mãos.
+
+**Depende de:** aprovação da arquitetura; conta Cloudflare no plano gratuito (👤).
+
+## P1.1 — Sincronização de avatares
+
+**Objetivo:** levar a sincronização do PoC à qualidade de produto.
+
+**Escopo:**
+- **Protocolo:** v1 completo para movimento e aparência; época, `rs` e *resync*; *nonces*; códigos de fechamento; *golden files*.
+- **Cliente:**
+  - modo remoto do `World` (N1);
+  - interpolação de 150–200 ms;
+  - predição e *snap* em `move.reject`;
+  - estimativa de relógio.
+- **Conexão:** reconexão com *backoff* e retomada de posição; uma aba por conta.
+- **Aparência sincronizada:** `sanitizeLook` no servidor; a identidade ainda é provisória, por convite.
+- **Dívidas:** R1, R2, R3, R5 e D13; as ações da `RoomUI` passam pelo cliente de rede (N4, só o encaminhamento).
+- **Testes:** *harness* E2E multi-cliente (2+ navegadores via agent-browser e N bots).
+
+**Critérios de saída:** CA-01, CA-02, CA-09 e CA-11 (sem persistência em conta) do [PRD](prd.md#8-critérios-de-aceitação-do-mvp-verificáveis), mais testes de contrato do protocolo no CI.
+
+## P1.2 — Identidade e autenticação
+
+**Objetivo:** contas reais sem senhas próprias.
+
+**Escopo:**
+- **OAuth:** um ou dois provedores (S10, 👤).
+- **D1:** *migrations* `0001` (users, identities, sessions, looks).
+- **Sessão:** cookie `__Host-`; admissão autenticada no WebSocket com `Origin`.
+- **Cadastro:** declaração de 18+, nome e @handle; aparência salva na conta.
+- **Acesso:** lista de convidados.
+- **Esqueleto LGPD:** exportar e excluir.
+- **Editor:** preview com o piso novo (D22).
+- **Deploy de produção:** pipeline do GitHub Actions com *environment* protegido e *secrets*.
+
+**Critérios de saída:**
+- [ ] Revisão de segurança da autenticação (skill `security-review`) sem achados altos abertos.
+- [ ] Testes de autorização por rota.
+- [ ] CA-12 parcial (exclusão).
+- [ ] Deploy de produção reproduzível a partir da `main`.
+
+**Depende de:** P1.1; S2 e S10 decididos (👤).
+
+## P1.3 — Chat e presença
+
+**Escopo:**
+- **Chat:** chat da sala, balões e histórico de sessão; texto puro; filtro de termos graves (S8, 👤); limites e modo lento.
+- **Presença:** indicador de digitação; presença global no D1.
+- **Orçamento:** contadores `usage_daily`; **modos de orçamento** e telas de estado (cheia, econômico, fechada até 21h) ([ADR-0009](adr/0009-degradacao-e-falha-fechada.md)).
+- **Segurança:** cabeçalhos de segurança (CSP).
+
+**Critérios de saída:** CA-04, CA-07 e CA-13; o teste estático contra `innerHTML` passa no CI.
+
+## P1.4 — Moderação base
+
+**Escopo:**
+- **Usuário:** silenciar, bloquear, denunciar com contexto automático.
+- **Moderador:** silenciar na sala, expulsar, banir.
+- **Painel:** atrás de Cloudflare Access + papel; `audit_log` só de inserção.
+- **Regras:** regras de convivência visíveis.
+
+**Critérios de saída:** CA-05 e CA-06; a auditoria registra 100% das ações (teste).
+
+## Alpha fechada 1 (A1)
+
+**Entrada (todos obrigatórios):**
+- [ ] P1.0–P1.4 concluídas, com as dívidas de classe **A** dessas fases resolvidas ([dívidas](tech-debt.md)).
+- [ ] Teste de carga básico: **CA-10** (30 bots, perfil Típico, 15 min).
+- [ ] CA-08 (hibernação) verificado em produção.
+- [ ] Revisão de segurança geral sem achados altos abertos.
+- [ ] Textos mínimos publicados: termos de uso, política de privacidade e regras de convivência, versão alpha (S4). Idade mínima decidida (S1). Controlador definido (S2).
+- [ ] Moderadores designados (S9) e procedimento de resposta a denúncias.
+
+**Durante (4 semanas):** até 25 convidados; coleta dos [indicadores](prd.md#9-indicadores-de-sucesso); acompanhamento diário do consumo.
+
+**Saída:** relatório com indicadores, consumo real × modelo, denúncias e problemas. O proprietário decide se segue para P1.5/P1.6 ou se corrige antes.
+
+## P1.5 — Interações com mobiliário e emotes
+
+**Escopo:**
+- sentar e levantar com ocupação autoritativa (CA-03);
+- animações de sentar, acenar e emotes (D4);
+- interações `order`, `play`, `watch`, `rest` e `work` com estados visíveis (D18), com as ações como pedidos confirmados (N4).
+
+**Critérios de saída:** CA-03; legibilidade das novas animações nas sete zonas (Art Bible §10); regressão de avatar.
+
+## P1.6 — Perfis e amizades
+
+**Escopo:**
+- perfil curto com retrato final (D3);
+- pedidos, aceite e remoção de amizade, com pedidos cruzados;
+- lista de amigos com presença;
+- efeitos do bloqueio sobre perfil e pedidos;
+- interesses (lista fechada).
+
+**Critérios de saída:** RF-50 a RF-52 com testes de integração; concorrência de pedidos cruzados testada.
+
+## P1.7 — Áudio
+
+**Escopo:**
+- música ambiente original em loop (licença registrada no manifesto, como na arte; **👤** origem da trilha);
+- volume e mudo persistentes; efeitos sonoros discretos;
+- trilhas por zona (opcional).
+
+**Critérios de saída:** RF-70 e RF-71; nenhum som antes da primeira interação; tamanho dos áudios < 1,5 MB no total.
+
+## Alpha fechada 2 (A2)
+
+**Entrada:** P1.5–P1.7 concluídas; dívidas de classe A zeradas; carga com 50 bots em 2 instâncias.
+
+**Durante:** até 40 convidados, 4 semanas. **Saída:** relatório de indicadores e decisão do proprietário.
+
+## P1.8 — Hardening e testes de carga
+
+**Escopo:**
+- **Carga:** testes com 30, 50 e 100 bots, picos e *soak* de 2 h, mais o caos: deploy durante a sessão e queda de rede (CA-15).
+- **Plataformas:** medição em GPU integrada, Firefox e Safari (D5); legibilidade e zoom em telas menores (R4, D10, D16); D15, D20; D12 se a medição indicar.
+- **Borda e segredos:** *rate limiting* na borda (se disponível); varredura de segredos; `npm audit` no CI.
+- **Operação:** plano de resposta a incidentes; *runbook* de operação (modo fechado manual, rotação de segredos, restauração do D1 por *Time Travel*).
+
+**Critérios de saída:** CA-15; revisão de segurança completa; *runbook* testado num ensaio.
+
+## P1.9 — Lançamento público gratuito (MVP)
+
+**Escopo:**
+- cadastro aberto para 18+ com Turnstile;
+- textos jurídicos revisados (S1–S7);
+- arte final dos itens piloto (D14);
+- limites do MVP ([orçamento §5](infrastructure-budget.md#5-limites-iniciais));
+- página pública de status.
+
+**Critérios de saída:** CA-14 e CA-15; todos os critérios do PRD; consumo < 70% da franquia no pico das duas primeiras semanas; **aprovação do proprietário para abrir.**
+
+---
+
+## Pós-MVP (P2+), em ordem de valor provável
+
+1. **Pomodoro como status social** na mesa de trabalho (P2).
+2. Cartão "no que estou trabalhando" no perfil, sem link clicável no início (P2).
+3. Segunda sala e transição pelas `connections` (D21).
+4. Minijogo assíncrono simples: placar do arcade (P3).
+5. Otimização para mobile (depende de D5).
+6. Mensagens privadas entre amigos (exige uma nova revisão de moderação).
+7. Abertura para 13–17 anos (exige parecer jurídico: ECA Digital).

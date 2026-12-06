@@ -20,9 +20,23 @@ A direção completa está no [Art Bible](docs/art-bible.md).
 | **P0.2** Avatar Foundation | Concluída: [registro e evidências](docs/p0.2-avatar-foundation.md) |
 | **P0.2.1** Avatar Art Refinement | Concluída; proposta D adotada na P0.3: [registro e evidências](docs/p0.2.1-avatar-refinement.md) |
 | **P0.3** Avatar Customization System | Concluída: [registro e evidências](docs/p0.3-avatar-customization.md) |
-| **P0.4** World Foundation: A Resenha | Concluída, **aguardando revisão do proprietário**: [registro e evidências](docs/p0.4-world-foundation.md) · [formato de salas](docs/world-format.md) |
+| **P0.4** World Foundation: A Resenha | Concluída: [registro e evidências](docs/p0.4-world-foundation.md) · [formato de salas](docs/world-format.md) |
+| **P0.5** Product Definition & Architecture | Concluída, **aguardando revisão do proprietário**: [registro e decisões pendentes](docs/p0.5-product-architecture.md) |
 
 Este é um protótipo técnico. Ainda não há rede, contas ou chat. A aparência do avatar fica salva só no navegador.
+
+### Planejamento do MVP (P0.5)
+
+O planejamento do MVP multiplayer está documentado, mas **ainda não foi implementado**.
+
+| Documento | Conteúdo |
+|---|---|
+| [PRD](docs/prd.md) | Visão, público, jornadas, escopo do MVP, requisitos, critérios de aceitação, indicadores |
+| [Arquitetura](docs/architecture.md) · [ADRs](docs/adr/README.md) | Cloudflare Workers + Durable Objects (SQLite, hibernação) + D1; protocolo versionado; servidor autoritativo orientado a eventos |
+| [Orçamento de infraestrutura](docs/infrastructure-budget.md) | Custo zero: modelo das franquias gratuitas, cenários de 10 a 100 simultâneos, limites e degradação (`npm run budget`) |
+| [Segurança e convivência](docs/security-and-safety.md) | Autenticação sem senhas, validação, moderação, LGPD, decisões jurídicas pendentes |
+| [Roadmap](docs/roadmap.md) · [Backlog](docs/backlog.md) | Fases P1.0–P1.9, com alphas fechadas antes do lançamento público |
+| [Dívidas técnicas](docs/tech-debt.md) · [Qualidade](docs/quality-strategy.md) | Dívidas classificadas por impacto e fase; testes de contrato, E2E multi-cliente, segurança e carga |
 
 ## Stack
 
@@ -42,8 +56,8 @@ assets/avatar/ arte de produção (PNGs indexadas), catálogo, paletas e manifes
 assets/world/  arte de cenário (PNGs indexadas), catálogo de mobiliário, salas e manifesto de licenças
 tests/         testes unitários (Vitest)
 bench/         medições de desempenho da lógica
-tools/         desenho e build da arte (tools/art), pranchas de evidência
-docs/          Art Bible, registros de fase e evidências
+tools/         desenho e build da arte (tools/art), pranchas de evidência, modelo de orçamento (tools/budget)
+docs/          Art Bible, registros de fase, evidências, PRD, arquitetura, ADRs e roadmap
 ```
 
 ## Como executar
@@ -67,6 +81,7 @@ npm run dev          # http://localhost:5173
 | `npm run art:env` | Regenera as PNGs de cenário, `furniture.json` e `ASSETS.json` em `assets/world/` a partir de `tools/art/env/` |
 | `npm run evidence:p03` | Regenera as pranchas de `docs/evidence/p0.3/` |
 | `npm run evidence:p04` | Regenera as pranchas offline de `docs/evidence/p0.4/` |
+| `npm run budget` | Modelo de consumo das franquias gratuitas da Cloudflare (tabelas de `docs/infrastructure-budget.md`) |
 | `npm run export:sprites` | Histórico: pranchas da P0.2.1 em `docs/evidence/p0.2.1/` e a amostra em `assets/samples/` |
 
 ### Parâmetros de URL

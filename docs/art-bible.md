@@ -71,7 +71,7 @@ O avatar será apresentado em dois formatos:
 - Sprite de corpo inteiro para exploração do mundo.
 - Retrato detalhado para perfil, chat e personalização.
 
-A customização é modular: corpo, pele, expressão, cabelo, roupas, calçados e acessórios se combinam sem um sprite completo para cada combinação. A especificação técnica completa está na [P0.2](p0.2-avatar-foundation.md#especificação-preliminar-dos-assets), e o pipeline de produção e as paletas, na [P0.3](p0.3-avatar-customization.md). Resumo das regras **consolidadas**:
+A customização é modular: corpo, pele, expressão, cabelo, roupas, calçados e acessórios se combinam sem um sprite completo para cada combinação. A especificação técnica completa está na [P0.2](p0.2-avatar-foundation.md#3-especificação-preliminar-dos-assets), e o pipeline de produção e as paletas, na [P0.3](p0.3-avatar-customization.md). Resumo das regras **consolidadas**:
 
 **Fundação: proposta D — Urban Fashion** (consolidada na P0.3)
 
