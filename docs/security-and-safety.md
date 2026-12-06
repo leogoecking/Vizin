@@ -96,12 +96,13 @@ Ordem fixa para toda mensagem recebida pela sala:
 Detalhada na [ADR-0004](adr/0004-movimento-orientado-a-eventos.md):
 - **Clique:** o servidor calcula o caminho. O cliente não envia caminho.
 - **Teclado (intenção com âncora):**
-  - **orçamento de deslocamento** por avatar: crédito de distância que cresce a `k·v = 1,1 × 3,2` tiles/s **pelo relógio do servidor**, com teto `Cmax = 0,75` tile. Cada âncora consome a distância do segmento validado;
-  - **garantia:** em qualquer intervalo `T`, a distância aceita é ≤ `0,75 + 3,52·T`, independentemente do número de mensagens. Enviar mais mensagens não dá mais velocidade, e ficar parado não acumula mais que `Cmax`;
+  - **deslocamento autoritativo:** o servidor integra a intenção ou o caminho aceitos a 3,2 tiles/s, **pelo relógio do servidor**. Isso não consome crédito;
+  - **correção residual:** a diferença entre a âncora do cliente e a posição autoritativa sai de um **crédito de correção** que se repõe a 0,32 tile/s, com teto `Cmax = 0,75` tile;
+  - **garantia:** em qualquer intervalo `T`, a distância aceita é ≤ `3,2·T + 0,75 + 0,32·T = 0,75 + 3,52·T`, independentemente do número de mensagens e das trocas entre teclado e clique. Enviar mais mensagens não dá mais velocidade, e ficar parado não acumula mais que `Cmax`;
   - tile andável;
   - segmento sem atravessar bloqueios (amostragem de 0,1 tile, mesmo raio de colisão);
   - o relógio e o `t` do cliente nunca entram na validação.
-- **Excesso de distância sem atravessar nada:** **corte** até o ponto alcançável, com correção ao autor (`move.reject {cut: true}`). Não conta como suspeita, salvo se for sistemático.
+- **Correção acima do crédito, sem atravessar nada:** **corte** até o ponto alcançável, com correção ao autor (`move.reject {cut: true}`). Não conta como suspeita, salvo se for sistemático.
 - **Recusa** (parede, tile inválido, salto): devolve `move.reject` com a posição válida.
   - Mais de 10 recusas por minuto → aviso.
   - Mais de 30 → desconexão e registro de suspeita.

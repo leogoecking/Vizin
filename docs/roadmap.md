@@ -54,12 +54,28 @@ flowchart TD
 
 **Critérios de saída:**
 - [ ] Dois navegadores em redes diferentes se veem andar (clique e teclado).
-- [ ] **Fluidez:** os critérios da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10) atendidos com 50, 150 e 250 ms de latência e ±50 ms de *jitter*: sem paradas falsas, saltos ≤ 1/min, erro p95 ≤ 0,35 tile, convergência ≤ 300 ms. Se E reprovar, o plano B é medido e escolhido por esses números.
+- [ ] **Fluidez**, medida por **trajetórias alinhadas no tempo**: o atraso intencional `δ*` é estimado por correlação cruzada e separado do erro de posição. Critérios da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10) com 50, 150 e 250 ms de latência e ±50 ms de *jitter*:
+  - atraso `δ*` ≤ latência + 130 ms;
+  - erro alinhado p95 ≤ 0,15 tile e máximo ≤ 0,40 tile;
+  - sem paradas falsas;
+  - saltos ≤ 1/min;
+  - convergência ≤ 300 ms.
+
+  Se E reprovar, o plano B é medido e escolhido por esses números.
+- [ ] **Movimento legítimo:**
+  - [ ] 60 s de teclado contínuo, com curvas, nas três latências → **0 cortes e 0 recusas**;
+  - [ ] 60 s alternando teclado e clique → 0 cortes e 0 recusas;
+  - [ ] pico isolado de +200 ms → 0 cortes.
+- [ ] **Testes de propriedade** do limite de deslocamento em `src/core/motion.ts`:
+  - [ ] `D ≤ 0,75 + 3,52·T` para qualquer agenda de mensagens, âncora adversária, troca de modo e janela;
+  - [ ] independência da frequência (1, 5, 20 e 50 msg/s);
+  - [ ] cliente honesto nunca cortado.
 - [ ] **Testes negativos de movimento** (automatizados, contra staging):
   - [ ] teleporte, parede, quina e móvel → recusa sem difusão;
   - [ ] velocidade 1,5× → corte;
   - [ ] 20 mensagens/s com +0,3 tile cada → distância aceita em 10 s ≤ 35,95 tiles;
-  - [ ] rajada após ficar parado → ganho ≤ `Cmax`;
+  - [ ] alternância rápida teclado/clique com âncoras adiantadas → distância ≤ `0,75 + 3,52·T`, sem ganho por troca;
+  - [ ] rajada após ficar parado → ganho ≤ `Cmax` (0,75 tile);
   - [ ] `t` do cliente adulterado → sem efeito;
   - [ ] mais de 30 recusas/min → desconexão.
 - [ ] **Testes negativos de reconexão:**
@@ -75,7 +91,7 @@ flowchart TD
     - [ ] marco ausente → `lastQ = null`.
 - [ ] **Testes de hibernação** (em staging; a hibernação não acontece no ambiente local):
   - [ ] sala ociosa por 30 s fica sem duração cobrada no Analytics;
-  - [ ] a mensagem seguinte é processada com posições, movimento em curso e crédito de deslocamento intactos (reconstruídos dos anexos);
+  - [ ] a mensagem seguinte é processada com posições, movimento em curso e crédito de correção intactos (reconstruídos dos anexos);
   - [ ] a época nova gera `snapshot {rs: 0}` antes do primeiro evento de estado;
   - [ ] *heartbeat* por auto-resposta não acorda a sala (sem invocação no Analytics);
   - [ ] o código do DO não agenda timers (teste estático + verificação de duração).

@@ -16,7 +16,7 @@ Os itens estão ordenados por fase do [roadmap](roadmap.md) e, dentro de cada fa
 | Id | Item | Prio. | Ref. |
 |---|---|---|---|
 | B-001 | `server/` com Wrangler, `tsconfig` de Workers, Static Assets com `run_worker_first` em `/api/*` e `/ws/*` | P0 | ADR-0002 |
-| B-002 | `src/core/motion.ts`: avaliação de posição sob demanda (caminho ou intenção + t0), validação de segmento e orçamento de deslocamento, com testes de propriedade (distância aceita ≤ `Cmax + k·v·T` para qualquer frequência) | P0 | ADR-0004, N2 |
+| B-002 | `src/core/motion.ts`: avaliação de posição sob demanda (caminho ou intenção + t0), validação de segmento; deslocamento autoritativo a 3,2 tiles/s e crédito de correção (0,32 tile/s, teto 0,75); testes de propriedade (distância aceita ≤ `0,75 + 3,52·T` para qualquer frequência e troca de modo; cliente honesto nunca cortado) | P0 | ADR-0004, N2 |
 | B-003 | `src/net/protocol.ts` mínimo (inclui `time`, `resync`, `snapshot`, época e `rs`) + validadores puros + testes | P0 | ADR-0005 |
 | B-004 | `RoomDO`: `acceptWebSocket`, tags, anexos, reconstrução no construtor, auto-resposta `ping` | P0 | ADR-0003 |
 | B-005 | Teste de arquitetura: `src/net` puro; `server/` sem `src/render`/`src/ui`/`src/editor` | P0 | N3 |
@@ -24,7 +24,7 @@ Os itens estão ordenados por fase do [roadmap](roadmap.md) e, dentro de cada fa
 | B-007 | Bots de carga em Node, parametrizados pelos perfis do orçamento | P0 | quality §7 |
 | B-008 | Deploy em staging protegido (Access ou token de convite) | P0 | — |
 | B-009 | Medições: CPU por mensagem, construtor, latência no Brasil, hibernação, consumo × modelo; atualizar `ASSUMPTIONS` | P0 | budget §2 |
-| B-009a | Medição de fluidez (trajetória remota × origem) sob latência e *jitter* simulados | P0 | ADR-0004 |
+| B-009a | Medição de fluidez com trajetórias alinhadas no tempo (atraso `δ*` × erro de posição) sob latência e *jitter* simulados; 60 s de movimento legítimo sem cortes | P0 | ADR-0004 |
 | B-009b | Suíte negativa da P1.0: movimento, reconexão, hibernação e acesso não autorizado ao staging | P0 | roadmap P1.0 |
 
 ## P1.1 — Sincronização de avatares

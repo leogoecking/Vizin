@@ -202,7 +202,7 @@ O contrato completo está na [ADR-0005](adr/0005-protocolo-versionado.md#época-
    - gera uma `ep` nova;
    - **não lê o SQLite** (lazy: só na denúncia, na moderação e na retomada com marco).
 2. O evento que acordou o objeto é processado normalmente. Se ele difundir um evento de estado, o `snapshot` da época nova sai antes.
-3. Por isso, todo estado que precisa sobreviver entre eventos **vive no anexo**: movimento, crédito de deslocamento, assento, *buckets*, marco de idempotência e chat recente. É atualizado a cada mudança, com no máximo 16 KB por conexão. O orçamento de bytes do anexo é testado.
+3. Por isso, todo estado que precisa sobreviver entre eventos **vive no anexo**: movimento, crédito de correção, assento, *buckets*, marco de idempotência e chat recente. É atualizado a cada mudança, com no máximo 16 KB por conexão. O orçamento de bytes do anexo é testado.
 
 ### Concorrência
 - **Dentro de um evento,** validação e mutação acontecem sem `await`. Nada intercala.
@@ -222,7 +222,7 @@ Resumo da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md):
 | **Clique** | Envia `move.to`. Começa a andar na hora pelo caminho local, que é idêntico ao do servidor quando o estado coincide | Roda o A* da posição atual, que ele mesmo avalia; difunde `move{path, t0}` | Simulam o caminho desde `t0` |
 | **Teclado** | Prediz localmente. Envia `move.key {d, p}` na mudança de direção, ao parar e a cada 1 s em linha reta (âncora) | Avalia a posição sob demanda; valida o segmento e o **orçamento de deslocamento**. Aceita, corta até o ponto alcançável ou recusa (`move.reject`) | Simulam a intenção a partir da âncora com o mesmo `moveWithCollision`, com ~100 ms de atraso para *jitter*; correções mescladas em 100–150 ms |
 
-**Orçamento de deslocamento:** crédito de distância que cresce a `1,1 × 3,2` tiles/s pelo relógio do servidor, com teto de 0,75 tile. Em qualquer intervalo `T`, a distância aceita é ≤ `0,75 + 3,52·T`, **independentemente da frequência de envio**. Fórmula, critérios de fluidez e testes negativos estão na [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#orçamento-de-deslocamento-validação-de-velocidade).
+**Orçamento de deslocamento:** o **deslocamento autoritativo** (intenção ou caminho integrados pelo servidor a 3,2 tiles/s) não consome crédito. Só a **correção residual** pedida por cada âncora sai de um crédito que se repõe a 0,32 tile/s, com teto de 0,75 tile. Em qualquer intervalo `T`, a distância aceita é ≤ `3,2·T + 0,75 + 0,32·T = 0,75 + 3,52·T`, **independentemente da frequência de envio** e das trocas entre teclado e clique. Fórmula, critérios de fluidez e testes negativos estão na [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#orçamento-de-deslocamento-validação-de-velocidade).
 
 **Por que não simular continuamente no servidor:** nenhum requisito do MVP precisa disso. Não há física, colisão entre avatares nem disputa por posição. Um *tick* (timer) deixaria a sala não elegível à hibernação, com cobrança contínua: 83% da franquia de duração por sala por dia.
 

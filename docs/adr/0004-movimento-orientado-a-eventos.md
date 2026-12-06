@@ -1,10 +1,14 @@
 # ADR-0004 — Movimento orientado a eventos com servidor autoritativo, sem *tick* contínuo
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 · **Fase:** P0.5
+**Situação:** Proposta · **Data:** 2026-12-05 · **Revisões:** 1.1 e 1.2, 2026-12-06 · **Fase:** P0.5
 
 > **Revisão 1.1** ([registro](../p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura)):
 > - A versão 1 combinava amostras de teclado a 2 Hz com interpolação de 150–200 ms. Isso produz movimento entrecortado, porque o buffer de interpolação esvazia entre amostras de 500 ms. O teclado passa a usar **intenção com âncora** (alternativa E), e as amostras viram plano B com o atraso correto.
 > - A tolerância fixa de 0,3 tile por mensagem se acumulava com a frequência de envio. Ela é substituída por um **orçamento de deslocamento** baseado no tempo do servidor.
+>
+> **Revisão 1.2** (2026-12-06):
+> - O *bucket* da 1.1 cobrava todo o deslocamento com teto de 0,75 tile, o que cortaria os 3,2 tiles legítimos entre âncoras de 1 s. Agora o **deslocamento autoritativo** (calculado pelo servidor a 3,2 tiles/s) não consome crédito, e só as **correções residuais** pedidas pelas âncoras saem de um *bucket* de 0,32 tile/s com teto de 0,75 tile.
+> - Inclui a demonstração do limite `0,75 + 3,52·T`, a validação nas trocas entre teclado e clique, testes de propriedade e a medição de fluidez com trajetórias alinhadas no tempo.
 
 ## Contexto
 
@@ -44,8 +48,8 @@ O servidor precisa impedir teleporte, atravessar paredes e velocidade acima do l
   - a cada **1 s** de movimento contínuo na mesma direção (âncora).
 - **Servidor:**
   1. avalia a posição `ps` do avatar no instante de chegada (relógio do servidor);
-  2. valida `p` contra `ps` e contra o **orçamento de deslocamento** (abaixo);
-  3. aceita `p`, ou a corta até o ponto alcançável, como nova âncora com `t0 = agora`;
+  2. trata a diferença `ps → p` como **correção residual** e a valida contra o crédito de correção ([abaixo](#orçamento-de-deslocamento-validação-de-velocidade));
+  3. aceita `p`, ou corta a correção até o crédito disponível, como nova âncora com `t0 = agora`;
   4. difunde `move {id, p, d, t0}`.
 - **Outros clientes:**
   - simulam a partir da âncora com `moveWithCollision`, convertendo `t0` pelo *offset* de relógio ([ADR-0005](0005-protocolo-versionado.md#relógio-heartbeat-rtt-e-sincronização));
@@ -58,53 +62,113 @@ O servidor precisa impedir teleporte, atravessar paredes e velocidade acima do l
 
 O problema da versão 1: uma tolerância fixa por mensagem (`+0,3 tile`) dá mais distância a quem envia mais mensagens. Com 10 mensagens/s, isso somaria 3 tiles/s extras, quase dobrando a velocidade.
 
-A regra nova é um *token bucket* de distância, por avatar, guardado no anexo:
+A revisão 1.1 trocou a tolerância por um único *token bucket* sobre **todo** o deslocamento, com reposição de `k·v` = 3,52 tiles/s e teto de 0,75 tile. **Esse desenho era inconsistente:** uma âncora legítima enviada após 1 s de caminhada pede 3,2 tiles, mas o crédito nunca passa de 0,75, então todo movimento contínuo seria cortado. A revisão 1.2 separa três grandezas:
+
+| Grandeza | O que é | Quem calcula | Limite |
+|---|---|---|---|
+| **Deslocamento autoritativo** `A` | O movimento que o servidor **calcula** a partir da intenção (teclado) ou do caminho (clique) aceitos, integrando `moveWithCollision` à velocidade nominal `v` desde `t0` | Servidor, sob demanda | `≤ v · (tempo com movimento ativo)`. A colisão só reduz, e só um modo (intenção ou caminho) está ativo por vez |
+| **Correção residual** `c` | A diferença que a âncora do cliente pede em relação à posição autoritativa: comprimento do segmento validado de `ps(t)` até `p` | Cliente propõe, servidor valida | Consome crédito do *bucket* |
+| **Crédito de correção** `C` | Folga para divergências legítimas entre a simulação do cliente e a do servidor (variação de latência, arredondamento, quinas) | Servidor | Repõe `r` = 0,32 tile/s; teto `Cmax` = 0,75 tile |
+
+**Regras:**
 
 ```
-crédito(t) = min(Cmax, crédito(t_ant) + k · v · (t − t_ant))      // t = relógio do servidor na chegada
-aceita deslocamento d (comprimento do segmento validado) se d ≤ crédito(t)
-crédito ← crédito(t) − d_aceito
+// ao chegar uma âncora p no instante t (relógio do servidor):
+ps   ← posição autoritativa em t           // integra a intenção/caminho desde t0 a v = 3,2 tiles/s; não consome crédito
+C(t) ← min(Cmax, C(t_ant) + r · (t − t_ant))
+c    ← comprimento do segmento ps → p      // amostrado a cada 0,1 tile com o raio de colisão
+se o segmento cruza bloqueio ou tile inválido: recusa (move.reject), âncora fica em ps
+senão se c ≤ C(t): aceita p;               C ← C(t) − c
+senão:             aceita o ponto do segmento a C(t) de ps (corte); C ← 0; avisa o autor (move.reject {cut: true})
+nova origem: âncora aceita, t0 ← t, intenção ← d da mensagem
 ```
 
 | Parâmetro | Valor inicial | Papel |
 |---|---|---|
-| `v` | `AVATAR_SPEED` = 3,2 tiles/s | Velocidade nominal |
-| `k` | 1,10 | Folga de 10% para diferenças de relógio e arredondamento |
-| `Cmax` | 0,75 tile (≈ 230 ms de caminhada) | Teto do crédito: absorve mensagens que chegam agrupadas por *jitter* e impede acumular crédito parado |
+| `v` | `AVATAR_SPEED` = 3,2 tiles/s | Velocidade nominal do deslocamento autoritativo |
+| `r` | 0,32 tile/s (10% de `v`) | Reposição do crédito de correção |
+| `Cmax` | 0,75 tile (≈ 230 ms de caminhada) | Teto do crédito: absorve um pico de latência e impede acumular folga parado |
 
-- **Garantia:** em qualquer intervalo de tempo do servidor de duração `T`, a distância total aceita é ≤ `Cmax + k·v·T`. **A garantia não depende do número de mensagens.** Enviar mais mensagens não aumenta o crédito, só o divide. Ficar parado não acumula mais que `Cmax`. Em 10 s, o máximo é 35,95 tiles contra 32 nominais (+12%), e o excedente fica limitado a `Cmax + 10%`.
-- **O deslocamento `d` é medido ao longo do segmento validado,** da última posição aceita até `p`. O segmento é amostrado a cada 0,1 tile com o raio de colisão; se cruzar um tile bloqueado, a mensagem é **recusada**.
-- **Excesso de distância sem cruzar parede: corta, não recusa.** O servidor aceita o ponto do segmento a `crédito` de distância e devolve essa âncora ao autor. Mensagens atrasadas e agrupadas por rede ruim viram uma correção suave, não uma punição.
+**Por que o movimento legítimo não é cortado.** O cliente e o servidor integram a mesma intenção com o mesmo código. O servidor começa a contar quando a mensagem chega (`t0` = chegada), e o cliente começou ao enviar.
+- **Latência constante `L`:** os dois relógios ficam deslocados pelo mesmo `L` no início e na âncora seguinte. A âncora após 1 s pede `p0 + v·1`, e o servidor avalia `ps = p0 + v·1`: **correção zero**.
+- **Correção legítima:** é `c ≈ v · |L_k − L_{k−1}|`, a variação de latência entre duas mensagens. Com *jitter* de ±50 ms, isso dá até 0,32 tile por âncora no pior caso, e tipicamente bem menos. Com âncoras a cada 1 s, a reposição de 0,32 tile/s cobre a correção máxima sustentada.
+- **Picos isolados:** o teto de 0,75 tile cobre um pico de até ~230 ms. Isso é verificado pelo critério de 60 s de movimento sem cortes (abaixo).
+
+**Demonstração do limite.** Seja `D(t1, t2)` a distância total aceita para um avatar no intervalo `[t1, t2]` do relógio do servidor, com `T = t2 − t1`. Todo deslocamento aceito é autoritativo ou correção, então:
+
+```
+D(t1, t2) = A(t1, t2) + Σ c_i     (correções aceitas em [t1, t2])
+```
+
+1. **Parte autoritativa:** `A(t1, t2) ≤ v · T`. Ela é a integral de uma velocidade de módulo ≤ `v`, porque `moveWithCollision` nunca acelera e só um modo está ativo por vez. Ao trocar de modo ou receber uma âncora, a integração recomeça da posição aceita, sem sobreposição de intervalos.
+2. **Correções:** pelo invariante do *token bucket*, o total consumido num intervalo é ≤ o crédito no início mais a reposição no intervalo: `Σ c_i ≤ C(t1) + r · T ≤ Cmax + r · T`. Cortes consomem exatamente o crédito disponível; recusas não consomem nem deslocam.
+3. **Somando:** `D(t1, t2) ≤ v·T + Cmax + r·T = 0,75 + (3,2 + 0,32)·T = 0,75 + 3,52·T`.
+
+**Nenhum dos termos depende do número de mensagens:**
+- `A` é uma integral no tempo do servidor, e mensagens não a aceleram;
+- o crédito se repõe por tempo, não por mensagem, então mensagens só o dividem;
+- ficar parado não acumula mais que `Cmax`.
+
+Em 10 s, o máximo é 35,95 tiles contra 32 nominais (+12%).
+
+**Demais regras:**
+- **Excesso de correção sem cruzar parede: corta, não recusa.** Mensagens atrasadas e agrupadas por rede ruim viram uma correção suave, não uma punição.
 - **Recusa (parede, tile inválido, salto impossível) e pontos de suspeita:**
-  - o servidor devolve `move.reject {p, d}` com a última posição válida;
+  - o servidor devolve `move.reject {p, d}` com a posição autoritativa;
   - mais de 10 recusas por minuto geram aviso; mais de 30, desconexão e registro.
-  - Cortes **não** contam como suspeita, a menos que sejam sistemáticos (> 50% das mensagens em 30 s).
-- **O caminho do clique também consome crédito:** o servidor só aceita um novo `move.to` partindo da posição que ele mesmo avalia.
-- **Δt usa o relógio do servidor** no início do evento. Nos Workers, `Date.now()` só avança entre operações de I/O, o que basta para o instante de chegada. O relógio do cliente nunca entra na validação.
+  - Cortes **não** contam como suspeita, a menos que sejam sistemáticos (> 50% das âncoras em 30 s).
+- **Alternância entre teclado e clique:**
+  - **clique → teclado:** o servidor avalia a posição no caminho no instante da troca. Essa posição é a origem, e a âncora da mensagem `move.key` é uma correção, que consome crédito;
+  - **teclado → clique:** o A* parte da posição autoritativa, nunca da posição informada pelo cliente;
+  - em nenhum instante há dois movimentos autoritativos somados, e a demonstração acima vale para qualquer sequência de trocas.
+- **O tempo usa o relógio do servidor** no início do evento. Nos Workers, `Date.now()` só avança entre operações de I/O, o que basta para o instante de chegada. O relógio e o `t` do cliente nunca entram na validação.
 
 ## Critérios de validação na P1.0
 
 Medidos com bots e dois navegadores em staging, sob latência simulada de 50, 150 e 250 ms, com *jitter* de ±50 ms. Cada critério tem relatório reproduzível ([qualidade](../quality-strategy.md#7-carga)).
 
-**Fluidez** (trajetória desenhada no cliente remoto × trajetória de origem, amostradas por quadro):
+**Fluidez: trajetórias alinhadas no tempo.**
+
+**Medição:**
+- A trajetória de origem `s(t)` (cliente que anda) e a trajetória desenhada no remoto `r(t)` são registradas por quadro, com um relógio comum: os dois clientes na mesma máquina, com a rede emulada, ou com relógios sincronizados e erro conhecido.
+- **Atraso** `δ*`: o deslocamento temporal que minimiza `Σ |r(t) − s(t − δ)|` (correlação cruzada). Ele mede o **atraso intencional**: latência + ~100 ms de buffer.
+- **Erro de posição:** `e(t) = |r(t) − s(t − δ*)|` com as curvas já alinhadas. Ele mede só a **divergência**, sem confundir atraso com erro. Sem o alinhamento, 100 ms de atraso a 3,2 tiles/s já parecem 0,32 tile de "erro".
 
 | Critério | Meta |
 |---|---|
-| Paradas falsas: o remoto parado ≥ 100 ms enquanto a origem anda em linha reta | 0 por minuto de movimento |
+| Atraso `δ*` | ≤ latência de ida p50 + 100 ms + 30 ms, estável (desvio-padrão ≤ 30 ms) |
+| Erro alinhado durante o movimento (p95) | ≤ 0,15 tile |
+| Erro alinhado máximo, incluindo correções | ≤ 0,40 tile |
+| Paradas falsas: o remoto parado ≥ 100 ms enquanto a origem anda em linha reta (já alinhado) | 0 por minuto de movimento |
 | Saltos: deslocamento por quadro > 2× o esperado a 3,2 tiles/s | ≤ 1 por minuto, e só em correção de recusa |
-| Erro de posição durante o movimento (p95) | ≤ 0,35 tile |
-| Convergência após parar | Erro ≤ 0,1 tile em até 300 ms |
+| Convergência após parar | Erro alinhado ≤ 0,1 tile em até 300 ms |
 | Mensagens recebidas por minuto de teclado contínuo | ≤ 90 (E). Acima disso, o orçamento da [§3](../infrastructure-budget.md#3-cenários-10-20-30-50-e-100-simultâneos) precisa ser refeito |
 
-**Segurança** (testes negativos, todos automatizados):
+**Movimento legítimo:**
+
+| Cenário | Meta |
+|---|---|
+| **60 s de teclado contínuo**, com curvas a cada 2–5 s, nas três latências e com *jitter* ±50 ms | **0 cortes e 0 recusas**; o crédito mínimo observado fica registrado no relatório |
+| 60 s alternando clique e teclado a cada 1–3 s | 0 cortes e 0 recusas |
+| Pico isolado de latência de +200 ms | 0 cortes |
+
+**Testes de propriedade** (unitários, sobre `src/core/motion.ts`, geradores com semente fixa e milhares de casos):
+
+- **Limite:** para qualquer agenda de mensagens (0,1 a 50 por segundo), qualquer mistura de âncoras adversárias (sempre pedindo o máximo à frente, para trás ou para os lados), qualquer sequência de trocas teclado/clique e qualquer janela `[t1, t2]`, vale `D(t1, t2) ≤ 0,75 + 3,52·(t2 − t1) + ε`, com `ε` de ponto flutuante.
+- **Independência da frequência:** para o mesmo cliente adversário, a distância aceita em 10 s com 1, 5, 20 e 50 mensagens por segundo é ≤ 35,95 tiles em todos os casos.
+- **Honestidade:** um cliente honesto simulado com variação de latência ≤ 50 ms entre mensagens consecutivas nunca é cortado.
+- **Parede:** nenhuma posição aceita fica dentro de um tile bloqueado, e nenhum segmento aceito atravessa um.
+
+**Segurança** (testes negativos, todos automatizados, contra staging):
 
 | Ataque | Resultado esperado |
 |---|---|
 | Teleporte (âncora a 5 tiles) | Recusa, sem difusão da posição falsa |
 | Atravessar parede, quina e móvel bloqueante | Recusa |
-| Velocidade 1,5× constante | Corte; deslocamento aceito ≤ `Cmax + k·v·T` em 10 s |
-| **Frequência alta**: 20 mensagens/s, cada uma com +0,3 tile | Distância aceita em 10 s ≤ 35,95 tiles (igual à de quem envia 1/s) |
-| Rajada após 5 s parado | Ganho ≤ `Cmax` |
+| Velocidade 1,5× constante | Cortes; deslocamento aceito ≤ `0,75 + 3,52·T` |
+| **Frequência alta**: 20 mensagens/s, cada uma pedindo +0,3 tile além da posição autoritativa | Distância aceita em 10 s ≤ 35,95 tiles (igual à de quem envia 1/s) |
+| **Alternância rápida teclado/clique** (a cada 100–200 ms), com âncoras adiantadas | Distância aceita ≤ `0,75 + 3,52·T`; nenhum ganho por troca |
+| Rajada após 5 s parado | Ganho ≤ `Cmax` = 0,75 tile |
 | Âncora com `t` do cliente adulterado | Sem efeito (só o relógio do servidor conta) |
 | Retomada de posição falsa após reconexão | Ignorada ([arquitetura §4](../architecture.md#reconexão)) |
 
@@ -115,6 +179,6 @@ Medidos com bots e dois navegadores em staging, sob latência simulada de 50, 15
 - **Nenhum *tick* e nenhum timer:** a sala permanece elegível à hibernação entre eventos.
 - **O custo cresce com a atividade, não com o número de pessoas paradas.**
 - **A* no servidor por clique:** ~11 ms em 128×128 sem otimização (D8). A Resenha tem 14×11, então o custo é desprezível.
-- **Folga máxima: 10% de velocidade + `Cmax` de vantagem pontual.** É um risco aceito para um mundo social, sem competição por posição. Rever se surgirem minijogos com disputa.
-- **`src/core/motion.ts` passa a concentrar regras críticas:** avaliação sob demanda, orçamento de deslocamento, validação de segmento. Exige testes de propriedade (a garantia acima, com geradores de semente fixa).
+- **Folga máxima: 0,32 tile/s de correção (10% de `v`) + `Cmax` = 0,75 tile de vantagem pontual.** É um risco aceito para um mundo social, sem competição por posição. Rever se surgirem minijogos com disputa.
+- **`src/core/motion.ts` passa a concentrar regras críticas:** avaliação sob demanda (deslocamento autoritativo), crédito de correção, validação de segmento. Exige os testes de propriedade acima.
 - **Avatares não colidem entre si** (D9). Isso continua assim: não há disputa de espaço, só de assentos.

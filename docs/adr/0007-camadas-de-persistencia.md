@@ -7,7 +7,7 @@
 | Camada | Duração | Conteúdo | Custo |
 |---|---|---|---|
 | **Memória do DO** | Até hibernar (~10 s sem eventos) | Índices derivados (ocupação de assentos, mapa de colisão da sala construído com `buildRoom`), cache de bloqueios | Zero; reconstruída no construtor |
-| **Anexo do WebSocket** (≤ 16 KB) | Enquanto a conexão existir; sobrevive à hibernação | Identidade verificada, nome, aparência, movimento (âncora, intenção ou caminho, `t0`), crédito de deslocamento, assento, *buckets* de limite, marco de idempotência `{cs, lastQ}`, **chat recente do próprio usuário** (até ~40 mensagens) | Zero em linhas; CPU de serialização |
+| **Anexo do WebSocket** (≤ 16 KB) | Enquanto a conexão existir; sobrevive à hibernação | Identidade verificada, nome, aparência, movimento (âncora, intenção ou caminho, `t0`), crédito de correção, assento, *buckets* de limite, marco de idempotência `{cs, lastQ}`, **chat recente do próprio usuário** (até ~40 mensagens) | Zero em linhas; CPU de serialização |
 | **SQLite do DO** | Persistente, por sala | Chat da sala e marco de idempotência `{cs, lastQ}` **ao fechar cada conexão**, na mesma linha (chat: retenção de 72 h; marco: consultado por 5 min), silenciamentos e expulsões temporárias da sala | Linhas gravadas: 2 por conexão (gravação + exclusão), × índice |
 | **D1** | Persistente, global | Usuários, identidades, sessões (*hash*), aparência salva, amizades, bloqueios, denúncias com contexto, ações de moderação, auditoria, `usage_daily`, presença, registros de acesso (se exigidos) | 3 gravações por sessão + 3 por conexão, × índice ([orçamento §2.2](../infrastructure-budget.md#22-mensagens-duração-e-gravações)) |
 
