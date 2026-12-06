@@ -1,0 +1,94 @@
+{
+  "kind": "STAGING (Cloudflare)",
+  "startedAt": "2026-12-06T16:25:38.413Z",
+  "wallSeconds": 902,
+  "reconnects": 0,
+  "clean": true,
+  "params": {
+    "bots": 10,
+    "seconds": 900,
+    "moveShare": 0.5,
+    "latency": 0,
+    "jitter": 0,
+    "seed": 1
+  },
+  "elapsed": 901.415272522,
+  "clientOut": {
+    "msgs": 4778,
+    "bytes": 272099
+  },
+  "clientIn": {
+    "msgs": 47295,
+    "bytes": 6736064,
+    "invalid": 0
+  },
+  "perBotPerMin": {
+    "out": 31.803321813920483,
+    "in": 314.8049613205042
+  },
+  "cuts": 0,
+  "rejects": 0,
+  "resyncs": 0,
+  "rateLimited": 0,
+  "moveDeferred": 0,
+  "moveCoalesced": 0,
+  "moveMaxQueueAge": 0,
+  "moveLatency": {
+    "n": 2910,
+    "p50": 50,
+    "p95": 50,
+    "p99": 50,
+    "max": 50,
+    "immediateShare": 1
+  },
+  "welcomes": 10,
+  "opens": 10,
+  "closes": [],
+  "statuses": [
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online"
+  ],
+  "peersSeenAtEnd": {
+    "min": 9,
+    "max": 9
+  },
+  "gaps": 0,
+  "relayMs": {
+    "n": 42461,
+    "p50": 162.44065499998396,
+    "p95": 178.75332499999786,
+    "p99": 181.18234699999448,
+    "max": 793.6459000000032
+  },
+  "selfEchoMs": {
+    "n": 4718,
+    "p50": 162.46751099999528,
+    "p95": 178.59081299998797
+  },
+  "fluidity": {
+    "delta": 210,
+    "deltaStd": 4.714045207910319,
+    "errP95": 0.03409834065841233,
+    "errMax": 0.8656971880357486,
+    "falseStops": 1,
+    "jumpsPerMin": 0,
+    "convergenceMax": 0,
+    "stops": 286
+  },
+  "server": null,
+  "quotaEstimate": {
+    "doRequests": 249,
+    "doRequestsPerHourAtThisLoad": 993,
+    "doRequestsShareOfDaily100k_perHour": 0.99,
+    "doGbSecondsModel": 6.3,
+    "doGbSecondsModelShareOfDaily13k_perHour": 0.19
+  }
+}
