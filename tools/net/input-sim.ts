@@ -4,7 +4,7 @@
 import { evaluate, keyCode, KEY_NONE } from '../../src/core/motion';
 import { motionFromWire } from '../../src/net/protocol';
 import { scene } from '../../server/src/room/factory';
-import { Sim, SimClient, type LinkSpec } from './sim';
+import { latencySummary, Sim, SimClient, type LinkSpec } from './sim';
 
 export const WASD = [keyCode(0, -1), keyCode(-1, 0), keyCode(0, 1), keyCode(1, 0)];
 const DIAG = [keyCode(1, 1), keyCode(-1, -1), keyCode(1, -1), keyCode(-1, 1)];
@@ -16,7 +16,16 @@ export interface InputRun {
   closes: Array<{ code: number; reason: string }>;
   out: number; movePerSec: number; serverMaxMovePerSec: number;
   rateLimited: number; rejects: number; cuts: number; invalidRejects: number;
-  immediate: number; deferred: number; coalesced: number; maxWaitMs: number;
+  immediate: number; deferred: number; coalesced: number;
+  /** Idade máxima da fila ao sair (desde a primeira intenção que esperou, mesmo já substituída). */
+  maxQueueAgeMs: number;
+  /** Latência efetiva input mais recente → aplicado na predição (= resposta visual), em faixas de 50 ms. */
+  latency: ReturnType<typeof latencySummary>;
+  latencyHist: number[];
+  /** Pior latência de um "parar" (soltar → predição parada). */
+  stopMaxLatencyMs: number;
+  /** Inputs substituídos por um mais recente antes de sair (nunca aparecem na tela). */
+  supersededShare: number;
   /** Depois de soltar tudo: posição local × autoritativa × vista pelo observador (tiles). */
   finalDesync: number; observerDesync: number;
   /** Servidor ainda andando 1 s depois do último "parar"? (movimento residual) */
@@ -112,7 +121,10 @@ export function inputRun(o: { kind: InputKind; gapMs: number; link: LinkSpec; se
     kind: o.kind, gapMs: o.gapMs, base: o.link.base, jitter: o.link.jitter, seconds: o.seconds,
     closes: a.closes.filter((c) => c.code !== 1000), out: st.out, movePerSec: +(arrivals.length / o.seconds).toFixed(2), serverMaxMovePerSec: maxWin,
     rateLimited: st.rateLimited, rejects: st.rejects, cuts: st.cuts, invalidRejects: st.rejects - st.cuts,
-    immediate: st.moveImmediate, deferred: st.moveDeferred, coalesced: st.moveCoalesced, maxWaitMs: Math.round(st.moveMaxWait),
+    immediate: st.moveImmediate, deferred: st.moveDeferred, coalesced: st.moveCoalesced,
+    maxQueueAgeMs: Math.round(st.moveMaxQueueAge), latency: latencySummary([st.moveLatencyHist], st.moveImmediate), latencyHist: [...st.moveLatencyHist],
+    stopMaxLatencyMs: Math.round(st.stopMaxLatency),
+    supersededShare: +(1 - st.moveLatencyHist.reduce((x, y) => x + y, 0) / Math.max(1, st.moveImmediate + st.moveDeferred + st.moveCoalesced)).toFixed(3),
     finalDesync: +d(local, auth).toFixed(4), observerDesync: +d(seen, auth).toFixed(4), residualMoving, lostStops,
     observerCloses: b.closes, finalServerStopMs: Math.round(serverStop), finalLocalStopMs: Math.round(localStop),
     log: log.slice(0, 40),

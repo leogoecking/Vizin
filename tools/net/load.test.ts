@@ -52,7 +52,11 @@ test(`carga: ${BOTS} bots × ${MINUTES} min`, async () => {
       token: async (id) => mint(secret, id, Math.floor(Date.now() / 1000) + 86_400),
       log: (l) => console.log(l),
     });
-    after = statsUrl ? await (await fetch(statsUrl)).json() : null;
+    if (statsUrl) {
+      const res2 = await fetch(statsUrl);
+      const text = await res2.text();
+      try { after = JSON.parse(text); } catch { throw new Error(`/api/room/stats ${res2.status}; log do wrangler:\n${srv?.log.filter((l) => /error|Error|exception|Uncaught/.test(l)).slice(-15).join('\n')}`); }
+    }
   } finally {
     await srv?.stop(); // sempre: um servidor órfão contaminaria a próxima rodada
   }
@@ -92,7 +96,7 @@ test(`carga: ${BOTS} bots × ${MINUTES} min`, async () => {
 - Conexões abertas: ${res.opens} · welcomes: ${res.welcomes} · estados no fim: ${[...new Set(res.statuses)].join(', ')} · pares vistos no fim: ${res.peersSeenAtEnd.min}–${res.peersSeenAtEnd.max} (esperado ${BOTS - 1})
 - Mensagens cliente→servidor: ${res.clientOut.msgs} (${res.clientOut.bytes} B) · servidor→clientes: ${res.clientIn.msgs} (${res.clientIn.bytes} B) · inválidas: ${res.clientIn.invalid}
 - Por bot por minuto: ${res.perBotPerMin.out.toFixed(1)} enviadas, ${res.perBotPerMin.in.toFixed(1)} recebidas
-- Entrada: ${PATTERN === 'spam' ? `rápida (ação a cada ~${SPAM_GAP} ms)` : 'normal'}${UNTHROTTLED ? ' · **sem controle de frequência (reprodução do achado)**' : ''} · fechamentos: ${res.closes.join(', ') || 'nenhum'} · rate_limited: ${res.rateLimited} · intenções adiadas/consolidadas: ${res.moveDeferred}/${res.moveCoalesced} · maior espera: ${Math.round(res.moveMaxWait)} ms
+- Entrada: ${PATTERN === 'spam' ? `rápida (ação a cada ~${SPAM_GAP} ms)` : 'normal'}${UNTHROTTLED ? ' · **sem controle de frequência (reprodução do achado)**' : ''} · fechamentos: ${res.closes.join(', ') || 'nenhum'} · rate_limited: ${res.rateLimited} · intenções adiadas/consolidadas: ${res.moveDeferred}/${res.moveCoalesced} · idade máx. da fila: ${Math.round(res.moveMaxQueueAge)} ms · latência efetiva input→tela p50/p95/p99/máx: ${res.moveLatency.p50}/${res.moveLatency.p95}/${res.moveLatency.p99}/${res.moveLatency.max} ms (imediatas ${(res.moveLatency.immediateShare * 100).toFixed(1)}%)
 - Cortes: ${res.cuts} · recusas: ${res.rejects} · resyncs: ${res.resyncs} · lacunas de sequência: ${res.gaps}
 - Latência origem→observador (movimento): p50 ${res.relayMs.p50?.toFixed(1)} ms · p95 ${res.relayMs.p95?.toFixed(1)} ms · p99 ${res.relayMs.p99?.toFixed(1)} ms · máx ${res.relayMs.max?.toFixed(1)} ms (n = ${res.relayMs.n})
 - Eco do próprio movimento: p50 ${res.selfEchoMs.p50?.toFixed(1)} ms · p95 ${res.selfEchoMs.p95?.toFixed(1)} ms

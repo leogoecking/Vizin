@@ -5,6 +5,7 @@
 import { test } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { inputRun, type InputKind, type InputRun } from './input-sim';
+import { keyboardScript, latencySummary, mixedScript, twoClients } from './sim';
 
 const KINDS: Array<[InputKind, number]> = [['wasd', 120], ['taps', 120], ['clicks', 200], ['mixed', 120]];
 
@@ -37,12 +38,23 @@ test('entrada rápida: antes × depois', () => {
       maxObserverDesync: max((r) => (Number.isFinite(r.observerDesync) ? r.observerDesync : 99)),
       maxMovePerSec: max((r) => r.movePerSec),
       maxServerMovePerSecWindow: max((r) => r.serverMaxMovePerSec),
-      maxWaitMs: max((r) => r.maxWaitMs),
+      // idade da fila ≠ resposta visual: a primeira mede quanto uma intenção antiga esperou antes de
+      // ser substituída; a segunda, do input MAIS RECENTE até ele aparecer na predição
+      maxQueueAgeMs: max((r) => r.maxQueueAgeMs),
+      visualLatency: latencySummary(rs.map((r) => r.latencyHist), rs.reduce((a, r) => a + r.immediate, 0)),
+      stopMaxLatencyMs: max((r) => r.stopMaxLatencyMs),
+      supersededShare: +(rs.reduce((a, r) => a + r.supersededShare * (r.immediate + r.deferred + r.coalesced), 0) / Math.max(1, rs.reduce((a, r) => a + r.immediate + r.deferred + r.coalesced, 0))).toFixed(3),
       maxFinalLocalStopMs: max((r) => r.finalLocalStopMs),
       deferredShare: +(rs.reduce((a, r) => a + r.deferred, 0) / Math.max(1, rs.reduce((a, r) => a + r.deferred + r.immediate, 0))).toFixed(3),
     };
   };
-  const summary = { kind: 'LOCAL (simulação determinística; RoomCore + NetSession reais; rede simulada)', antes: sum('antes'), depois: sum('depois') };
+  // jogo normal (roteiros de fluidez da P1.0): a resposta visual deve continuar 100% imediata
+  const normal = [];
+  for (const [name, script] of [['teclado', keyboardScript], ['teclado+clique', mixedScript]] as const) for (const base of [50, 150, 250]) {
+    const r = twoClients({ seconds: 60, link: { base, jitter: 50 }, script, seed: base + name.length });
+    normal.push({ script: name, base, ...latencySummary([r.a.session.stats.moveLatencyHist], r.a.session.stats.moveImmediate), deferred: r.a.session.stats.moveDeferred });
+  }
+  const summary = { kind: 'LOCAL (simulação determinística; RoomCore + NetSession reais; rede simulada)', antes: sum('antes'), depois: sum('depois'), jogoNormal: normal };
   mkdirSync('docs/evidence/p1.0', { recursive: true });
   writeFileSync('docs/evidence/p1.0/input-sim.json', JSON.stringify({ summary, rows }, null, 2) + '\n');
   console.log(JSON.stringify(summary, null, 2));

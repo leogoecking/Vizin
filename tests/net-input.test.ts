@@ -191,3 +191,115 @@ describe('clientes maliciosos continuam barrados (servidor inalterado)', () => {
     expect(r.closes.map((c) => c.code)).toContain(CLOSE.rate_limited);
   });
 });
+
+// ---------- revisão do PR #8: parar durante o backoff, fichas esgotadas, âncora × parada ----------
+
+describe('parar nunca espera o backoff; fichas esgotadas; âncora concorrente', () => {
+  const lastMove = (ms: ClientMsg[]) => ms[ms.length - 1] as Extract<ClientMsg, { t: 'move.key' }>;
+
+  it('soltar durante o backoff (rate_limited injetado, espera de até 10 s): parar sai ≥ 400 ms após o aviso, não no fim da espera', () => {
+    const { sim, c, sent } = oneClient();
+    sim.at(1000, () => c.session.key(WASD[3]));
+    sim.run(1500);
+    // 5 avisos seguidos: a espera chega a 0,8·2⁴ = 12,8 s → teto de 10 s
+    for (let i = 0; i < 5; i++) sim.at(2000 + i * 10, () => c.session.onText(encode({ t: 'error', code: 'rate_limited', re: 'move.key' })));
+    sim.at(2100, () => c.session.key(KEY_NONE)); // solta logo depois do último aviso (2040)
+    sim.at(2200, () => c.session.key(WASD[0])); // aperta outra (mudança: continua bloqueada pela espera)
+    sim.at(2250, () => c.session.key(KEY_NONE)); // e solta de novo antes de sair
+    sim.run(2400);
+    expect(c.session.self!.predictor.eval(sim.t).moving).toBe(true); // ainda sem ficha (zerada no aviso)
+    sim.run(2600);
+    // 2040 + 400 ms de reposição = 2440: o parar saiu (e chega ao servidor 40 ms depois)
+    const stopAt = sent.find((s) => s.t > 2000 && (s.m as { d?: number }).d === KEY_NONE)!.t - 40;
+    expect(stopAt).toBeGreaterThanOrEqual(2440);
+    expect(stopAt).toBeLessThanOrEqual(2440 + 17);
+    expect(c.session.self!.predictor.eval(sim.t).moving).toBe(false);
+    expect(c.session.stats.stopMaxLatency).toBeLessThanOrEqual(350); // soltou em 2250 (o 2º soltar)
+    // nada além do parar durante a espera (nem a troca, nem âncoras, nem a reconciliação)
+    expect(sent.filter((s) => s.t > 2000 && s.t < 12_000).map((s) => (s.m as { d: number }).d)).toEqual([KEY_NONE]);
+  });
+
+  /** Servidor com `move` temporariamente alterado (só no teste) para produzir rate_limited reais. */
+  function realLimited(limit: { rate: number; burst: number }) {
+    const saved = { ...LIMITS.move };
+    LIMITS.move.rate = limit.rate; LIMITS.move.burst = limit.burst;
+    const sim = new Sim(4);
+    const c = new SimClient(sim, 'alice', { base: 50, jitter: 0 }, 4);
+    let limitedAt = -1;
+    const orig = c.session.onText.bind(c.session);
+    c.session.onText = (t: string) => { if (limitedAt < 0 && t.includes('rate_limited')) limitedAt = sim.t; orig(t); };
+    sim.at(0, () => c.connect());
+    for (let t = 0; t < 40_000; t += 1000 / 60) sim.at(t, () => c.frame());
+    for (let i = 0; i < 6; i++) sim.at(1000 + i * 30, () => c.session.key(WASD[i % 4])); // rajada até recusar
+    sim.run(1400);
+    const att = () => sim.room.conns.find((x) => !x.closed && x.att.id === 'alice')!.att;
+    return { sim, c, limitedAt, att, restore: () => { LIMITS.move.rate = saved.rate; LIMITS.move.burst = saved.burst; } };
+  }
+
+  it('rate_limited real (servidor com a taxa do contrato, rajada menor): soltar no backoff para em ≤ 400 ms e o parar não é recusado', () => {
+    const r = realLimited({ rate: LIMITS.move.rate, burst: 2 });
+    try {
+      expect(r.limitedAt).toBeGreaterThan(0);
+      const n = r.c.session.stats.rateLimited;
+      r.sim.at(r.limitedAt + 20, () => r.c.session.key(KEY_NONE));
+      r.sim.run(r.limitedAt + 2000);
+      expect(r.att().m!.k).toBe('i'); // o servidor aceitou o parar
+      expect(r.c.session.stats.stopMaxLatency).toBeLessThanOrEqual(400);
+      expect(r.c.session.stats.rateLimited).toBe(n); // nenhum rate_limited causado pelo parar
+      expect(r.c.closes).toEqual([]);
+    } finally { r.restore(); }
+  });
+
+  it('servidor mais restrito que o contrato (0,3/s): o parar antecipado vale uma vez; depois, espera exponencial — sem ciclo', () => {
+    const r = realLimited({ rate: 0.3, burst: 2 });
+    try {
+      const n = r.c.session.stats.rateLimited;
+      r.sim.at(r.limitedAt + 20, () => r.c.session.key(KEY_NONE));
+      r.sim.run(40_000);
+      expect(r.att().m!.k).toBe('i'); // acaba parado no servidor
+      // no máximo o próprio parar antecipado é recusado; sem a regra de "uma vez", ~1 a cada 400 ms (7 aqui)
+      expect(r.c.session.stats.rateLimited - n).toBeLessThanOrEqual(1);
+      expect(r.c.closes).toEqual([]);
+    } finally { r.restore(); }
+  });
+
+  it('fichas esgotadas: parar usa a reserva; com 0 fichas espera a reposição (≤ 400 ms), nunca o backoff', () => {
+    const { sim, c, sent } = oneClient();
+    sim.at(1000, () => { for (let i = 0; i < 4; i++) c.session.key(WASD[i]); }); // 5 → 1 ficha
+    sim.at(1001, () => c.session.key(KEY_NONE)); // reserva: sai na hora (0 fichas)
+    sim.at(1002, () => c.session.key(WASD[1])); // sem ficha: espera
+    sim.at(1003, () => c.session.key(KEY_NONE)); // volta ao estado atual (parado): fila esvazia, nada sai
+    sim.run(1100);
+    expect(c.session.queuedIntent).toBeNull();
+    expect(c.session.self!.predictor.eval(sim.t).moving).toBe(false);
+    expect(c.session.stats.stopMaxLatency).toBe(0);
+    sim.at(1200, () => c.session.key(WASD[2])); // segura: sai quando houver 2 fichas (~1800)
+    sim.run(1900);
+    expect(lastMove(sent.map((s) => s.m))).toMatchObject({ d: WASD[2] });
+    sim.at(1905, () => c.session.key(KEY_NONE)); // ~1 ficha: parar sai na hora
+    sim.run(2100);
+    expect(lastMove(sent.map((s) => s.m))).toMatchObject({ d: KEY_NONE });
+    expect(c.session.stats.stopMaxLatency).toBe(0);
+    // latência efetiva da troca segurada ≈ 600 ms; idade da fila (desde 1002, já substituída) maior
+    expect(c.session.stats.moveMaxLatency).toBeGreaterThan(500);
+    expect(c.session.stats.moveMaxLatency).toBeLessThan(700);
+  });
+
+  it('reancoragem concorrente com uma parada: soltar no quadro da âncora (± 2 quadros) — sai só o parar, na hora, e nenhuma âncora depois', () => {
+    const { sim, c, sent } = oneClient();
+    const F = 1000 / 60;
+    for (let k = 0; k < 24; k++) {
+      const T = 1000 + k * 1700;
+      // segura D, gasta fichas com trocas rápidas terminando em D (a âncora vence 1 s depois da última)
+      sim.at(T, () => { c.session.key(WASD[0]); c.session.key(WASD[1]); c.session.key(WASD[3]); });
+      sim.at(T + 1000 + ((k % 5) - 2) * F, () => c.session.key(KEY_NONE));
+    }
+    sim.run(1000 + 24 * 1700 + 500);
+    expect(c.session.stats.stopMaxLatency).toBeLessThanOrEqual(400);
+    expect(c.session.stats.rateLimited).toBe(0);
+    // depois de cada parar, a mensagem seguinte nunca é uma âncora de movimento (d ≠ parado) antes de nova tecla
+    const ds = sent.map((s) => (s.m as { d: number }).d);
+    for (let i = 0; i + 1 < ds.length; i++) if (ds[i] === KEY_NONE) expect(ds[i + 1]).toBe(WASD[0]);
+    expect(c.session.self!.predictor.eval(sim.t).moving).toBe(false);
+  });
+});

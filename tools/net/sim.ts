@@ -6,7 +6,7 @@
 import type { Vec2 } from '../../src/core/iso';
 import { keyCode, KEY_NONE } from '../../src/core/motion';
 import { CONTENT_HASH } from '../../src/net/content';
-import { NetSession } from '../../src/net/session';
+import { LATENCY_BIN_MS, NetSession } from '../../src/net/session';
 import { MemoryRoom, type MemoryConn } from '../../server/src/room/memory';
 import { scene } from '../../server/src/room/factory';
 
@@ -297,4 +297,25 @@ export function twoClients(opts: { seconds: number; link: LinkSpec; script: () =
     msgsPerMin: (a.session.stats.out) / movingMinutes,
     selfCorrections: a.session.self?.predictor.stats,
   };
+}
+
+/**
+ * Resumo do histograma de latência efetiva (input → aplicado na predição) do controle de
+ * frequência: percentis como limite superior da faixa de 50 ms ("≤ X ms"); `immediate` = enviadas
+ * no mesmo instante do input (0 ms).
+ */
+export function latencySummary(hists: number[][], immediate: number) {
+  const bins = hists[0]?.length ?? 0;
+  const h = new Array<number>(bins).fill(0);
+  for (const x of hists) x.forEach((v, i) => { h[i] += v; });
+  const n = h.reduce((a, b) => a + b, 0);
+  const pct = (q: number) => {
+    if (!n) return 0;
+    let acc = 0;
+    for (let i = 0; i < bins; i++) { acc += h[i]; if (acc >= q * n) return (i + 1) * LATENCY_BIN_MS; }
+    return bins * LATENCY_BIN_MS;
+  };
+  let maxBin = -1;
+  h.forEach((v, i) => { if (v) maxBin = i; });
+  return { n, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), max: (maxBin + 1) * LATENCY_BIN_MS, immediateShare: n ? +(immediate / n).toFixed(3) : 1 };
 }

@@ -10,7 +10,7 @@ import { CONTENT_HASH } from '../../src/net/content';
 import { NetSession, newClientSession } from '../../src/net/session';
 import { WsTransport, type WsLike } from '../../src/net/transport';
 import { scene } from '../../server/src/room/factory';
-import { fluidity, rng, type Sample } from './sim';
+import { fluidity, latencySummary, rng, type Sample } from './sim';
 
 export interface FleetOptions {
   url: string;
@@ -218,7 +218,8 @@ export async function runFleet(opt: FleetOptions) {
     perBotPerMin: { out: sum((b) => b.session.stats.out) / opt.bots / (elapsed / 60), in: sum((b) => b.session.stats.in) / opt.bots / (elapsed / 60) },
     cuts: sum((b) => b.session.stats.cuts), rejects: sum((b) => b.session.stats.rejects), resyncs: sum((b) => b.session.stats.resyncs),
     rateLimited: sum((b) => b.session.stats.rateLimited), moveDeferred: sum((b) => b.session.stats.moveDeferred), moveCoalesced: sum((b) => b.session.stats.moveCoalesced),
-    moveMaxWait: bots.reduce((a, b) => Math.max(a, b.session.stats.moveMaxWait), 0),
+    moveMaxQueueAge: bots.reduce((a, b) => Math.max(a, b.session.stats.moveMaxQueueAge), 0),
+    moveLatency: latencySummary(bots.map((b) => b.session.stats.moveLatencyHist), sum((b) => b.session.stats.moveImmediate)),
     welcomes: sum((b) => b.session.stats.welcomes), opens: sum((b) => b.transport.stats.opens),
     closes: bots.flatMap((b) => b.transport.stats.closes.map((c) => c.code)),
     statuses,
