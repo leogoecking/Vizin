@@ -1,0 +1,114 @@
+{
+  "kind": "STAGING (Cloudflare)",
+  "startedAt": "2026-12-06T16:51:54.321Z",
+  "wallSeconds": 903,
+  "reconnects": 0,
+  "clean": true,
+  "params": {
+    "bots": 30,
+    "seconds": 900,
+    "moveShare": 0.5,
+    "latency": 0,
+    "jitter": 0,
+    "seed": 1
+  },
+  "elapsed": 900.844754804,
+  "clientOut": {
+    "msgs": 13989,
+    "bytes": 796587
+  },
+  "clientIn": {
+    "msgs": 414914,
+    "bytes": 59407562,
+    "invalid": 0
+  },
+  "perBotPerMin": {
+    "out": 31.057515571689457,
+    "in": 921.1664890922839
+  },
+  "cuts": 0,
+  "rejects": 0,
+  "resyncs": 0,
+  "rateLimited": 0,
+  "moveDeferred": 2,
+  "moveCoalesced": 0,
+  "moveMaxQueueAge": 161.458861000021,
+  "moveLatency": {
+    "n": 8548,
+    "p50": 50,
+    "p95": 50,
+    "p99": 50,
+    "max": 50,
+    "immediateShare": 1
+  },
+  "welcomes": 30,
+  "opens": 30,
+  "closes": [],
+  "statuses": [
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online"
+  ],
+  "peersSeenAtEnd": {
+    "min": 29,
+    "max": 29
+  },
+  "gaps": 0,
+  "relayMs": {
+    "n": 400459,
+    "p50": 161.60562300001038,
+    "p95": 176.61046900000656,
+    "p99": 184.61707999999635,
+    "max": 846.3478959999047
+  },
+  "selfEchoMs": {
+    "n": 13809,
+    "p50": 161.60638500002096,
+    "p95": 176.2504440000048
+  },
+  "fluidity": {
+    "delta": 200,
+    "deltaStd": 9.008517570767676,
+    "errP95": 0.04496713391725302,
+    "errMax": 0.470956312544192,
+    "falseStops": 0,
+    "jumpsPerMin": 0,
+    "convergenceMax": 0,
+    "stops": 254
+  },
+  "server": null,
+  "quotaEstimate": {
+    "doRequests": 729,
+    "doRequestsPerHourAtThisLoad": 2910,
+    "doRequestsShareOfDaily100k_perHour": 2.91,
+    "doGbSecondsModel": 20.21,
+    "doGbSecondsModelShareOfDaily13k_perHour": 0.62
+  }
+}

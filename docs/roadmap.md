@@ -52,8 +52,10 @@ flowchart TD
 
 **Fora:** autenticação, D1, chat, idempotência de chat (só o contrato é testado com mensagens sintéticas), polimento visual.
 
-**Critérios de saída:** (situação de cada um, com rótulos LOCAL / SIMULAÇÃO / ESTIMATIVA / BLOQUEADO, em [p1.0-multiplayer-poc.md §4](p1.0-multiplayer-poc.md#4-critérios-de-saída-da-p10); as caixas só são marcadas com evidência em staging e aprovação do proprietário)
-- [ ] Dois navegadores em redes diferentes se veem andar (clique e teclado).
+**Situação (2026-12-06): encerrada com GO com ressalvas** ([decisão](p1.0-multiplayer-poc.md#7-recomendação-go-com-ressalvas), [pendências](p1.0-multiplayer-poc.md#10-encerramento-da-p10)). Os critérios abaixo **não foram alterados**. Uma caixa só é marcada com evidência suficiente: STAGING para o que exige staging, ou LOCAL/SIMULAÇÃO para o que não exige. O que não foi atendido ou não tem evidência fica desmarcado, com a anotação.
+
+**Critérios de saída:** (situação de cada um, com rótulos STAGING / LOCAL / SIMULAÇÃO / ESTIMATIVA / PENDENTE, em [p1.0-multiplayer-poc.md §4](p1.0-multiplayer-poc.md#4-critérios-de-saída-da-p10))
+- [ ] Dois navegadores em redes diferentes se veem andar (clique e teclado). *PENDENTE: dois navegadores homologados no staging, sem registro de redes diferentes.*
 - [ ] **Fluidez**, medida por **trajetórias alinhadas no tempo**: o atraso intencional `δ*` é estimado por correlação cruzada e separado do erro de posição. Critérios da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10) com 50, 150 e 250 ms de latência e ±50 ms de *jitter*:
   - atraso `δ*` ≤ latência completa origem→observador + 130 ms (ADR-0004 rev. 1.3, F2), medido após 10 s de aquecimento, reportado à parte (F3);
   - erro alinhado p95 ≤ 0,15 tile e máximo ≤ 0,40 tile;
@@ -62,16 +64,18 @@ flowchart TD
   - convergência ≤ 300 ms.
 
   Se E reprovar, o plano B é medido e escolhido por esses números.
-- [ ] **Movimento legítimo:**
-  - [ ] 60 s de teclado contínuo, com curvas, nas três latências → **0 cortes e 0 recusas**;
-  - [ ] 60 s alternando teclado e clique → 0 cortes e 0 recusas;
-  - [ ] pico isolado de +200 ms → 0 recusas, ≤ 2 cortes pequenos (≤ 0,25 tile) suavizados, 0 saltos (ADR-0004 rev. 1.3, F1 opção A);
-  - [ ] reconexões e substituições não recarregam o crédito; corte e quantização seguem a rota validada (rev. 1.3).
-- [ ] **Testes de propriedade** do limite de deslocamento em `src/core/motion.ts`:
-  - [ ] `D ≤ 0,75 + 3,52·T` para qualquer agenda de mensagens, âncora adversária, troca de modo e janela;
-  - [ ] independência da frequência (1, 5, 20 e 50 msg/s);
-  - [ ] cliente honesto nunca cortado.
-- [ ] **Testes negativos de movimento** (automatizados, contra staging):
+
+  *Ressalva: SIMULAÇÃO 180/180. STAGING: erro p95 e δ\* atendem, mas o erro máximo foi 0,866 / 0,471 tile (> 0,40) e houve 1 parada falsa (10 bots). Não atendido em staging.*
+- [x] **Movimento legítimo:** *(SIMULAÇÃO nas três latências; STAGING, 10 e 30 bots × 15 min: 0 cortes e 0 recusas)*
+  - [x] 60 s de teclado contínuo, com curvas, nas três latências → **0 cortes e 0 recusas**;
+  - [x] 60 s alternando teclado e clique → 0 cortes e 0 recusas;
+  - [x] pico isolado de +200 ms → 0 recusas, ≤ 2 cortes pequenos (≤ 0,25 tile) suavizados, 0 saltos (ADR-0004 rev. 1.3, F1 opção A);
+  - [x] reconexões e substituições não recarregam o crédito; corte e quantização seguem a rota validada (rev. 1.3).
+- [x] **Testes de propriedade** do limite de deslocamento em `src/core/motion.ts`:
+  - [x] `D ≤ 0,75 + 3,52·T` para qualquer agenda de mensagens, âncora adversária, troca de modo e janela;
+  - [x] independência da frequência (1, 5, 20 e 50 msg/s);
+  - [x] cliente honesto nunca cortado. *(LOCAL/SIMULAÇÃO; STAGING: 10 e 30 bots × 15 min, 0 cortes e 0 recusas)*
+- [ ] **Testes negativos de movimento** (automatizados, contra staging): *PENDENTE contra staging; todos aprovados em LOCAL contra o `RoomCore` real.*
   - [ ] teleporte, parede, quina e móvel → recusa sem difusão;
   - [ ] velocidade 1,5× → corte;
   - [ ] 20 mensagens/s com +0,3 tile cada → distância aceita em 10 s ≤ 35,95 tiles;
@@ -80,37 +84,37 @@ flowchart TD
   - [ ] `t` do cliente adulterado → sem efeito;
   - [ ] mais de 30 recusas/min → desconexão.
 - [ ] **Testes negativos de reconexão:**
-  - [ ] `resume` com posição falsa → ignorado (*spawn* ou posição guardada pelo servidor);
-  - [ ] duas conexões da mesma identidade → a antiga fecha com 4002;
-  - [ ] `proto` fora do intervalo → 4001;
-  - [ ] mensagem antes do `hello` → recusa;
-  - [ ] `resync` acima do limite → recusa;
-  - [ ] queda de 20 s → reconexão automática com *snapshot* correto;
-  - [ ] deploy durante a sessão → todos os bots reconectam em < 60 s sem estado inconsistente.
+  - [x] `resume` com posição falsa → ignorado (*spawn* ou posição guardada pelo servidor);
+  - [x] duas conexões da mesma identidade → a antiga fecha com 4002;
+  - [x] `proto` fora do intervalo → 4001;
+  - [x] mensagem antes do `hello` → recusa;
+  - [x] `resync` acima do limite → recusa;
+  - [x] queda de 20 s → reconexão automática com *snapshot* correto; *(LOCAL; STAGING: reconexão automática com posição preservada)*
+  - [ ] deploy durante a sessão → todos os bots reconectam em < 60 s sem estado inconsistente. *PENDENTE em staging (LOCAL: reinício do workerd).*
   - Marco `cs/lastQ` com mensagens sintéticas:
-    - [ ] mensagem repetida com `q ≤ lastQ` → descartada;
-    - [ ] marco ausente → `lastQ = null`.
-- [ ] **Testes de hibernação** (em staging; a hibernação não acontece no ambiente local):
+    - [x] mensagem repetida com `q ≤ lastQ` → descartada;
+    - [x] marco ausente → `lastQ = null`.
+- [ ] **Testes de hibernação** (em staging; a hibernação não acontece no ambiente local): *Parcial: `room_wake` com dois sockets no staging (reativação após ociosidade). Os itens abaixo seguem PENDENTES por falta de registro; os timers estão cobertos pelo teste estático.*
   - [ ] sala ociosa por 30 s fica sem duração cobrada no Analytics;
   - [ ] a mensagem seguinte é processada com posições, movimento em curso e crédito de correção intactos (reconstruídos dos anexos);
   - [ ] a época nova gera `snapshot {rs: 0}` antes do primeiro evento de estado;
   - [ ] *heartbeat* por auto-resposta não acorda a sala (sem invocação no Analytics);
   - [ ] o código do DO não agenda timers (teste estático + verificação de duração).
 - [ ] **Acesso não autorizado ao staging:**
-  - [ ] *upgrade* sem token/Access → 401/403 no Worker, **sem acordar o DO** (requisições de DO inalteradas no Analytics);
-  - [ ] token inválido ou expirado → 401/403;
-  - [ ] `Origin` fora da lista → 403;
+  - [ ] *upgrade* sem token/Access → 401/403 no Worker, **sem acordar o DO** (requisições de DO inalteradas no Analytics); *Parcial: STAGING 426 sem* upgrade *e 401 sem token; "requisições de DO inalteradas" não registrado.*
+  - [x] token inválido ou expirado → 401/403; *(STAGING: token inválido 401; expirado: LOCAL)*
+  - [x] `Origin` fora da lista → 403; *(STAGING)*
   - [ ] cabeçalho `X-Vz-Identity` forjado pelo cliente → ignorado/sobrescrito;
   - [ ] o DO não é alcançável por nenhuma rota pública;
   - [ ] o token de staging não aparece no bundle do cliente nem nos logs.
 - [ ] Medições:
-  - [ ] CPU e duração por mensagem;
-  - [ ] tempo do construtor;
-  - [ ] latência p50/p95 de repasse a partir do Brasil;
-  - [ ] bytes de *snapshot* e de anexo;
-  - [ ] consumo real de 10 e 30 bots por 15 min, comparado ao modelo.
-- [ ] O [orçamento](infrastructure-budget.md) é atualizado com os valores medidos (o `ASSUMPTIONS` do modelo).
-- [ ] **Decisão go/no-go** do proprietário sobre a stack ([ADR-0002](adr/0002-cloudflare-workers-do-d1.md)), com as medições em mãos.
+  - [x] CPU e duração por mensagem; *(STAGING: CPU p50 0,64 ms, p99 1,51 ms por invocação; duração acumulada 3,17 GB-s, sem recorte por mensagem)*
+  - [ ] tempo do construtor; *Só ESTIMATIVA local (1,06 ms).*
+  - [x] latência p50/p95 de repasse a partir do Brasil; *(STAGING: p95 178,8 / 176,6 ms. **Medido, mas acima da meta de 150 ms do CA-10**: ressalva)*
+  - [x] bytes de *snapshot* e de anexo; *(LOCAL; definidos pelo código publicado)*
+  - [x] consumo real de 10 e 30 bots por 15 min, comparado ao modelo. *(STAGING: 2,91%/h com 30 → 34,92% em 12 h; faturamento sem confirmação específica: pendente)*
+- [x] O [orçamento](infrastructure-budget.md) é atualizado com os valores medidos (o `ASSUMPTIONS` do modelo).
+- [x] **Decisão go/no-go** do proprietário sobre a stack ([ADR-0002](adr/0002-cloudflare-workers-do-d1.md)), com as medições em mãos. **GO com ressalvas, 2026-12-06.**
 
 **Depende de:** aprovação da arquitetura; conta Cloudflare no plano gratuito (👤).
 

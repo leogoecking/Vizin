@@ -22,7 +22,7 @@ A direção completa está no [Art Bible](docs/art-bible.md).
 | **P0.3** Avatar Customization System | Concluída: [registro e evidências](docs/p0.3-avatar-customization.md) |
 | **P0.4** World Foundation: A Resenha | Concluída: [registro e evidências](docs/p0.4-world-foundation.md) · [formato de salas](docs/world-format.md) |
 | **P0.5** Product Definition & Architecture | Concluída, **aguardando revisão do proprietário**: [registro e decisões pendentes](docs/p0.5-product-architecture.md) |
-| **P1.0** Multiplayer Proof of Concept | PoC funcional local; staging preparado em `https://colai.vizin.workers.dev`, **não publicado** (depende do proprietário); go/no-go pendente: [registro, critérios e evidências](docs/p1.0-multiplayer-poc.md) |
+| **P1.0** Multiplayer Proof of Concept | **Encerrada com GO com ressalvas** (2026-12-06). Staging publicado em `https://colai.vizin.workers.dev` (plano Free, 25 jogadores por sala); ressalvas de latência p95 (~177 ms > 150 ms) e de fluidez em staging, e pendências abertas: [registro, critérios e evidências](docs/p1.0-multiplayer-poc.md), [evidências](docs/evidence/p1.0/README.md) |
 
 Este é um protótipo técnico. O modo offline continua o padrão; o multiplayer experimental só liga com `?net=staging` e um link de convite. Ainda não há contas nem chat. A aparência do avatar fica salva só no navegador.
 

@@ -1,6 +1,14 @@
 # ADR-0002 — Cloudflare Workers, Static Assets, Durable Objects (SQLite) e D1 no plano gratuito
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Fase:** P0.5
+**Situação:** Proposta (GO com ressalvas da P1.0 registrado abaixo; a aceitação formal fica com o proprietário, e o D1 ainda não foi exercitado) · **Data:** 2026-12-05 · **Fase:** P0.5
+
+> **Decisão do proprietário no encerramento da P1.0 (2026-12-06): GO com ressalvas.** A stack foi publicada em staging (`colai.vizin.workers.dev`, plano Free). Lá houve cargas de 10 e 30 bots × 15 min sem desconexões, recusas ou `rate_limited`, CPU p50 0,64 ms e p99 1,51 ms, e consumo de 34,92% das requisições de DO para 30 jogadores × 12 h. Ressalvas:
+> - latência p95 de 176–179 ms, acima da meta de 150 ms;
+> - erro máximo de posição e uma parada falsa em staging;
+> - faturamento sem confirmação específica;
+> - cenários sem evidência suficiente (redes diferentes, hibernação com duração, negativos contra staging).
+>
+> Detalhes em [p1.0-multiplayer-poc.md §7 e §10](../p1.0-multiplayer-poc.md#7-recomendação-go-com-ressalvas). O plano continua gratuito, com capacidade padrão de 25 por sala.
 
 ## Contexto
 

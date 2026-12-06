@@ -1,6 +1,6 @@
 # Orçamento de infraestrutura — custo operacional zero
 
-**P0.5 · Versão 1.1 · 2026-12-06** (revisão: [registro](p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura))
+**P0.5 · Versão 1.1 · 2026-12-06** (revisão: [registro](p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura)) · **Atualização: encerramento da P1.0 com medições de staging, 2026-12-06 (§2.4)**
 
 Meta: operar a alpha fechada e o MVP **dentro das franquias gratuitas** da Cloudflare, sem cartão de crédito, sem plano pago e sem VPS. Este documento faz quatro coisas:
 - modela o consumo de cada franquia;
@@ -103,14 +103,22 @@ Detalhes e evidências em [p1.0-multiplayer-poc.md §5](p1.0-multiplayer-poc.md#
 | Mensagens por jogador andando sem parar (teclado) | — | ~75 msg/min (âncora a cada 1 s + trocas) | SIMULAÇÃO | Acima do perfil Intenso; ver achado F4 da P1.0 |
 | Requisições de DO, 30 jogadores | Modelo: 35% em 12 h (perfil medido) | 2,94%/h × 12 h = 35% | LOCAL + ESTIMATIVA | Confirma a fórmula de requisições (1 por conexão + 1/20 por mensagem) |
 | CPU da lógica por mensagem | Embutida nos 10 ms de duração | `move.key` p95 ~0,03 ms; `move.to` p95 ~0,09–0,13 ms (Node, só a lógica) | ESTIMATIVA | Nenhum: duração e CPU na Cloudflare incluem runtime, anexos e envio; **pendente** |
-| Duração cobrada (GB-s) por mensagem e por acordada | 10 ms + 0,05 ms/destinatário; 10 ms por acordada | — | **pendente** | Mantida a premissa conservadora |
+| Requisições de DO, 30 jogadores (staging) | Modelo: 35% em 12 h | **2,91%/h × 12 h = 34,92%** (10 bots: 0,99%/h), pelas contagens da carga real | STAGING + ESTIMATIVA | Confirma o modelo e o gargalo; nada muda. O painel de faturamento ainda não confirmou especificamente o uso dos Workers (**pendente**) |
+| CPU por invocação na Cloudflare | Embutida nos 10 ms de duração | **p50 0,64 ms · p99 1,51 ms** (painel do staging) | STAGING | Confirma a folga para o limite de 10 ms/invocação do plano Free |
+| Duração cobrada (GB-s) por mensagem e por acordada | 10 ms + 0,05 ms/destinatário; 10 ms por acordada | Acumulado do painel no período da homologação: **3,17 GB-s** (0,02% da franquia diária), contra ~26,5 GB-s que a premissa atribuiria só às duas cargas de staging | STAGING (sem recorte por rodada) | **Mantida a premissa conservadora**: sem o recorte do painel por rodada, não dá para derivar GB-s por mensagem. A margem real é bem maior que a modelada |
+| Latência de repasse origem→observador (staging) | Meta CA-10: p95 < 150 ms | p95 **178,8 ms** (10 bots), **176,6 ms** (30 bots) | STAGING | Não é custo; registrado como ressalva da P1.0 |
 | Tamanho de anexo | — | ~950–990 B (limite 16 KB) | LOCAL | — |
 | *Snapshot* | — | 2.014 B (10 avatares), 10.755 B (30) | LOCAL | — |
 | Mensagens recebidas por cliente (difusão) | — | ~300/min com 10 bots, ~930/min com 30 | LOCAL | Não é franquia (saída de WebSocket não é cobrada como requisição) |
 | Agrupamento de comandos (revisão da movimentação, protocolo v2) | — | Mensagens/s por jogador **iguais** (±0,03) em 7 tipos de entrada; +2 a +55 B por mensagem agrupada (`move.key` 58 B; lote de 3 entradas 111 B; máximo de 8, 211 B) | SIMULAÇÃO | **Nenhum.** A franquia conta mensagens recebidas (20:1), não bytes; uma mensagem continua custando uma ficha do *bucket* `move` (3/s, rajada 6, inalterado). Difusão: igual em número de mensagens; a de um lote leva também os trechos intermediários (~60–90 B por trecho; saída de WebSocket não é cobrada) |
 | CPU de uma mensagem agrupada (pior caso: 8 entradas) | — | teclado p95 0,09 ms; 8 cliques (8 A*) p95 0,55 ms, máx. 1,3 ms (Node, só a lógica, sala com 30) | ESTIMATIVA | Abaixo de 10 ms por invocação com folga; duração cobrada continua na premissa conservadora de 10 ms/mensagem |
 
-O perfil de mensagens é o único número do `ASSUMPTIONS`/`PROFILES` alterado por medição. `secondsPerMsg`, `secondsPerWake` e `secondsPerConnection` continuam premissas até as métricas do staging.
+O perfil de mensagens é o único número do `ASSUMPTIONS`/`PROFILES` alterado por medição. `secondsPerMsg`, `secondsPerWake` e `secondsPerConnection` **continuam premissas conservadoras** no encerramento da P1.0: o staging mostrou duração real muito abaixo delas, mas sem o recorte por rodada que permitiria substituí-las com segurança.
+
+**Encerramento da P1.0 (GO com ressalvas, [registro](p1.0-multiplayer-poc.md#7-recomendação-go-com-ressalvas)):**
+- a operação segue **só no plano gratuito**;
+- a capacidade padrão continua em **25 jogadores por sala**;
+- o gargalo é o já previsto: requisições de DO (34,92% em 12 h com 30 jogadores; ~70% em 24 h). Os limites da §5 e o comportamento da §7 continuam valendo.
 
 ## 3. Cenários: 10, 20, 30, 50 e 100 simultâneos
 

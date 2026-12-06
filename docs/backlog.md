@@ -13,6 +13,8 @@ Os itens estão ordenados por fase do [roadmap](roadmap.md) e, dentro de cada fa
 
 ## P1.0 — Prova de conceito multiplayer
 
+**Situação (2026-12-06): encerrada com GO com ressalvas.** B-001 a B-009a foram entregues. B-009 e B-009b ficam **parciais**: construtor só estimado, faturamento sem confirmação, hibernação com duração, negativos contra staging e recusa sem acordar o DO. As pendências estão em [p1.0-multiplayer-poc.md §10](p1.0-multiplayer-poc.md#10-encerramento-da-p10).
+
 | Id | Item | Prio. | Ref. |
 |---|---|---|---|
 | B-001 | `server/` com Wrangler, `tsconfig` de Workers, Static Assets com `run_worker_first` em `/api/*` e `/ws/*` | P0 | ADR-0002 |
