@@ -1,6 +1,6 @@
 # ADR-0004 — Movimento orientado a eventos com servidor autoritativo, sem *tick* contínuo
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Revisões:** 1.1 e 1.2, 2026-12-06; 1.3, 2026-12-06 · **Fase:** P0.5
+**Situação:** Proposta · **Data:** 2026-12-05 · **Revisões:** 1.1 e 1.2, 2026-12-06; 1.3, 2026-12-06; 1.4, 2026-12-06 · **Fase:** P0.5
 
 > **Revisão 1.1** ([registro](../p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura)):
 > - A versão 1 combinava amostras de teclado a 2 Hz com interpolação de 150–200 ms. Isso produz movimento entrecortado, porque o buffer de interpolação esvazia entre amostras de 500 ms. O teclado passa a usar **intenção com âncora** (alternativa E), e as amostras viram plano B com o atraso correto.
@@ -17,6 +17,12 @@
 > - **F2:** a "latência" do critério de atraso é a completa, do jogador de origem ao observador (A→servidor→B).
 > - **F3:** o aquecimento (primeiros 10 s) é medido e reportado à parte.
 > - **F4:** o envio do teclado (âncora a cada 1 s) fica como está até as medições reais em staging.
+>
+> **Revisão 1.4** (2026-12-06, revisão da movimentação após a homologação do PR #8; detalhes em [p1.0-multiplayer-poc.md §9](../p1.0-multiplayer-poc.md#9-revisão-da-movimentação-pós-pr-8)). `v`, `r`, `Cmax`, o salto de 1,5 tile, o limite `0,75 + 3,52·T` e os limites de taxa do servidor **não mudam**:
+> - **A resposta local não depende mais da rede.** Toda entrada é aplicada na predição na hora, como no offline. O controle de frequência do cliente (PR #8) passa a limitar só o **envio**: o que se acumula enquanto não há ficha sai numa única mensagem.
+> - **Agrupamento de comandos com reaplicação no servidor.** Cada entrada agrupada leva o seu instante relativo e a sua âncora; o servidor as reaplica em ordem, cada uma no seu instante, com as mesmas regras de uma mensagem isolada ([abaixo](#reaplicação-de-entradas-agrupadas-rev-14)).
+> - **Observadores:** recebem os trechos intermediários do lote e desenham com atraso extra só o avatar que envia lotes; assim reproduzem a trajetória autoritativa sem saltos.
+> - **Clique sem recuo:** o caminho vai direto ao primeiro centro quando o trecho reto está livre (verificação exata); só passa pelo centro do próprio tile quando a reta cortaria uma quina.
 
 ## Contexto
 
@@ -65,6 +71,17 @@ O servidor precisa impedir teleporte, atravessar paredes e velocidade acima do l
   - uma âncora nova que diverge da posição desenhada é **mesclada em 100–150 ms**: interpolação da diferença, sem salto.
 - **O próprio cliente:** move-se na hora (predição). Só corrige ao receber uma âncora do servidor diferente da sua (corte ou recusa), também mesclada em 100–150 ms.
 - **Clique e teclado:** o último comando vence, como hoje. Ao trocar de clique para teclado, o servidor avalia a posição no caminho e a usa como origem.
+
+### Reaplicação de entradas agrupadas (rev. 1.4)
+
+- **Cliente:** aplica cada entrada (tecla, soltar, clique, reancoragem) na predição no instante do input e a registra com `t` local e âncora `p`. Quando há ficha, envia **uma** mensagem: a entrada mais recente como principal, com `a` = ms entre ela e o envio, e as anteriores em `h = [[ms, x, y, d] | [ms, x, y, tx, ty], …]`, da mais antiga para a mais nova (no máximo 8 entradas). Um lote cuja entrada mais antiga passa de 450 ms sai com 1 ficha, para nunca exceder a janela abaixo.
+- **Servidor:** para cada entrada, em ordem, calcula `t_i = chegada − ms`, limitado a `[max(chegada − 600 ms, t0 do movimento vigente, instante do último julgamento de crédito), chegada]` e não decrescente. Avalia `ps` em `t_i`, julga a âncora (crédito, rota exata, salto) e começa o movimento da entrada em `t_i`. O estado final é difundido numa só mensagem, com `t0` possivelmente anterior à chegada e com os trechos intermediários (`h`).
+- **Invariantes:**
+  - uma mensagem continua custando **uma** ficha do *bucket* `move` (3/s, rajada 6), quantas entradas tiver: o agrupamento não amplia a frequência;
+  - nenhum `t_i` é anterior ao movimento vigente: a reaplicação só reescreve o trecho que ainda não foi confirmado, e não ganha tempo de caminhada (um "comecei a andar há 600 ms" logo depois de um movimento confirmado anda só desde ele);
+  - entre `t_i` e `t_{i+1}` o deslocamento é o autoritativo, a `v` com colisão; as correções saem do mesmo crédito. A história autoritativa final é uma sequência de trechos desse tipo, então o limite `Cmax + (v + r)·T` vale para ela como antes;
+  - a janela de 600 ms limita quanto do passado recente um observador pode ver corrigido de uma vez (suavizado, nunca salto acima de 2 tiles).
+- **Observadores:** dos trechos de um lote que já começaram no instante desenhado, só o último vale (uma correção suavizada, ≥ 120 ms, ≤ 2,4 tiles/s além da caminhada); os que ainda não começaram entram na fila e são reproduzidos exatamente. Um avatar que envia lotes passa a ser desenhado mais atrás (atraso extra por avatar, até 600 ms, subindo no máximo 20% mais devagar que o tempo real e voltando a zero após 8 s sem atraso), para que os lotes seguintes cheguem antes de começar. Movimentos comuns (`a` = 0) não mexem nele. Só o estado final foi medido antes: até 108 tiles/min de correção e saltos para quem observa.
 
 ### Orçamento de deslocamento (validação de velocidade)
 

@@ -205,10 +205,12 @@ export function evaluate(map: TileMap, m: Motion, t: number): Evaluated {
 }
 
 /**
- * Caminho de clique a partir de uma posição contínua. Passa primeiro pelo centro do tile de
- * partida: de uma posição livre até o centro do próprio tile a caixa do avatar só cobre tiles
- * que já cobria, e entre centros o A* não corta quinas — o trajeto inteiro fica livre de colisão
- * (sair em linha reta de uma posição encostada na parede cortaria a quina).
+ * Caminho de clique a partir de uma posição contínua. Entre centros o A* não corta quinas. Da
+ * posição atual, vai DIRETO ao primeiro centro se o trecho reto estiver livre (verificação exata,
+ * `segmentClear`) — como no offline; senão passa antes pelo centro do próprio tile, que de uma
+ * posição livre só cobre tiles que a caixa já cobria (sair em linha reta de uma posição encostada
+ * na parede cortaria a quina). Antes da revisão da movimentação, sempre voltava ao centro: clicar
+ * andando fazia o avatar recuar até meio tile antes de seguir.
  */
 export function planPath(map: TileMap, from: Vec2, goal: Vec2): Vec2[] | null {
   const start = { x: Math.floor(from.x), y: Math.floor(from.y) };
@@ -216,8 +218,9 @@ export function planPath(map: TileMap, from: Vec2, goal: Vec2): Vec2[] | null {
   if (!path) return null;
   const c = tileCenter(start.x, start.y);
   const centered = Math.hypot(c.x - from.x, c.y - from.y) < 1e-6;
-  if (path.length === 0 || !centered) return [start, ...path];
-  return path;
+  if (path.length === 0) return [start]; // já no tile: centraliza (como antes)
+  if (centered || segmentClear(map, from, tileCenter(path[0].x, path[0].y))) return path;
+  return [start, ...path];
 }
 
 /** O segmento a→b (caixa do avatar) cruza algum tile bloqueado? Amostra a cada 0,1 tile. */

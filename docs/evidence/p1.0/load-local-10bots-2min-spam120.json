@@ -1,7 +1,7 @@
 {
   "kind": "LOCAL (wrangler dev/workerd; sem hibernação; CPU não medida)",
-  "startedAt": "2026-12-06T14:07:31.104Z",
-  "wallSeconds": 121,
+  "startedAt": "2026-12-06T15:34:25.430Z",
+  "wallSeconds": 122,
   "reconnects": 0,
   "clean": true,
   "params": {
@@ -12,34 +12,34 @@
     "jitter": 0,
     "seed": 1
   },
-  "elapsed": 121.059876027,
+  "elapsed": 121.049316423,
   "clientOut": {
-    "msgs": 3011,
-    "bytes": 174223
+    "msgs": 3012,
+    "bytes": 305878
   },
   "clientIn": {
-    "msgs": 29807,
-    "bytes": 4416887,
+    "msgs": 29818,
+    "bytes": 8661703,
     "invalid": 0
   },
   "perBotPerMin": {
-    "out": 149.23193871411814,
-    "in": 1477.302024992268
+    "out": 149.29452337300623,
+    "in": 1477.976128132902
   },
-  "cuts": 1,
-  "rejects": 1,
+  "cuts": 2,
+  "rejects": 2,
   "resyncs": 0,
   "rateLimited": 0,
-  "moveDeferred": 2875,
-  "moveCoalesced": 4406,
-  "moveMaxQueueAge": 710.3546769999957,
+  "moveDeferred": 7751,
+  "moveCoalesced": 0,
+  "moveMaxQueueAge": 466.725054999999,
   "moveLatency": {
-    "n": 2971,
+    "n": 8020,
     "p50": 50,
-    "p95": 250,
-    "p99": 350,
-    "max": 450,
-    "immediateShare": 0.247
+    "p95": 50,
+    "p99": 50,
+    "max": 50,
+    "immediateShare": 0.034
   },
   "welcomes": 10,
   "opens": 10,
@@ -63,38 +63,38 @@
   "gaps": 0,
   "relayMs": {
     "n": 26730,
-    "p50": 0.9691820000007283,
-    "p95": 3.5636240000021644,
-    "p99": 8.36564499999804,
-    "max": 193.72157000000152
+    "p50": 1.0485440000011295,
+    "p95": 5.570867999995244,
+    "p99": 51.28166000000783,
+    "max": 213.1553339999955
   },
   "selfEchoMs": {
     "n": 2970,
-    "p50": 0.9744920000084676,
-    "p95": 3.4631139999983134
+    "p50": 1.0608670000074198,
+    "p95": 5.433176999998977
   },
   "fluidity": {
-    "delta": 110,
-    "deltaStd": 2.575393768188565,
-    "errP95": 0.004471038099049807,
-    "errMax": 0.03714278400131924,
+    "delta": 480,
+    "deltaStd": 21.85294077254051,
+    "errP95": 0.1426718261559916,
+    "errMax": 0.29594564484042535,
     "falseStops": 0,
     "jumpsPerMin": 0,
-    "convergenceMax": 0,
-    "stops": 91
+    "convergenceMax": 16.666666666671517,
+    "stops": 137
   },
   "server": {
-    "ep": "028dd266",
-    "msgsIn": 3011,
-    "msgsOut": 29852,
-    "bytesOut": 4419272,
-    "maxAttachmentBytes": 945,
+    "ep": "c7501bb3",
+    "msgsIn": 3012,
+    "msgsOut": 29863,
+    "bytesOut": 8664088,
+    "maxAttachmentBytes": 949,
     "sockets": 0,
     "epochChanged": false
   },
   "quotaEstimate": {
     "doRequests": 161,
-    "doRequestsPerHourAtThisLoad": 4758,
+    "doRequestsPerHourAtThisLoad": 4757,
     "doRequestsShareOfDaily100k_perHour": 4.76,
     "doGbSecondsModel": 4,
     "doGbSecondsModelShareOfDaily13k_perHour": 0.91
