@@ -44,7 +44,10 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 | D19 | Sem objetos sobre mesas nem estados de móvel | P | — | O formato prevê evolução |
 | D20 | Retângulo escuro fora do mapa de luz em telas largas | M | P1.8 | Visual; barato |
 | D21 | `connections` sem transição entre salas | P | — | Uma sala no MVP |
-| D22 | Preview do editor usa o piso histórico | M | P1.2 | O editor é revisitado quando a aparência passa a ser salva na conta |
+| D22 | Preview do editor usa o piso histórico | M | P1.2 | O editor é revisitado quando a aparência passa a ser salva na conta. A aparência já é salva na conta (P1.2a); o preview fica para a P1.2b |
+| D23 | Sessões expiradas ou revogadas não são apagadas do D1 | P | P1.2b | Inofensivas (~200 B cada); *cron trigger* diário (ADR-0007) |
+| D24 | Suspensão não derruba uma conexão já aberta | M | P1.4 | Vale no próximo pedido; o logout já derruba (RPC 4003) |
+| D25 | Confiança no `CF-Connecting-IP` não confirmada na documentação; `siteverify` sem conferir `hostname` | P | P1.8 | Só afeta os limites por rede; tetos globais no D1 seguem ([P1.2a §10](p1.2a-identidade-acesso.md#10-revisão-de-segurança-skill-security-review)) |
 
 ## Dívidas novas previstas pela arquitetura
 
@@ -61,7 +64,8 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 |---|---|
 | P1.0 | N2, N3 |
 | P1.1 | ~~R1, R2, R3, R5, D13, N1, N4 (encaminhamento)~~ — resolvidas ([registro](p1.1-sincronizacao-avatares.md)) |
-| P1.2 | D22 |
+| P1.2 | D22, D23 (P1.2b) |
+| P1.4 | D24 |
 | P1.5 | D4, D18, N4 |
 | P1.6 | D3 |
 | P1.8 | R4, D5, D10, D12 (medir), D15, D16, D20 |

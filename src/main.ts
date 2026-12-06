@@ -10,7 +10,7 @@ import type { WorldRenderer } from './render/types';
 import { catalog as production, catalogFor, equip, legacyCatalog, unequip } from './avatar/outfit';
 import type { Look, Slot } from './avatar/types';
 import { randomLook as randomProductionLook } from './avatar/looks';
-import { browserStorage, loadLook, saveLook } from './avatar/persistence';
+import { browserStorage, loadLook, sanitizeLook, saveLook } from './avatar/persistence';
 import { COMPARE_LOOKS, COMPARE_ROWS } from './showcase';
 import { AMBIENT, AMBIENT_P02 } from './render/art/palette';
 import { loadAvatarAssets } from './render/avatar-assets';
@@ -20,6 +20,7 @@ import { buildRoom, type RoomScene } from './world/room';
 import { furnitureCatalog, loadWorldAssets, rooms } from './render/world-assets';
 import { RoomUI } from './ui/room-ui';
 import { Multiplayer, takeToken, wsUrl } from './net/mp';
+import { getSession, saveLook as saveAccountLook, type Me } from './account/client';
 
 const params = new URLSearchParams(location.search);
 // Multiplayer (P1.0): só com ?net=staging (mesma origem) ou ?net=local (wrangler dev). Sem isso, offline.
@@ -133,9 +134,31 @@ const renderer: WorldRenderer = await PixiRenderer.create(document.getElementByI
   scene && worldAssets ? { scene, images: worldAssets.images } : null);
 // multiplayer: o próprio avatar passa a ser movido pela sessão (predição + autoridade do servidor)
 const netUrl = NET ? wsUrl(NET) : null;
-const netToken = NET ? takeToken() : null;
-const mp = netUrl && netToken ? new Multiplayer(world, player.id, netUrl, netToken, playerLook) : null;
-if (NET && !mp) console.warn('[vizin] multiplayer: modo de rede desconhecido ou sem token (#token=...)');
+// P1.2a: no modo sessão (mesma origem), a identidade vem do cookie; sem sessão, a tela de entrada
+let account: Me | null = null;
+let netToken: string | null = null;
+if (netUrl) {
+  const auth = NET === 'staging' ? await authMode() : 'token';
+  if (auth === 'session') {
+    const s = await getSession((i, init) => fetch(i, init));
+    if (s.kind === 'signed_in') account = s.me;
+    else if (s.kind === 'signed_out') {
+      const { showEntry } = await import('./account/entry');
+      account = await showEntry({ state: s.state, look: player.look, fetch: (i, init) => fetch(i, init) });
+    } else console.warn('[vizin] identidade indisponível agora; seguindo offline');
+    if (account?.look) {
+      // aparência da conta (saneada de novo no cliente) vale sobre a local
+      const saved = sanitizeLook(account.look).look;
+      player.look = saved;
+      persistedLook = saved;
+    }
+  } else netToken = takeToken();
+}
+async function authMode(): Promise<'session' | 'token'> {
+  try { const h = await (await fetch('/api/health', { cache: 'no-store' })).json(); return h?.auth === 'session' ? 'session' : 'token'; } catch { return 'token'; }
+}
+const mp = netUrl && (netToken || account) ? new Multiplayer(world, player.id, netUrl, netToken, player.look) : null;
+if (NET && !mp) console.warn('[vizin] multiplayer: modo de rede desconhecido, sem sessão ou sem token (#token=...)');
 // N4 (encaminhamento): no multiplayer, as ações da sala passam pelo cliente de rede
 const roomUI: RoomUI | null = scene
   ? new RoomUI(scene, world, renderer, player.id, mp ? (t) => mp.moveTo(t) : undefined, mp ? { request: (a) => mp.requestInteraction(a, (x) => roomUI!.apply(x)) } : undefined)
@@ -180,6 +203,13 @@ if (!LEGACY) {
 }
 
 /** Aparência nova aplicada no jogo: vale localmente e, no multiplayer, para a sala. */
+/** Aparência na conta (D1): só ao salvar no editor, agrupada em 1,5 s (nunca por movimento). */
+let accountLookTimer: ReturnType<typeof setTimeout> | null = null;
+function queueAccountLook(look: Look) {
+  if (accountLookTimer) clearTimeout(accountLookTimer);
+  accountLookTimer = setTimeout(() => { accountLookTimer = null; void saveAccountLook((i, init) => fetch(i, init), look); }, 1500);
+}
+
 function applyLook(look: Look) {
   const changed = JSON.stringify(look) !== JSON.stringify(player.look);
   player.look = look;
@@ -203,6 +233,7 @@ function openEditor() {
       const r = saveLook(storage, look);
       if (!r.ok) return { ok: false, error: r.error ?? 'erro desconhecido' };
       persistedLook = look;
+      if (account) queueAccountLook(look);
       return { ok: true };
     },
     onClose: (look) => {

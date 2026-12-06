@@ -53,7 +53,7 @@ export class Multiplayer {
   private readonly badge = document.createElement('div');
   readonly sync: WorldSync;
 
-  constructor(private readonly world: World, private readonly playerId: string, url: string, token: string, look: Look) {
+  constructor(private readonly world: World, private readonly playerId: string, url: string, token: string | null, look: Look) {
     this.session = new NetSession({
       map: world.map, now: () => performance.now(), send: (t) => this.transport.send(t),
       build: import.meta.env.MODE, contentHash: CONTENT_HASH,

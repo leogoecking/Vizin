@@ -59,13 +59,14 @@ Os itens estão ordenados por fase do [roadmap](roadmap.md) e, dentro de cada fa
 
 | Id | Item | Prio. | Ref. |
 |---|---|---|---|
-| B-030 | D1 + *migrations* `0001` (users, identities, sessions, looks) | P0 | ADR-0007 |
-| B-031 | OAuth com PKCE/state/nonce para o(s) provedor(es) escolhido(s) | P0 | RF-01, ADR-0006 |
-| B-032 | Sessão opaca (hash no D1), cookie `__Host-`, renovação, logout e "sair de todos" | P0 | RF-04 |
-| B-033 | Admissão WebSocket: sessão + `Origin` + identidade interna para o DO | P0 | segurança §3 |
+| B-030 | ✅ P1.2a: D1 + *migrations* `0001` (users, identities, sessions, looks) | P0 | ADR-0007 |
+| B-030a | ✅ P1.2a: entrada por nickname, tela "Colaí na resenha", cadastro fechado por padrão, tetos e interruptor | P0 | RF-01, ADR-0010 |
+| B-031 | Vinculação Google OIDC (PKCE/state/nonce) preservando o id interno. **Rebaixado:** deixou de ser obrigatório | P1 | RF-01, ADR-0006/0010 |
+| B-032 | ✅ P1.2a: sessão opaca (hash no D1), cookie `__Host-`, renovação e logout (API). "Sair de todos": só por SQL do operador | P0 | RF-04 |
+| B-033 | ✅ P1.2a: admissão WebSocket: sessão + `Origin` + identidade interna para o DO | P0 | segurança §3 |
 | B-034 | Cadastro: 18+, nome, @handle, normalização e lista de bloqueio | P0 | RF-02, RF-03 |
-| B-035 | Lista de convidados | P0 | RF-06 |
-| B-036 | Aparência salva na conta; o local vira cache e modo visitante | P0 | RF-10 |
+| B-035 | ~~Lista de convidados~~ (substituída: sem convite, ADR-0010) | — | RF-06 |
+| B-036 | ✅ P1.2a: aparência salva na conta; o local vira cache e modo visitante | P0 | RF-10 |
 | B-037 | Exportar e excluir conta (esqueleto + cron de expurgo) | P1 | RF-05, CA-12 |
 | B-038 | Pipeline de deploy de produção (GitHub *environment*, *secrets*) | P0 | arquitetura §8 |
 | B-039 | Preview do editor com o piso novo | P2 | D22 |

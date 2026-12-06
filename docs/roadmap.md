@@ -16,7 +16,7 @@ A fundação (P0.1–P0.5) está concluída com esta fase. Daqui em diante, cada
 ```mermaid
 flowchart TD
   P10[P1.0 Prova de conceito multiplayer<br/>staging · medições] --> P11[P1.1 Sincronização de avatares<br/>protocolo v1]
-  P11 --> P12[P1.2 Identidade e autenticação<br/>D1 · OAuth · deploy de produção]
+  P11 --> P12[P1.2 Identidade e autenticação<br/>P1.2a nickname · D1 · sessão<br/>P1.2b deploy de produção · OIDC]
   P12 --> P13[P1.3 Chat e presença<br/>modos de orçamento]
   P13 --> P14[P1.4 Moderação base<br/>painel · auditoria]
   P14 --> A1{{Alpha fechada 1<br/>até 25 convidados}}
@@ -147,6 +147,12 @@ flowchart TD
 ## P1.2 — Identidade e autenticação
 
 **Objetivo:** contas reais sem senhas próprias.
+
+> **Revisão 2026-12-06 (decisões do proprietário, [ADR-0010](adr/0010-identidade-por-nickname.md)):** entrada só por nickname, sem convite e sem OAuth obrigatório. A fase foi dividida:
+> - **P1.2a — Identidade e acesso simplificado** ([documento](p1.2a-identidade-acesso.md)): D1 `0001`, sessão `__Host-`, admissão autenticada, tela de entrada, proteção contra abuso e cadastro fechado por padrão. **Implementada, em revisão.**
+> - **P1.2b (a planejar):** deploy de produção, exportar/excluir (CA-12), preview do editor (D22) e vinculação Google OIDC (S10 passa a ser "quando vincular").
+>
+> O escopo original abaixo fica como referência. "OAuth" e "lista de convidados" foram substituídos.
 
 **Escopo:**
 - **OAuth:** um ou dois provedores (S10, 👤).

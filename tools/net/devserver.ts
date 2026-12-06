@@ -1,15 +1,18 @@
 // Sobe `wrangler dev` (workerd local) para testes de integração e carga. O segredo é gerado
 // aleatoriamente a cada execução (só existe na memória deste processo e do wrangler) e o estado
 // do Durable Object vai para um diretório temporário.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
-export interface DevServer { url: string; origin: string; secret: string; stop(): Promise<void>; restart(): Promise<number>; log: string[] }
+export interface DevServer { url: string; origin: string; secret: string; stop(): Promise<void>; restart(): Promise<number>; log: string[]; /** estado local (DO + D1) */ persistDir: string }
 
-export async function startDevServer(port: number, opts: { probes?: boolean; capacity?: number; logLevel?: 'info' | 'log' } = {}): Promise<DevServer> {
+/** Modo sessão (P1.2a): D1 local com as migrations aplicadas e AUTH_MODE=session. */
+export interface AuthOpts { signup?: boolean; dailyCap?: number; netHourlyCap?: number }
+
+export async function startDevServer(port: number, opts: { probes?: boolean; capacity?: number; logLevel?: 'info' | 'log'; auth?: AuthOpts } = {}): Promise<DevServer> {
   const secret = randomBytes(32).toString('base64url');
   const persist = mkdtempSync(join(tmpdir(), 'vizin-wrangler-'));
   const log: string[] = [];
@@ -17,6 +20,11 @@ export async function startDevServer(port: number, opts: { probes?: boolean; cap
     'wrangler', 'dev', '--env=', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', persist,
     '--var', `STAGING_ADMISSION_SECRET:${secret}`, '--var', `DEV_PROBES:${opts.probes === false ? '0' : '1'}`,
     ...(opts.capacity ? ['--var', `ROOM_CAPACITY:${opts.capacity}`] : []),
+    ...(opts.auth ? [
+      '--var', 'AUTH_MODE:session', '--var', `AUTH_SECRET:${secret}`, '--var', `SIGNUP_ENABLED:${opts.auth.signup === false ? '0' : '1'}`,
+      ...(opts.auth.dailyCap !== undefined ? ['--var', `SIGNUP_DAILY_CAP:${opts.auth.dailyCap}`] : []),
+      ...(opts.auth.netHourlyCap !== undefined ? ['--var', `SIGNUP_NET_HOURLY_CAP:${opts.auth.netHourlyCap}`] : []),
+    ] : []),
     '--show-interactive-dev-session=false', '--log-level', opts.logLevel ?? 'info', // 'log' inclui o console.log do Worker
   ];
   const onData = (d: Buffer) => { for (const line of d.toString().split('\n')) if (line.trim()) log.push(line.replaceAll(secret, '<segredo>')); };
@@ -54,9 +62,15 @@ export async function startDevServer(port: number, opts: { probes?: boolean; cap
   // com outro segredo e todos os tokens seriam recusados
   try { await fetch(`${url}/api/health`); throw new Error(`porta ${port} ocupada (servidor órfão?)`); }
   catch (e) { if ((e as Error).message.startsWith('porta')) throw e; }
+  if (opts.auth) {
+    // D1 local (Miniflare) no mesmo diretório de estado: cria as tabelas pelas migrations reais
+    const m = spawnSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--env=', '--persist-to', persist],
+      { encoding: 'utf8', env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' } });
+    if (m.status !== 0) throw new Error(`migrations do D1 local falharam:\n${m.stdout}\n${m.stderr}`);
+  }
   let child = await launch();
   return {
-    url, origin: 'http://localhost:5173', secret, log,
+    url, origin: 'http://localhost:5173', secret, log, persistDir: persist,
     async stop() {
       await kill(child);
       rmSync(persist, { recursive: true, force: true });

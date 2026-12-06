@@ -2,3 +2,7 @@
 #   node -e "console.log(crypto.randomBytes(32).toString('base64url'))"
 # Nunca reutilize este segredo no staging; lá ele é um Worker Secret (wrangler secret put).
 STAGING_ADMISSION_SECRET=troque-por-um-segredo-local-de-32+-caracteres
+# P1.2a (identidade por nickname). Antes: npx wrangler d1 migrations apply DB --local
+# AUTH_MODE=session
+# AUTH_SECRET=troque-por-outro-segredo-local-de-32+-caracteres
+# SIGNUP_ENABLED=1

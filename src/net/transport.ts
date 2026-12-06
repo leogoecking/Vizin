@@ -35,7 +35,8 @@ const BACKOFF_MAX = 30_000;
 
 export interface TransportOptions {
   url: string;
-  token: string;
+  /** Token manual da P1.0; null no modo sessão (o navegador manda o cookie no upgrade). */
+  token: string | null;
   session: NetSession;
   create: WsFactory;
   now(): number;
@@ -100,7 +101,7 @@ export class WsTransport {
     this.set(this.stats.connects === 1 ? 'connecting' : 'reconnecting');
     let ws: WsLike;
     try {
-      ws = this.opt.create(this.opt.url, [SUBPROTOCOL, TOKEN_PREFIX + this.opt.token]);
+      ws = this.opt.create(this.opt.url, this.opt.token ? [SUBPROTOCOL, TOKEN_PREFIX + this.opt.token] : [SUBPROTOCOL]);
     } catch (e) {
       this.schedule(String(e));
       return;

@@ -28,7 +28,17 @@ Este documento define os controles de segurança, privacidade e moderação do M
 
 ## 2. Autenticação
 
-Decisão: [ADR-0006](adr/0006-autenticacao-oauth-sem-senhas.md). A Vizin não armazena senhas.
+Decisão: [ADR-0010](adr/0010-identidade-por-nickname.md), que substitui parcialmente a [ADR-0006](adr/0006-autenticacao-oauth-sem-senhas.md). A Vizin não armazena senhas.
+
+**Implementado na P1.2a** ([detalhes e revisão de segurança](p1.2a-identidade-acesso.md#10-revisão-de-segurança-skill-security-review)):
+- entrada por nickname;
+- sessão de 256 bits com SHA-256 no D1 e cookie `__Host-vz_session; Secure; HttpOnly; SameSite=Lax; Path=/`;
+- 30 dias deslizantes, com no máximo 1 gravação/dia; revogação (logout + RPC 4003);
+- `Origin` + JSON + ≤ 2 KB nos métodos que alteram estado;
+- modo sessão sem bypass pelo token da P1.0;
+- falha fechada (503) sem D1.
+
+O checklist abaixo continua valendo para a **vinculação Google OIDC** futura. A "lista de permissão" da alpha foi substituída pelo cadastro fechado por padrão, com tetos e interruptor.
 
 Checklist da implementação (P1.2):
 - **Fluxo:** *authorization code* + **PKCE (S256)**.
@@ -190,7 +200,7 @@ Princípios aplicados:
 | Camada | Controle |
 |---|---|
 | Borda | Regra de *rate limiting* do Cloudflare por IP em `/api/auth/*` e `/ws/*`, **se disponível no plano gratuito** (verificar na P1.8) |
-| Worker | Limite em memória por IP e por conta (best-effort, por isolate) em login, criação de conta e conexões (10/min por conta) |
+| Worker | Limite em memória por rede (IPv4 / IPv6 /64, em HMAC) e por sessão (best-effort, por isolate) em cadastro, consulta de sessão, conexões (10/min por sessão) e aparência. Bloqueio proporcional e suspeita → Turnstile. Tetos no D1: 200 cadastros/dia e 30 por rede/hora ([P1.2a §5](p1.2a-identidade-acesso.md#5-proteção-contra-abuso)) |
 | Admissão | Sessão válida + `Origin` + lista de permissão (alpha) + modo de orçamento **antes** de acordar o DO |
 | Sala | *Token buckets* por tipo ([orçamento §5](infrastructure-budget.md#5-limites-iniciais)); pontos de suspeita; modo lento automático com mais de 30 msg/min na sala |
 | Cliente (cortesia, não proteção) | O cliente oficial limita o próprio movimento abaixo do *bucket* da sala (2,5/s, rajada 5) e consolida intenções, para que jogadores legítimos nunca recebam `rate_limited` ([P1.0 §8](p1.0-multiplayer-poc.md#8-hardening-pós-staging-movimentação-repetitiva)). Os limites da sala não mudam e continuam valendo para clientes modificados |

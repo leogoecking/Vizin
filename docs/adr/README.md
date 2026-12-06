@@ -11,7 +11,8 @@ Cada ADR registra uma decisão relevante, o contexto, as alternativas considerad
 | [0003](0003-um-durable-object-por-sala.md) | Uma instância de Durable Object por sala lógica, com WebSocket Hibernation | Proposta |
 | [0004](0004-movimento-orientado-a-eventos.md) | Movimento orientado a eventos com servidor autoritativo, sem *tick* contínuo; teclado por intenção com âncora; deslocamento autoritativo + crédito de correção | Proposta (rev. 1.3) |
 | [0005](0005-protocolo-versionado.md) | Protocolo multiplayer versionado: classes de mensagem, *snapshot* + eventos, época, idempotência `cs`/`q`, relógio | Proposta (rev. 1.1) |
-| [0006](0006-autenticacao-oauth-sem-senhas.md) | Autenticação por OAuth/OIDC, sem senhas próprias, sessão opaca em cookie | Proposta |
+| [0006](0006-autenticacao-oauth-sem-senhas.md) | Autenticação por OAuth/OIDC, sem senhas próprias, sessão opaca em cookie | Parcialmente substituída pela 0010 (OIDC vira vinculação futura; sessão mantida) |
 | [0007](0007-camadas-de-persistencia.md) | Camadas de persistência: D1, SQLite do DO, anexo do WebSocket e memória | Proposta (rev. 1.1) |
 | [0008](0008-idade-minima-18.md) | Idade mínima de 18 anos na alpha e no MVP | Proposta (decisão do proprietário e jurídica) |
 | [0009](0009-degradacao-e-falha-fechada.md) | Modos de degradação por consumo de franquia e falha fechada | Proposta |
+| [0010](0010-identidade-por-nickname.md) | Identidade experimental por nickname, sessão opaca no D1 e Google OIDC como vinculação futura | Aceita (proprietário, P1.2a) |

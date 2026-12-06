@@ -52,7 +52,7 @@ O tom é de **jogo social contemporâneo**, não de ferramenta corporativa. A es
 
 | # | Jornada | Passos | Sucesso |
 |---|---|---|---|
-| J1 | **Primeira visita** | Abre o link → vê a Resenha em modo visitante (offline) → "Colaí" → login social → declara 18+ → escolhe nome → cria avatar no editor → entra na Resenha com gente | Na sala com o avatar próprio em < 3 min |
+| J1 | **Primeira visita** | Abre o link → escolhe o nickname → declara 18+ e aceita os termos → "Colaí na resenha" → entra na Resenha com gente → personaliza o avatar no editor (salvo na conta) | Na sala com o avatar próprio em < 3 min |
 | J2 | **Voltar e encontrar a galera** | Abre o link (sessão lembrada) → vê os amigos online → entra na instância onde estão → vai até eles → conversa | Do link à conversa em < 30 s |
 | J3 | **Puxar papo** | Vê alguém interessante → clica no avatar → vê o perfil curto → manda um oi no chat ou um emote → pede amizade | O pedido de amizade é aceito |
 | J4 | **Ficar de boa** | Senta no sofá do telão ou na rede do terraço → a música ambiente toca → conversa de vez em quando → fica 1 h | Sessão longa com poucas ações (perfil Calmo) |
@@ -76,7 +76,7 @@ O MVP é atingido em duas etapas ([roadmap](roadmap.md)): a **alpha fechada** (c
 
 | Área | Alpha fechada | MVP público |
 |---|---|---|
-| **Autenticação** | Login social (1–2 provedores), lista de convidados | + Turnstile no cadastro, cadastro aberto para 18+ |
+| **Autenticação** | Nickname + sessão do navegador (P1.2a), cadastro fechado até aprovação | + Turnstile sob suspeita, vinculação Google OIDC, cadastro aberto para 18+ |
 | **Avatares** | Editor da P0.3, aparência salva na conta e vista por todos | idem |
 | **A Resenha** | Uma sala (proposta B), até 25 pessoas por instância, até 2 instâncias | Até 30 por instância, até 4 instâncias |
 | **Multiplayer** | Presença, movimento por clique e teclado, entrada e saída | + reconexão polida, telas de estado (cheia, econômico, fechada) |
@@ -120,12 +120,12 @@ O MVP é atingido em duas etapas ([roadmap](roadmap.md)): a **alpha fechada** (c
 Cada requisito tem um identificador estável, referenciado no [backlog](backlog.md) e nos critérios de aceitação.
 
 ### Identidade e conta
-- **RF-01** Login por provedor OAuth/OIDC com PKCE, sem senha própria ([ADR-0006](adr/0006-autenticacao-oauth-sem-senhas.md)).
+- **RF-01** Entrada por nickname, sem senha, e-mail, convite ou OAuth obrigatório. A sessão opaca fica neste navegador ([ADR-0010](adr/0010-identidade-por-nickname.md), P1.2a). O Google OIDC será uma opção futura de **vinculação**, que preserva o id interno ([ADR-0006](adr/0006-autenticacao-oauth-sem-senhas.md)). Sem vinculação, não há recuperação de conta.
 - **RF-02** O cadastro exige declaração de 18+ e aceite dos termos e da política de privacidade. A data informada não é guardada.
-- **RF-03** O nome de exibição (3–20 caracteres) e o @handle (único, 3–15, `[a-z0-9_]`) passam por normalização e por uma lista de bloqueio.
+- **RF-03** O nickname (3–20 caracteres, letras latinas, dígitos, `_ . -`) é único pela forma canônica (sem acento, sem caixa, separadores unificados) e passa por uma lista de reservados (P1.2a). O @handle separado fica para a P1.6 (perfis).
 - **RF-04** A sessão dura 30 dias, é revogável e pode ser encerrada em todos os dispositivos.
 - **RF-05** Exportar os dados da conta (JSON) e excluir a conta, com efeito em até 7 dias ([segurança §11](security-and-safety.md#11-retenção-e-exclusão)).
-- **RF-06** Na alpha, só contas convidadas entram.
+- **RF-06** ~~Na alpha, só contas convidadas entram.~~ Substituído (decisão do proprietário, ADR-0010): sem convite. O cadastro público fica **desabilitado por padrão** até a homologação e a aprovação das condições de abertura, com tetos de cadastro e interruptor de emergência.
 
 ### Avatar
 - **RF-10** A aparência é salva na conta. A cópia local fica como cache e serve o modo visitante.

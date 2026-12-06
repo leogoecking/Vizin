@@ -4,6 +4,8 @@ export interface RoomStub { fetch(input: Request | string): Promise<Response> }
 export interface RoomNamespace { idFromName(name: string): unknown; get(id: never): RoomStub }
 export interface AssetsFetcher { fetch(req: Request): Promise<Response> }
 
+import type { D1Like } from './auth/store';
+
 export interface Env {
   ROOM: RoomNamespace;
   ASSETS: AssetsFetcher;
@@ -17,4 +19,20 @@ export interface Env {
   DEV_PROBES?: string;
   /** Capacidade da sala: padrão 25 (PRD, MVP); aceito até 30 (PRD, máximo por instância). Usado no ensaio de 30 bots. */
   ROOM_CAPACITY?: string;
+  // ---- P1.2a: identidade (ADR-0010) ----
+  /** "session" = admissão pela sessão (cookie __Host-vz_session) e API /api/session; qualquer outro valor = token manual da P1.0. */
+  AUTH_MODE?: string;
+  /** D1 da identidade (users, identities, sessions, looks). Obrigatório no modo sessão (sem ele: 503). */
+  DB?: D1Like;
+  /** Segredo (≥ 32 caracteres) do HMAC das chaves de rede. Worker Secret / .dev.vars. */
+  AUTH_SECRET?: string;
+  /** "1" abre o cadastro público. Padrão: fechado até homologação e aprovação do proprietário. */
+  SIGNUP_ENABLED?: string;
+  /** Teto global de cadastros por dia (UTC). Padrão 200. */
+  SIGNUP_DAILY_CAP?: string;
+  /** Teto de cadastros por rede (IPv4 / IPv6 /64) por hora. Padrão 30 (CGNAT). */
+  SIGNUP_NET_HOURLY_CAP?: string;
+  /** Turnstile: chave pública (var) e secreta (Worker Secret). Sem as duas, a suspeita só adia o cadastro. */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET?: string;
 }
