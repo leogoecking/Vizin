@@ -363,7 +363,7 @@ export class NetSession {
         if (peer) {
           // mensagem agrupada: os trechos intermediários e o final (ver RemoteAvatar.setBatch)
           const segs = [...(m.h ?? []).map((w) => ({ m: motionFromWire(w, 0, true), dir: dirOf(w, peer.remote.dir) })), { m: motionFromWire(m.m, 0, true), dir: m.dir }];
-          peer.remote.setBatch(segs, this.renderT(), (m.m.a ?? 0) > 0);
+          peer.remote.setBatch(segs, this.renderT(), (m.m.a ?? 0) > 0 || segs.length > 1);
         }
         else this.requestResync(now); // movimento de quem não conhecemos: estado divergiu
         return;
@@ -437,8 +437,10 @@ export class NetSession {
     for (const id of [...this.peers.keys()]) if (!ids.has(id)) this.peers.delete(id);
     for (const a of avatars) {
       if (this.self && a.id === this.self.id) {
-        // só adota se não há ação local em voo (senão o próximo eco corrige)
-        if (this.self.predictor.pendingCount === 0) this.self.predictor.reset(a.m, this.clock.offset, now);
+        // só adota se não há ação local em voo NEM por enviar: as entradas do registro já estão na
+        // tela (local-first) e o servidor ainda vai reaplicá-las; adotar agora desfaria o que o
+        // jogador fez. O eco do lote reconcilia.
+        if (this.self.predictor.pendingCount === 0 && this.log.length === 0) this.self.predictor.reset(a.m, this.clock.offset, now);
         continue;
       }
       this.upsert(a, now, false);

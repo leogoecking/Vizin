@@ -270,3 +270,99 @@ describe('sensação: teclado como no offline, sob latência e jitter', () => {
     }, 120_000);
   }
 });
+
+describe('revisão do PR #9: lote com `a` = 0 e snapshot com entradas por enviar', () => {
+  const link = { base: 60, jitter: 0 };
+  /** alice e bob conectados; bob registra as mensagens `move` de alice que recebe. */
+  function pair(seed = 7) {
+    const sim = new Sim(seed);
+    const a = new SimClient(sim, 'alice', link, seed * 3 + 1);
+    const b = new SimClient(sim, 'bob', link, seed * 3 + 2);
+    const seen: Array<Extract<ServerMsg, { t: 'move' }>> = [];
+    const orig = b.session.onText.bind(b.session);
+    b.session.onText = (text: string) => {
+      const m = JSON.parse(text) as ServerMsg;
+      if (m.t === 'move' && m.id === 'alice') seen.push(m);
+      orig(text);
+    };
+    sim.at(0, () => a.connect());
+    sim.at(0, () => b.connect());
+    return { sim, a, b, seen };
+  }
+  const run = (sim: Sim, a: SimClient, b: SimClient, until: number, each?: () => void) => {
+    for (let t = 0; t < until; t += 1000 / 60) sim.at(t, () => { a.frame(); b.frame(); each?.(); });
+    sim.run(until);
+  };
+  const serverPos = (sim: Sim) => evaluate(scene.map, motionFromWire(sim.room.conns.find((x) => !x.closed && x.att.id === 'alice')!.att.m!), sim.t).p;
+
+  it('parar depois de mudanças que esperavam ficha: o lote sai com `a` = 0 e o observador o trata como retroativo', () => {
+    const { sim, a, b, seen } = pair();
+    // 5 fichas; uma mudança só sai com ≥ 2: as 4 primeiras saem na hora (5 → 1) e a 5ª espera.
+    // O parar (1 ficha) sai 300 ms depois, na hora, levando a 5ª em `h` — e sem `a`
+    const keys = [keyCode(1, 0), keyCode(0, 1), keyCode(-1, 0), keyCode(0, -1), keyCode(1, 1)];
+    keys.forEach((d, i) => sim.at(2000 + i * 20, () => a.session.key(d)));
+    sim.at(2380, () => a.session.key(KEY_NONE));
+    run(sim, a, b, 6000);
+    const batch = seen.filter((m) => m.h?.length);
+    expect(batch).toHaveLength(1);
+    expect(batch[0].m.a).toBeUndefined(); // o cenário da revisão: trechos intermediários, `a` = 0
+    const r = b.session.peers.get('alice')!.remote;
+    expect(r.stats.maxExtra).toBeGreaterThan(0); // reconhecido como retroativo (antes: 0)
+    expect(r.stats.snaps).toBe(0);
+    expect(r.pos(b.session.renderT())).toEqual(serverPos(sim));
+    expect(a.session.self!.predictor.eval(sim.t).p).toEqual(serverPos(sim));
+  });
+
+  /**
+   * Entradas por enviar (registro não vazio) com nada em voo (pendingCount = 0) quando chega um
+   * snapshot: a tela não pode voltar para o estado do servidor — as entradas já foram mostradas e
+   * ainda vão ser reaplicadas por ele.
+   */
+  for (const how of ['hibernação', 'resync'] as const) {
+    it(`snapshot por ${how} com entradas por enviar: a predição as preserva e o eco reconcilia sem correção`, () => {
+      const { sim, a, b } = pair(9);
+      const keys = [keyCode(1, 0), keyCode(0, 1), keyCode(1, 1), keyCode(-1, 0), keyCode(0, -1), keyCode(1, 0)];
+      keys.forEach((d, i) => sim.at(2000 + i * 25, () => a.session.key(d)));
+      sim.at(3500, () => a.session.key(KEY_NONE));
+      let fired = -1, corrBefore = -1, unsentAtSnap = 0;
+      let posBefore: Vec2 | null = null;
+      const snaps0 = { n: 0 };
+      const origOn = a.session.onText.bind(a.session);
+      a.session.onText = (text: string) => {
+        const m = JSON.parse(text) as ServerMsg;
+        if (m.t === 'snapshot' && fired >= 0) {
+          snaps0.n++;
+          unsentAtSnap = a.session.unsent.length;
+          posBefore = a.session.self!.predictor.drawPos(sim.t);
+          corrBefore = a.session.self!.predictor.stats.corrections;
+          origOn(text);
+          expect(a.session.self!.predictor.drawPos(sim.t)).toEqual(posBefore);
+          return;
+        }
+        origOn(text);
+      };
+      run(sim, a, b, 8000, () => {
+        const s = a.session;
+        if (fired < 0 && s.unsent.length > 0 && s.self!.predictor.pendingCount === 0) {
+          fired = sim.t;
+          if (how === 'hibernação') {
+            sim.room.hibernate(); // época nova: a próxima mensagem leva o snapshot a todos
+            b.session.key(keyCode(0, 1));
+          } else {
+            (s as unknown as { requestResync(now: number): void }).requestResync(sim.t);
+          }
+        }
+      });
+      expect(fired).toBeGreaterThan(0);
+      expect(snaps0.n).toBeGreaterThan(0);
+      expect(unsentAtSnap).toBeGreaterThan(0); // o snapshot chegou com entradas por enviar
+      const p = a.session.self!.predictor;
+      expect(p.stats.corrections).toBe(corrBefore); // nem o snapshot nem o eco corrigiram a tela
+      expect(a.session.unsent).toHaveLength(0);
+      expect(p.eval(sim.t).p).toEqual(serverPos(sim));
+      expect(b.session.peers.get('alice')!.remote.pos(b.session.renderT())).toEqual(serverPos(sim));
+      expect(a.session.stats.rejects).toBe(0);
+      expect(a.closes).toEqual([]);
+    });
+  }
+});

@@ -62,6 +62,9 @@ export class RemoteAvatar {
    * são reproduzidos exatamente.
    */
   setBatch(segs: Array<{ m: Motion; dir: Direction }>, renderT: number, retro = false): void {
+    // trechos intermediários implicam início retroativo mesmo com `a` = 0 no final (ex.: soltar a
+    // tecla depois de mudanças que esperavam ficha: o parar sai na hora e leva as anteriores)
+    retro ||= segs.length > 1;
     const rt = this.slew(renderT);
     const late = rt - segs[0].m.t0;
     if (retro && late > 1) {
