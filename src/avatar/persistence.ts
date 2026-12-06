@@ -164,7 +164,7 @@ export function saveLook(storage: StorageLike | null, look: Look, c: Catalog = p
 /** localStorage, se acessível (modo privado/iframes podem bloquear). */
 export function browserStorage(): StorageLike | null {
   try {
-    const s = globalThis.localStorage;
+    const s = (globalThis as { localStorage?: StorageLike }).localStorage;
     return s ?? null;
   } catch {
     return null;

@@ -100,14 +100,15 @@ Detalhada na [ADR-0004](adr/0004-movimento-orientado-a-eventos.md):
   - **correção residual:** a diferença entre a âncora do cliente e a posição autoritativa sai de um **crédito de correção** que se repõe a 0,32 tile/s, com teto `Cmax = 0,75` tile;
   - **garantia:** em qualquer intervalo `T`, a distância aceita é ≤ `3,2·T + 0,75 + 0,32·T = 0,75 + 3,52·T`, independentemente do número de mensagens e das trocas entre teclado e clique. Enviar mais mensagens não dá mais velocidade, e ficar parado não acumula mais que `Cmax`;
   - tile andável;
-  - segmento sem atravessar bloqueios (amostragem de 0,1 tile, mesmo raio de colisão);
+  - rota sem atravessar bloqueios: reta ou "L" por eixo, verificadas de forma exata com o mesmo raio de colisão (ADR-0004 rev. 1.3);
   - o relógio e o `t` do cliente nunca entram na validação.
-- **Correção acima do crédito, sem atravessar nada:** **corte** até o ponto alcançável, com correção ao autor (`move.reject {cut: true}`). Não conta como suspeita, salvo se for sistemático.
+- **Correção acima do crédito, sem atravessar nada:** **corte** até o ponto alcançável **ao longo da rota validada** (e quantizado sem sair dela), com correção ao autor (`move.reject {cut: true}`). Não conta como suspeita, salvo se for sistemático.
 - **Recusa** (parede, tile inválido, salto): devolve `move.reject` com a posição válida.
   - Mais de 10 recusas por minuto → aviso.
   - Mais de 30 → desconexão e registro de suspeita.
 - Fórmula, parâmetros e testes negativos: [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#orçamento-de-deslocamento-validação-de-velocidade).
 - **A retomada de posição após reconexão** vem só da memória do servidor (§4 da [arquitetura](architecture.md#reconexão)).
+- **O crédito de correção é do avatar, não da conexão:** substituição e retomada o herdam. Reconectar em sequência não recarrega a folga (ADR-0004 rev. 1.3).
 - **Assentos e interações:**
   - o avatar precisa estar no tile de acesso, com tolerância de 0,6 tile, igual a `actionAt`;
   - um assento por pessoa;

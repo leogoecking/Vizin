@@ -93,6 +93,23 @@ A lista também está no código (`NOT_MODELED`), para quem mudar o modelo ver o
 | Típico | 10 | Explora por clique, conversa: 5 cliques ou mudanças de intenção de teclado, 1,5 chat, 1 emote ou interação, sobra para *typing*/olhar |
 | Intenso | 40 | Anda de teclado boa parte do tempo (mudanças de intenção + âncora a cada 1 s em linha reta, até ~2/s ao manobrar), conversa muito |
 
+### 2.4 Medições da P1.0 (o que já substituiu premissas)
+
+Detalhes e evidências em [p1.0-multiplayer-poc.md §5](p1.0-multiplayer-poc.md#5-medições-e-consumo). Rótulos: **LOCAL** (runtime local da Cloudflare, `wrangler dev`), **ESTIMATIVA** (derivado), **pendente** (exige o staging).
+
+| Grandeza | Premissa anterior | Medido | Rótulo | Efeito no modelo |
+|---|---|---|---|---|
+| Mensagens por jogador andando ~50% do tempo | Típico 10, Intenso 40 msg/min | **30,6–31,4 msg/min** (10 e 30 bots × 15 min) | LOCAL | Novo perfil "Medido P1.0" nas tabelas da §3 |
+| Mensagens por jogador andando sem parar (teclado) | — | ~75 msg/min (âncora a cada 1 s + trocas) | SIMULAÇÃO | Acima do perfil Intenso; ver achado F4 da P1.0 |
+| Requisições de DO, 30 jogadores | Modelo: 35% em 12 h (perfil medido) | 2,94%/h × 12 h = 35% | LOCAL + ESTIMATIVA | Confirma a fórmula de requisições (1 por conexão + 1/20 por mensagem) |
+| CPU da lógica por mensagem | Embutida nos 10 ms de duração | `move.key` p95 ~0,03 ms; `move.to` p95 ~0,09–0,13 ms (Node, só a lógica) | ESTIMATIVA | Nenhum: duração e CPU na Cloudflare incluem runtime, anexos e envio; **pendente** |
+| Duração cobrada (GB-s) por mensagem e por acordada | 10 ms + 0,05 ms/destinatário; 10 ms por acordada | — | **pendente** | Mantida a premissa conservadora |
+| Tamanho de anexo | — | ~950–990 B (limite 16 KB) | LOCAL | — |
+| *Snapshot* | — | 2.014 B (10 avatares), 10.755 B (30) | LOCAL | — |
+| Mensagens recebidas por cliente (difusão) | — | ~300/min com 10 bots, ~930/min com 30 | LOCAL | Não é franquia (saída de WebSocket não é cobrada como requisição) |
+
+O perfil de mensagens é o único número do `ASSUMPTIONS`/`PROFILES` alterado por medição. `secondsPerMsg`, `secondsPerWake` e `secondsPerConnection` continuam premissas até as métricas do staging.
+
 ## 3. Cenários: 10, 20, 30, 50 e 100 simultâneos
 
 "Simultâneos" é a concorrência média sustentada durante as "horas/dia" indicadas. Cada célula é a porcentagem da franquia diária. ⚠️ indica mais de 80% e ❌ indica estouro.
@@ -158,6 +175,26 @@ A lista também está no código (`NOT_MODELED`), para quem mudar o modelo ver o
 | 100 | 6 | 4 | 1.453.770 | 9,5% | 75% | 16% | 8,6% | 1,3% | 19% | DO req. 75% |
 | 100 | 12 | 4 | 2.907.540 | 19% | 150% | 32% | 17% | 2,6% | 39% | DO req. 150% ❌ |
 
+#### Perfil Medido P1.0 (bots, ~50% andando, sem chat): 31 msg/min por usuário (0 de chat)
+
+| Simultâneos | Horas/dia | Salas | Msgs recebidas | Workers req. | DO req. | DO GB-s | DO linhas grav. | D1 lidas | D1 grav. | Gargalo |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 10 | 2 | 1 | 37.659 | 0,3% | 2,0% | 0,4% | 0,3% | 0,0% | 0,6% | DO req. 2,0% |
+| 10 | 6 | 1 | 112.977 | 1,0% | 5,9% | 1,2% | 0,9% | 0,1% | 1,9% | DO req. 5,9% |
+| 10 | 12 | 1 | 225.954 | 1,9% | 12% | 2,3% | 1,7% | 0,3% | 3,9% | DO req. 12% |
+| 20 | 2 | 1 | 75.318 | 0,6% | 3,9% | 0,8% | 0,6% | 0,1% | 1,3% | DO req. 3,9% |
+| 20 | 6 | 1 | 225.954 | 1,9% | 12% | 2,4% | 1,7% | 0,3% | 3,9% | DO req. 12% |
+| 20 | 12 | 1 | 451.908 | 3,8% | 23% | 4,8% | 3,4% | 0,5% | 7,7% | DO req. 23% |
+| 30 | 2 | 1 | 112.977 | 1,0% | 5,9% | 1,3% | 0,9% | 0,1% | 1,9% | DO req. 5,9% |
+| 30 | 6 | 1 | 338.931 | 2,9% | 18% | 3,8% | 2,6% | 0,4% | 5,8% | DO req. 18% |
+| 30 | 12 | 1 | 677.862 | 5,7% | 35% | 7,6% | 5,2% | 0,8% | 12% | DO req. 35% |
+| 50 | 2 | 2 | 188.295 | 1,6% | 9,8% | 2,1% | 1,4% | 0,2% | 3,2% | DO req. 9,8% |
+| 50 | 6 | 2 | 564.885 | 4,8% | 29% | 6,2% | 4,3% | 0,6% | 9,6% | DO req. 29% |
+| 50 | 12 | 2 | 1.129.770 | 9,5% | 59% | 12% | 8,6% | 1,3% | 19% | DO req. 59% |
+| 100 | 2 | 4 | 376.590 | 3,2% | 20% | 4,1% | 2,9% | 0,4% | 6,4% | DO req. 20% |
+| 100 | 6 | 4 | 1.129.770 | 9,5% | 59% | 12% | 8,6% | 1,3% | 19% | DO req. 59% |
+| 100 | 12 | 4 | 2.259.540 | 19% | 117% | 25% | 17% | 2,6% | 39% | DO req. 117% ❌ |
+
 #### Concorrência máxima sustentável (100% de alguma franquia) e com folga de 50%
 
 | Perfil | 2 h/dia | 6 h/dia | 12 h/dia | 24 h/dia | 6 h/dia a 50% |
@@ -165,6 +202,7 @@ A lista também está no código (`NOT_MODELED`), para quem mudar o modelo ver o
 | Calmo | 1557 | 519 | 259 | 129 | 259 |
 | Típico | 1438 | 479 | 239 | 119 | 239 |
 | Intenso | 400 | 133 | 66 | 33 | 66 |
+| Medido P1.0 (bots, ~50% andando, sem chat) | 511 | 170 | 85 | 42 | 85 |
 
 #### Salas não elegíveis à hibernação (pior caso de duração)
 

@@ -1,0 +1,52 @@
+// Vizin — Worker + Durable Object da P1.0 (plano gratuito da Cloudflare).
+// Sem segredos aqui: STAGING_ADMISSION_SECRET é Worker Secret (`wrangler secret put`) ou
+// .dev.vars local (no .gitignore). Nada pago: Workers Free, DO com backend SQLite (o único do
+// plano gratuito), Static Assets (gratuitos), sem KV/D1/R2/Queues nesta fase.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vizin-dev",
+  "main": "server/src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Assets estáticos do `vite build`; só /ws/* e /api/* passam pelo código (pedidos de assets não
+  // contam como invocação do Worker).
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/ws/*", "/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+  "vars": {
+    "ALLOWED_ORIGINS": "http://localhost:5173,http://127.0.0.1:5173",
+    "MP_ENABLED": "1",
+    "DEV_PROBES": "1",
+    "ROOM_CAPACITY": "25"
+  },
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "env": {
+    // Staging fechado: `npx wrangler deploy --env staging` (procedimento em docs/p1.0-multiplayer-poc.md).
+    "staging": {
+      "name": "vizin-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "durable_objects": {
+        "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+      "vars": {
+        // a própria origem do Worker já é aceita; acrescente outras só se necessário
+        "ALLOWED_ORIGINS": "",
+        "MP_ENABLED": "1",
+        "DEV_PROBES": "0",
+        // ensaio de 30 bots: 30 (máximo do PRD por instância); volte a 25 depois
+        "ROOM_CAPACITY": "25"
+      },
+      "observability": { "enabled": true, "head_sampling_rate": 1 }
+    }
+  }
+}

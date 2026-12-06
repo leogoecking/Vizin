@@ -1,0 +1,32 @@
+{
+  "kind": "SIMULAÇÃO (tempo virtual; RoomCore + NetSession reais)",
+  "bots": 30,
+  "minutesPerSeed": 15,
+  "link": {
+    "base": 1,
+    "jitter": 1
+  },
+  "rows": [
+    {
+      "seed": 1,
+      "rejects": 0,
+      "cuts": 0
+    },
+    {
+      "seed": 2,
+      "rejects": 0,
+      "cuts": 0
+    },
+    {
+      "seed": 3,
+      "rejects": 0,
+      "cuts": 0
+    },
+    {
+      "seed": 4,
+      "rejects": 0,
+      "cuts": 0
+    }
+  ],
+  "rejectSamples": []
+}

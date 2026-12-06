@@ -27,6 +27,11 @@ export interface Avatar {
   /** Caminho restante (tiles) para movimento por clique. */
   path: Vec2[];
   look: AvatarLook;
+  /**
+   * Movido por fora do mundo (multiplayer: predição própria ou avatar remoto). O mundo não o
+   * desloca; quem o move escreve pos, dir e `moving`, e o mundo só cuida da animação.
+   */
+  external?: { moving: boolean };
 }
 
 export const AVATAR_RADIUS = 0.25; // meia largura da caixa de colisão, em tiles
@@ -79,6 +84,10 @@ export class World {
   }
 
   private updateAvatar(a: Avatar, dt: number): void {
+    if (a.external) {
+      this.animate(a, a.external.moving ? 'walk' : 'idle', dt);
+      return;
+    }
     let move: Vec2 = { x: 0, y: 0 };
     const step = AVATAR_SPEED * dt;
 
@@ -100,7 +109,10 @@ export class World {
       if (!moved && a.path.length > 0) a.path = []; // preso: desiste do caminho
     }
 
-    const state: AvatarState = moved ? 'walk' : 'idle';
+    this.animate(a, moved ? 'walk' : 'idle', dt);
+  }
+
+  private animate(a: Avatar, state: AvatarState, dt: number): void {
     if (state !== a.state) {
       a.state = state;
       a.animTime = 0;

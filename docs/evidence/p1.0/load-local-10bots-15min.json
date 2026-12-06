@@ -1,0 +1,90 @@
+{
+  "kind": "LOCAL (wrangler dev/workerd; sem hibernação; CPU não medida)",
+  "startedAt": "2026-12-06T06:17:34.684Z",
+  "wallSeconds": 903,
+  "reconnects": 0,
+  "clean": true,
+  "params": {
+    "bots": 10,
+    "seconds": 900,
+    "moveShare": 0.5,
+    "latency": 0,
+    "jitter": 0,
+    "seed": 1
+  },
+  "elapsed": 901.333550984,
+  "clientOut": {
+    "msgs": 4604,
+    "bytes": 262227
+  },
+  "clientIn": {
+    "msgs": 45556,
+    "bytes": 6532860,
+    "invalid": 0
+  },
+  "perBotPerMin": {
+    "out": 30.64792159333517,
+    "in": 303.2573232202383
+  },
+  "cuts": 0,
+  "rejects": 0,
+  "resyncs": 0,
+  "welcomes": 10,
+  "opens": 10,
+  "closes": [],
+  "statuses": [
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online"
+  ],
+  "peersSeenAtEnd": {
+    "min": 9,
+    "max": 9
+  },
+  "gaps": 0,
+  "relayMs": {
+    "n": 40896,
+    "p50": 0.9024600000120699,
+    "p95": 1.7294889999902807,
+    "p99": 2.5187380000716075,
+    "max": 5.7148599999995895
+  },
+  "selfEchoMs": {
+    "n": 4544,
+    "p50": 0.8909899999998743,
+    "p95": 1.712218000087887
+  },
+  "fluidity": {
+    "delta": 100,
+    "deltaStd": 0,
+    "errP95": 0.003145532883553237,
+    "errMax": 0.015496383508350588,
+    "falseStops": 0,
+    "jumpsPerMin": 0,
+    "convergenceMax": 0,
+    "stops": 244
+  },
+  "server": {
+    "ep": "50a25978",
+    "msgsIn": 4604,
+    "msgsOut": 45601,
+    "bytesOut": 6535245,
+    "maxAttachmentBytes": 982,
+    "sockets": 0,
+    "epochChanged": false
+  },
+  "quotaEstimate": {
+    "doRequests": 240,
+    "doRequestsPerHourAtThisLoad": 958,
+    "doRequestsShareOfDaily100k_perHour": 0.96,
+    "doGbSecondsModel": 6.08,
+    "doGbSecondsModelShareOfDaily13k_perHour": 0.19
+  }
+}

@@ -35,6 +35,10 @@ export const PROFILES: Profile[] = [
   { id: 'calmo', name: 'Calmo', msgsPerMin: 3, chatPerMin: 0.5 },
   { id: 'tipico', name: 'Típico', msgsPerMin: 10, chatPerMin: 1.5 },
   { id: 'intenso', name: 'Intenso', msgsPerMin: 40, chatPerMin: 3 },
+  // MEDIDO na P1.0 (LOCAL, bots de carga em wrangler dev, 10 e 30 bots × 15 min): 30,6–31,4
+  // mensagens por bot por minuto andando ~50% do tempo (âncora de teclado a cada 1 s + trocas,
+  // cliques e sincronização de relógio). Ainda sem chat (fora do escopo da P1.0).
+  { id: 'medido-p10', name: 'Medido P1.0 (bots, ~50% andando, sem chat)', msgsPerMin: 31, chatPerMin: 0 },
 ];
 
 export const ASSUMPTIONS = {

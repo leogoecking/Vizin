@@ -1,0 +1,16 @@
+/* Indicador de conexão do multiplayer (P1.0). Só aparece com ?net=... */
+.vz-net {
+  position: fixed; top: 12px; right: 12px; z-index: 30;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 999px;
+  font: 600 13px/1.2 system-ui, sans-serif; color: #e8ecf4;
+  background: rgb(22 28 42 / 0.88); border: 1px solid rgb(118 206 212 / 0.25);
+  user-select: none;
+}
+.vz-net i { width: 9px; height: 9px; border-radius: 50%; background: #8a93a6; flex: none; }
+.vz-net[data-state='online'] i { background: #7bd88f; }
+.vz-net[data-state='connecting'] i, .vz-net[data-state='reconnecting'] i, .vz-net[data-state='full'] i { background: #f2c14e; animation: vz-net-pulse 1s ease-in-out infinite; }
+.vz-net[data-state='denied'] i, .vz-net[data-state='outdated'] i, .vz-net[data-state='closed'] i, .vz-net[data-state='replaced'] i { background: #f07167; }
+.vz-net[data-state='replaced'], .vz-net[data-state='denied'] { cursor: pointer; }
+@keyframes vz-net-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .vz-net i { animation: none !important; } }

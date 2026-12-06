@@ -1,0 +1,110 @@
+{
+  "kind": "LOCAL (wrangler dev/workerd; sem hibernação; CPU não medida)",
+  "startedAt": "2026-12-06T10:51:40.653Z",
+  "wallSeconds": 181,
+  "reconnects": 0,
+  "clean": true,
+  "params": {
+    "bots": 30,
+    "seconds": 180,
+    "moveShare": 0.5,
+    "latency": 0,
+    "jitter": 0,
+    "seed": 1
+  },
+  "elapsed": 181.137899138,
+  "clientOut": {
+    "msgs": 2783,
+    "bytes": 157670
+  },
+  "clientIn": {
+    "msgs": 80476,
+    "bytes": 11813473,
+    "invalid": 0
+  },
+  "perBotPerMin": {
+    "out": 30.72797038326883,
+    "in": 888.5605981185563
+  },
+  "cuts": 0,
+  "rejects": 0,
+  "resyncs": 0,
+  "welcomes": 30,
+  "opens": 30,
+  "closes": [],
+  "statuses": [
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online"
+  ],
+  "peersSeenAtEnd": {
+    "min": 29,
+    "max": 29
+  },
+  "gaps": 0,
+  "relayMs": {
+    "n": 77227,
+    "p50": 1.5781190000125207,
+    "p95": 3.698884999990696,
+    "p99": 5.411696000010124,
+    "max": 24.996664000005694
+  },
+  "selfEchoMs": {
+    "n": 2663,
+    "p50": 1.6040090000005875,
+    "p95": 3.498191999999108
+  },
+  "fluidity": {
+    "delta": 100,
+    "deltaStd": 0,
+    "errP95": 0.005478640665497636,
+    "errMax": 0.010226070841896003,
+    "falseStops": 0,
+    "jumpsPerMin": 0,
+    "convergenceMax": 0,
+    "stops": 58
+  },
+  "server": {
+    "ep": "33627641",
+    "msgsIn": 2783,
+    "msgsOut": 80911,
+    "bytesOut": 11836528,
+    "maxAttachmentBytes": 981,
+    "sockets": 0,
+    "epochChanged": false
+  },
+  "quotaEstimate": {
+    "doRequests": 169,
+    "doRequestsPerHourAtThisLoad": 3356,
+    "doRequestsShareOfDaily100k_perHour": 3.36,
+    "doGbSecondsModel": 4.17,
+    "doGbSecondsModelShareOfDaily13k_perHour": 0.64
+  }
+}

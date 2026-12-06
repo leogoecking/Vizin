@@ -1,0 +1,196 @@
+// Protocolo multiplayer v1 (P1.0, ADR-0005 rev. 1.1). Puro: tipos, validadores e
+// codificação, compartilhados por cliente, servidor, bots e testes. Sem dependências.
+
+import type { Vec2 } from '../core/iso';
+import type { Motion } from '../core/motion';
+import { q3 } from '../core/motion';
+
+export const PROTO = 1;
+export const PROTO_MIN = 1;
+export const PROTO_MAX = 1;
+/** Subprotocolo WebSocket negociado; o token de admissão vai como segundo item ("vz.<token>"). */
+export const SUBPROTOCOL = 'vizin.v1';
+export const TOKEN_PREFIX = 'vz.';
+export const MAX_MESSAGE_BYTES = 2048;
+export const PING = 'ping';
+export const PONG = 'pong';
+
+export const CLOSE = {
+  bad_request: 4000,
+  proto_unsupported: 4001,
+  replaced: 4002,
+  unauthorized: 4003,
+  room_full: 4004,
+  budget_closed: 4005,
+  kicked: 4006,
+  banned: 4007,
+  rate_limited: 4008,
+} as const;
+export type CloseName = keyof typeof CLOSE;
+
+// ---- formato de fio ----
+
+export type P2 = [number, number];
+/** Movimento no fio: k = i(dle) | k(ey) | p(ath); t0 em ms do servidor. */
+/**
+ * `t0`: instante autoritativo (chegada no servidor) — só ele vale para a regra de movimento.
+ * `ts`: instante de envio declarado pelo cliente (relógio do servidor), limitado pelo servidor a
+ * [t0 − TS_WINDOW_MS, t0] e monotônico; usado SÓ para desenhar remotos sem o jitter de subida.
+ */
+export type MotionWire =
+  | { k: 'i'; p: P2; t0: number; ts?: number }
+  | { k: 'k'; p: P2; t0: number; d: number; ts?: number }
+  | { k: 'p'; p: P2; t0: number; path: P2[]; ts?: number };
+export const TS_WINDOW_MS = 300;
+
+export interface AvatarWire {
+  id: string;
+  name: string;
+  /** Aparência saneada pelo servidor (objeto vizin.avatar-look). */
+  look: unknown;
+  dir: 'NE' | 'NW' | 'SE' | 'SW';
+  m: MotionWire;
+}
+
+// Cliente → servidor
+export type ClientMsg =
+  | { t: 'hello'; proto: number; build: string; catalog: string; cs: string; look?: unknown; resume?: boolean }
+  | { t: 'time'; c: number }
+  | { t: 'resync' }
+  | { t: 'move.to'; to: P2; /** posição de partida do cliente (validada como âncora) */ p?: P2; c?: number }
+  | { t: 'move.key'; d: number; p: P2; c?: number }
+  | { t: 'probe'; q: number };
+
+// Servidor → cliente
+export type ServerMsg =
+  | { t: 'welcome'; you: string; ep: string; rs: number; now: number; lastQ: number | null; room: { id: string; version: number }; avatars: AvatarWire[]; cap: number }
+  | { t: 'time'; c: number; s: number }
+  | { t: 'snapshot'; ep: string; rs: number; avatars: AvatarWire[] }
+  | { t: 'join'; ep: string; rs: number; avatar: AvatarWire }
+  | { t: 'leave'; ep: string; rs: number; id: string }
+  | { t: 'move'; ep: string; rs: number; id: string; dir: AvatarWire['dir']; m: MotionWire }
+  | { t: 'move.reject'; m: MotionWire; dir: AvatarWire['dir']; cut: boolean; reason?: string }
+  | { t: 'ack'; q: number }
+  | { t: 'error'; code: string; q?: number; /** tipo da mensagem que causou o erro */ re?: string }
+  | { t: 'notice'; code: string; text?: string };
+
+export type StateMsg = Extract<ServerMsg, { t: 'join' | 'leave' | 'move' }>;
+export const isStateMsg = (m: ServerMsg): m is StateMsg => m.t === 'join' || m.t === 'leave' || m.t === 'move';
+
+// ---- conversão de movimento ----
+
+const p2 = (v: Vec2): P2 => [q3(v.x), q3(v.y)];
+const v2 = (p: P2): Vec2 => ({ x: p[0], y: p[1] });
+
+export function motionToWire(m: Motion): MotionWire {
+  if (m.kind === 'idle') return { k: 'i', p: p2(m.p), t0: Math.round(m.t0) };
+  if (m.kind === 'key') return { k: 'k', p: p2(m.p), t0: Math.round(m.t0), d: m.d };
+  return { k: 'p', p: p2(m.p), t0: Math.round(m.t0), path: m.path.map((t) => [t.x, t.y] as P2) };
+}
+
+/**
+ * `shift` converte o t0 do relógio do servidor para o local (t0 − offset).
+ * `render`: usa `ts` (origem de desenho dos remotos) no lugar de t0, quando houver.
+ */
+export function motionFromWire(w: MotionWire, shift = 0, render = false): Motion {
+  const t0 = (render && w.ts !== undefined ? w.ts : w.t0) - shift;
+  if (w.k === 'i') return { kind: 'idle', p: v2(w.p), t0 };
+  if (w.k === 'k') return { kind: 'key', p: v2(w.p), t0, d: w.d };
+  return { kind: 'path', p: v2(w.p), t0, path: w.path.map((t) => ({ x: t[0], y: t[1] })) };
+}
+
+// ---- validação (recusa campos desconhecidos, números não finitos e strings longas) ----
+
+export type Parsed<T> = { ok: true; msg: T } | { ok: false; error: string };
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const fin = (v: unknown, min = -1e15, max = 1e15): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+const int = (v: unknown, min: number, max: number): v is number => fin(v, min, max) && Number.isInteger(v);
+const str = (v: unknown, max: number, re?: RegExp): v is string => typeof v === 'string' && v.length <= max && v === v.normalize('NFC') && (!re || re.test(v));
+const pt = (v: unknown, lim = 1000): v is P2 => Array.isArray(v) && v.length === 2 && fin(v[0], -lim, lim) && fin(v[1], -lim, lim);
+const onlyKeys = (o: Record<string, unknown>, allowed: string[]): boolean => Object.keys(o).every((k) => allowed.includes(k));
+
+const CS = /^[A-Za-z0-9_-]{8,32}$/;
+const DIRS = new Set(['NE', 'NW', 'SE', 'SW']);
+
+const utf8 = new TextEncoder();
+/** Tamanho em bytes UTF-8 (o limite é de bytes; cada caractere ocupa até 3 bytes neste cálculo). */
+export const byteLength = (text: string): number => (text.length * 3 <= MAX_MESSAGE_BYTES ? text.length : utf8.encode(text).length);
+
+export function parseClient(text: string): Parsed<ClientMsg> {
+  if (text.length > MAX_MESSAGE_BYTES || byteLength(text) > MAX_MESSAGE_BYTES) return { ok: false, error: 'too_large' };
+  let o: unknown;
+  try { o = JSON.parse(text); } catch { return { ok: false, error: 'bad_json' }; }
+  if (!isObj(o) || typeof o.t !== 'string') return { ok: false, error: 'bad_envelope' };
+  const bad = (e = 'bad_fields'): Parsed<ClientMsg> => ({ ok: false, error: e });
+  switch (o.t) {
+    case 'hello':
+      if (!onlyKeys(o, ['t', 'proto', 'build', 'catalog', 'cs', 'look', 'resume'])) return bad();
+      if (!int(o.proto, 0, 1e6) || !str(o.build, 40) || !str(o.catalog, 40) || !str(o.cs, 32, CS)) return bad();
+      if (o.resume !== undefined && typeof o.resume !== 'boolean') return bad();
+      if (o.look !== undefined && (!isObj(o.look) || JSON.stringify(o.look).length > 1200)) return bad();
+      return { ok: true, msg: o as ClientMsg };
+    case 'time':
+      if (!onlyKeys(o, ['t', 'c']) || !fin(o.c, 0, 1e14)) return bad();
+      return { ok: true, msg: o as ClientMsg };
+    case 'resync':
+      if (!onlyKeys(o, ['t'])) return bad();
+      return { ok: true, msg: o as ClientMsg };
+    case 'move.to':
+      if (!onlyKeys(o, ['t', 'to', 'p', 'c']) || (o.c !== undefined && !fin(o.c, 0, 1e14)) || (o.p !== undefined && !pt(o.p)) || !Array.isArray(o.to) || o.to.length !== 2 || !int(o.to[0], -1, 1000) || !int(o.to[1], -1, 1000)) return bad();
+      return { ok: true, msg: o as ClientMsg };
+    case 'move.key':
+      if (!onlyKeys(o, ['t', 'd', 'p', 'c']) || (o.c !== undefined && !fin(o.c, 0, 1e14)) || !int(o.d, 0, 8) || !pt(o.p)) return bad();
+      return { ok: true, msg: o as ClientMsg };
+    case 'probe':
+      if (!onlyKeys(o, ['t', 'q']) || !int(o.q, 1, 2 ** 31)) return bad();
+      return { ok: true, msg: o as ClientMsg };
+    default:
+      return bad('unknown_type');
+  }
+}
+
+function motionOk(m: unknown): m is MotionWire {
+  if (!isObj(m) || !pt(m.p) || !fin(m.t0, 0, 1e14) || (m.ts !== undefined && !fin(m.ts, 0, 1e14))) return false;
+  if (m.k === 'i') return onlyKeys(m, ['k', 'p', 't0', 'ts']);
+  if (m.k === 'k') return onlyKeys(m, ['k', 'p', 't0', 'd', 'ts']) && int(m.d, 0, 8);
+  if (m.k === 'p') return onlyKeys(m, ['k', 'p', 't0', 'path', 'ts']) && Array.isArray(m.path) && m.path.length <= 4096 && m.path.every((t) => pt(t));
+  return false;
+}
+function avatarOk(a: unknown): a is AvatarWire {
+  return isObj(a) && str(a.id, 64) && str(a.name, 40) && isObj(a.look) && DIRS.has(a.dir as string) && motionOk(a.m);
+}
+
+/** Validação do lado do cliente (defesa em profundidade e testes de contrato). */
+export function parseServer(text: string): Parsed<ServerMsg> {
+  let o: unknown;
+  try { o = JSON.parse(text); } catch { return { ok: false, error: 'bad_json' }; }
+  if (!isObj(o) || typeof o.t !== 'string') return { ok: false, error: 'bad_envelope' };
+  const ok = (cond: boolean): Parsed<ServerMsg> => (cond ? { ok: true, msg: o as ServerMsg } : { ok: false, error: `bad_${o.t}` });
+  const seq = (): boolean => str(o.ep, 32) && int(o.rs, 0, 2 ** 53);
+  switch (o.t) {
+    case 'welcome': return ok(str(o.you, 64) && seq() && fin(o.now, 0, 1e14) && (o.lastQ === null || int(o.lastQ, 0, 2 ** 31)) && isObj(o.room) && Array.isArray(o.avatars) && o.avatars.every(avatarOk) && int(o.cap, 1, 1000));
+    case 'time': return ok(fin(o.c, 0, 1e14) && fin(o.s, 0, 1e14));
+    case 'snapshot': return ok(seq() && Array.isArray(o.avatars) && o.avatars.every(avatarOk));
+    case 'join': return ok(seq() && avatarOk(o.avatar));
+    case 'leave': return ok(seq() && str(o.id, 64));
+    case 'move': return ok(seq() && str(o.id, 64) && DIRS.has(o.dir as string) && motionOk(o.m));
+    case 'move.reject': return ok(motionOk(o.m) && DIRS.has(o.dir as string) && typeof o.cut === 'boolean');
+    case 'ack': return ok(int(o.q, 0, 2 ** 31));
+    case 'error': return ok(str(o.code, 40));
+    case 'notice': return ok(str(o.code, 40));
+    default: return { ok: false, error: 'unknown_type' };
+  }
+}
+
+export const encode = (m: ClientMsg | ServerMsg): string => JSON.stringify(m);
+
+/** Hash curto (FNV-1a 32 bits) para versionar catálogos e salas no hello. */
+export function shortHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}

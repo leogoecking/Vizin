@@ -175,12 +175,13 @@ O contrato completo está na [ADR-0005](adr/0005-protocolo-versionado.md#época-
   - Com `proto_unsupported`, pede para recarregar.
   - Com `banned`, explica o motivo e não tenta de novo.
 - **Retomada de posição:**
-  - ao fechar, a sala guarda na memória `{userId → última posição, instante}` por 60 s;
+  - ao fechar, a sala guarda na memória `{userId → última posição, crédito de correção, instante}` por 60 s;
   - o `hello.resume` pede essa posição;
   - se a sala ainda tiver o registro (não hibernou nem foi despejada), o avatar volta ao lugar;
   - senão, entra pelo *spawn*.
 
   O cliente nunca escolhe a posição de retomada, o que impede teletransporte por reconexão.
+- **Crédito de correção** ([ADR-0004 rev. 1.3](adr/0004-movimento-orientado-a-eventos.md#orçamento-de-deslocamento-validação-de-velocidade)): vai junto com a posição. A substituição (4002) herda o crédito do anexo antigo e a retomada herda o crédito guardado com a posição; os dois continuam repondo a partir do instante original. Só a entrada pelo *spawn* recebe crédito novo. Reconexões sucessivas, portanto, não recarregam a folga de correção.
 - **Mensagens pendentes:** o cliente mantém uma caixa de saída das mensagens com efeito (`q`) sem confirmação.
   - O `welcome.lastQ` diz até onde o servidor processou.
   - Com `lastQ` conhecido, o cliente reenvia só `q > lastQ`.

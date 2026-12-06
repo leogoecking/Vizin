@@ -52,10 +52,10 @@ flowchart TD
 
 **Fora:** autenticação, D1, chat, idempotência de chat (só o contrato é testado com mensagens sintéticas), polimento visual.
 
-**Critérios de saída:**
+**Critérios de saída:** (situação de cada um, com rótulos LOCAL / SIMULAÇÃO / ESTIMATIVA / BLOQUEADO, em [p1.0-multiplayer-poc.md §4](p1.0-multiplayer-poc.md#4-critérios-de-saída-da-p10); as caixas só são marcadas com evidência em staging e aprovação do proprietário)
 - [ ] Dois navegadores em redes diferentes se veem andar (clique e teclado).
 - [ ] **Fluidez**, medida por **trajetórias alinhadas no tempo**: o atraso intencional `δ*` é estimado por correlação cruzada e separado do erro de posição. Critérios da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10) com 50, 150 e 250 ms de latência e ±50 ms de *jitter*:
-  - atraso `δ*` ≤ latência + 130 ms;
+  - atraso `δ*` ≤ latência completa origem→observador + 130 ms (ADR-0004 rev. 1.3, F2), medido após 10 s de aquecimento, reportado à parte (F3);
   - erro alinhado p95 ≤ 0,15 tile e máximo ≤ 0,40 tile;
   - sem paradas falsas;
   - saltos ≤ 1/min;
@@ -65,7 +65,8 @@ flowchart TD
 - [ ] **Movimento legítimo:**
   - [ ] 60 s de teclado contínuo, com curvas, nas três latências → **0 cortes e 0 recusas**;
   - [ ] 60 s alternando teclado e clique → 0 cortes e 0 recusas;
-  - [ ] pico isolado de +200 ms → 0 cortes.
+  - [ ] pico isolado de +200 ms → 0 recusas, ≤ 2 cortes pequenos (≤ 0,25 tile) suavizados, 0 saltos (ADR-0004 rev. 1.3, F1 opção A);
+  - [ ] reconexões e substituições não recarregam o crédito; corte e quantização seguem a rota validada (rev. 1.3).
 - [ ] **Testes de propriedade** do limite de deslocamento em `src/core/motion.ts`:
   - [ ] `D ≤ 0,75 + 3,52·T` para qualquer agenda de mensagens, âncora adversária, troca de modo e janela;
   - [ ] independência da frequência (1, 5, 20 e 50 msg/s);

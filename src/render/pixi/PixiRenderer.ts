@@ -648,6 +648,15 @@ export class PixiRenderer implements WorldRenderer {
       const lit = this.debug.lighting && this.debug.legibility;
       v.update(a, lit, lit ? this.lightAt(a) : 0xffffff);
     }
+    // avatares que saíram do mundo (multiplayer: leave/snapshot) somem da cena
+    if (this.avatarViews.size > world.avatars.size) {
+      for (const [id, v] of this.avatarViews) {
+        if (world.avatars.has(id)) continue;
+        v.main.destroy({ children: true });
+        v.fx.destroy({ children: true });
+        this.avatarViews.delete(id);
+      }
+    }
     for (const v of this.objectViews.values()) v.animate(this.time);
     for (const v of this.wallItemViews) v.animate(this.time);
     if (this.highlightId) {
