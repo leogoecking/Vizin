@@ -6,42 +6,106 @@ import type { Vec2 } from '../core/iso';
 import type { TileMap } from '../core/map';
 import { evaluate, type Motion } from '../core/motion';
 import type { Direction } from '../core/direction';
+import { AVATAR_SPEED } from '../core/world';
 import { BLEND_MS, blendMs } from './predict';
+import { MAX_REPLAY_MS } from './protocol';
 
 /** Atraso de interpolação (ms do servidor). */
 export const INTERP_DELAY_MS = 100;
 /** Correção acima disto é teletransporte (reconexão, recusa grande): aplica sem arrastar. */
 const SNAP_TILES = 2;
+/**
+ * Movimento que começou antes do envio (entrada agrupada, `a` > 0, v2) e chega depois do instante
+ * desenhado: a correção é limitada pela janela de reaplicação — numa inversão de direção, até
+ * 2·v·MAX_REPLAY_MS (3,84 tiles). Não é teletransporte: é suavizada como as outras (medido: com o
+ * limite de 2 tiles, a 1ª inversão rápida de cada jogador virava salto para quem observa).
+ */
+const RETRO_SNAP_TILES = 2 * AVATAR_SPEED * (MAX_REPLAY_MS / 1000) + 0.5;
+/**
+ * Atraso extra POR AVATAR para quem envia entradas agrupadas. Um trecho agrupado que já começou no
+ * instante desenhado vira correção; desenhando esse avatar um pouco mais atrás, os próximos
+ * chegam antes de começar e são reproduzidos exatamente. Sobe a EXTRA_UP (o remoto anda a 80%
+ * por um instante) até cobrir o atraso visto; desce a EXTRA_DOWN depois de EXTRA_HOLD sem atraso.
+ * Movimentos comuns (`a` = 0) não mexem nele: o jogo normal fica como antes.
+ */
+const EXTRA_UP = 0.2;
+const EXTRA_DOWN = 0.02;
+const EXTRA_HOLD = 8000;
+const EXTRA_MARGIN = 30;
 
 export class RemoteAvatar {
   private offset: Vec2 = { x: 0, y: 0 };
   private offsetAt = -Infinity;
   private offsetMs = BLEND_MS;
-  readonly stats = { corrections: 0, sumCorrection: 0, maxCorrection: 0, snaps: 0 };
+  readonly stats = { corrections: 0, sumCorrection: 0, maxCorrection: 0, snaps: 0, maxExtra: 0 };
+  private extra = 0;
+  private extraTarget = 0;
+  private slewAt = -Infinity;
+  private lateAt = -Infinity;
 
   constructor(private readonly map: TileMap, public m: Motion, public dir: Direction) {}
 
   /** Movimentos que começam no futuro do instante desenhado (eventos que chegam adiantados). */
   private readonly queue: Array<{ m: Motion; dir: Direction }> = [];
 
-  /** Nova motion (tempos no relógio do servidor); `renderT` = instante desenhado agora. */
-  set(m: Motion, dir: Direction, renderT: number): void {
-    if (m.t0 > renderT) {
-      // ordem de chegada = ordem do servidor; t0 não decresce
-      this.queue.push({ m, dir });
-      return;
+  /**
+   * Nova motion (tempos no relógio do servidor); `renderT` = instante desenhado agora. `retro`: o
+   * movimento começou antes do envio (entrada agrupada).
+   */
+  set(m: Motion, dir: Direction, renderT: number, retro = false): void {
+    this.setBatch([{ m, dir }], renderT, retro);
+  }
+
+  /**
+   * Trechos de uma mensagem agrupada, em ordem (o último é o estado final). Dos que já começaram no
+   * instante desenhado deste avatar, só o último vale (UMA correção); os seguintes entram na fila e
+   * são reproduzidos exatamente.
+   */
+  setBatch(segs: Array<{ m: Motion; dir: Direction }>, renderT: number, retro = false): void {
+    const rt = this.slew(renderT);
+    const late = rt - segs[0].m.t0;
+    if (retro && late > 1) {
+      this.extraTarget = Math.min(MAX_REPLAY_MS, Math.max(this.extraTarget, this.extra + late + EXTRA_MARGIN));
+      this.lateAt = renderT;
+      this.stats.maxExtra = Math.max(this.stats.maxExtra, this.extraTarget);
     }
-    this.queue.length = 0; // um estado já vigente substitui o que estava na fila
-    this.activate(m, dir, renderT);
+    let k = 0;
+    for (let i = 0; i < segs.length; i++) if (segs[i].m.t0 <= rt) k = i;
+    for (let i = k; i < segs.length; i++) {
+      const { m, dir } = segs[i];
+      if (m.t0 > rt) {
+        // ordem de chegada = ordem do servidor; t0 não decresce
+        this.queue.push({ m, dir });
+        continue;
+      }
+      this.queue.length = 0; // um estado já vigente substitui o que estava na fila
+      this.activate(m, dir, rt, retro ? RETRO_SNAP_TILES : SNAP_TILES);
+    }
   }
 
   /** Estado imposto (snapshot): sem fila. */
   reset(m: Motion, dir: Direction, renderT: number): void {
     this.queue.length = 0;
-    this.activate(m, dir, renderT);
+    this.activate(m, dir, this.slew(renderT));
   }
 
-  private activate(m: Motion, dir: Direction, at: number): void {
+  /** Atraso extra deste avatar (ms), além do atraso de interpolação da sessão. */
+  get extraDelay(): number { return this.extra; }
+
+  /** Avança o atraso extra até `renderT` e devolve o instante desenhado deste avatar. */
+  private slew(renderT: number): number {
+    const dt = renderT - this.slewAt;
+    this.slewAt = renderT;
+    if (dt > 0 && dt < 1000) {
+      if (renderT - this.lateAt > EXTRA_HOLD) this.extraTarget = Math.max(0, this.extraTarget - EXTRA_DOWN * dt);
+      const diff = this.extraTarget - this.extra;
+      const step = (diff > 0 ? EXTRA_UP : EXTRA_DOWN) * dt;
+      this.extra += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
+    }
+    return renderT - this.extra;
+  }
+
+  private activate(m: Motion, dir: Direction, at: number, snap = SNAP_TILES): void {
     const before = this.posNoQueue(at);
     this.m = m;
     this.dir = dir;
@@ -51,7 +115,7 @@ export class RemoteAvatar {
       this.stats.corrections++;
       this.stats.sumCorrection += c;
       this.stats.maxCorrection = Math.max(this.stats.maxCorrection, c);
-      if (c > SNAP_TILES) { this.offset = { x: 0, y: 0 }; this.stats.snaps++; }
+      if (c > snap) { this.offset = { x: 0, y: 0 }; this.stats.snaps++; }
       else { this.offset = { x: before.x - after.x, y: before.y - after.y }; this.offsetAt = at; this.offsetMs = blendMs(c); }
     }
   }
@@ -70,9 +134,10 @@ export class RemoteAvatar {
   }
 
   pos(renderT: number): Vec2 {
-    this.drain(renderT);
-    return this.posNoQueue(renderT);
+    const rt = this.slew(renderT);
+    this.drain(rt);
+    return this.posNoQueue(rt);
   }
 
-  moving(renderT: number): boolean { this.drain(renderT); return evaluate(this.map, this.m, renderT).moving; }
+  moving(renderT: number): boolean { const rt = this.slew(renderT); this.drain(rt); return evaluate(this.map, this.m, rt).moving; }
 }

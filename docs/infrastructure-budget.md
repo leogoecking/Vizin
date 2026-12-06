@@ -107,6 +107,8 @@ Detalhes e evidências em [p1.0-multiplayer-poc.md §5](p1.0-multiplayer-poc.md#
 | Tamanho de anexo | — | ~950–990 B (limite 16 KB) | LOCAL | — |
 | *Snapshot* | — | 2.014 B (10 avatares), 10.755 B (30) | LOCAL | — |
 | Mensagens recebidas por cliente (difusão) | — | ~300/min com 10 bots, ~930/min com 30 | LOCAL | Não é franquia (saída de WebSocket não é cobrada como requisição) |
+| Agrupamento de comandos (revisão da movimentação, protocolo v2) | — | Mensagens/s por jogador **iguais** (±0,03) em 7 tipos de entrada; +2 a +55 B por mensagem agrupada (`move.key` 58 B; lote de 3 entradas 111 B; máximo de 8, 211 B) | SIMULAÇÃO | **Nenhum.** A franquia conta mensagens recebidas (20:1), não bytes; uma mensagem continua custando uma ficha do *bucket* `move` (3/s, rajada 6, inalterado). Difusão: igual em número de mensagens; a de um lote leva também os trechos intermediários (~60–90 B por trecho; saída de WebSocket não é cobrada) |
+| CPU de uma mensagem agrupada (pior caso: 8 entradas) | — | teclado p95 0,09 ms; 8 cliques (8 A*) p95 0,55 ms, máx. 1,3 ms (Node, só a lógica, sala com 30) | ESTIMATIVA | Abaixo de 10 ms por invocação com folga; duração cobrada continua na premissa conservadora de 10 ms/mensagem |
 
 O perfil de mensagens é o único número do `ASSUMPTIONS`/`PROFILES` alterado por medição. `secondsPerMsg`, `secondsPerWake` e `secondsPerConnection` continuam premissas até as métricas do staging.
 

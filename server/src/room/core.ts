@@ -12,7 +12,7 @@ import {
 } from '../../../src/core/motion';
 import type { RoomScene } from '../../../src/world/room';
 import {
-  CLOSE, encode, motionFromWire, motionToWire, parseClient, PROTO_MAX, PROTO_MIN, TS_WINDOW_MS,
+  CLOSE, encode, MAX_REPLAY_MS, motionFromWire, motionToWire, parseClient, PROTO_MAX, PROTO_MIN, TS_WINDOW_MS,
   type AvatarWire, type ClientMsg, type MotionWire, type ServerMsg,
 } from '../../../src/net/protocol';
 import { Bucket, take, type BucketState } from './limits';
@@ -185,11 +185,10 @@ export class RoomCore {
         c.setAtt(a);
         return this.sendTo(c, { t: 'snapshot', ep: this.ep, rs: this.rs, avatars: this.snapshotAvatars() });
       case 'move.to':
-        if (!take(a.buckets, 'move', LIMITS.move, now)) return this.limited(c, a, msg.t);
-        return this.onMoveTo(c, a, msg, now);
       case 'move.key':
+        // uma mensagem = uma ficha, quantas entradas trouxer (o agrupamento não amplia a frequência)
         if (!take(a.buckets, 'move', LIMITS.move, now)) return this.limited(c, a, msg.t);
-        return this.onMoveKey(c, a, msg, now);
+        return this.onMove(c, a, msg, now);
       case 'probe':
         if (!this.opt.probes) { c.setAtt(a); return this.sendTo(c, { t: 'error', code: 'unknown_type' }); }
         if (!take(a.buckets, 'probe', LIMITS.probe, now)) return this.limited(c, a, msg.t);
@@ -270,7 +269,7 @@ export class RoomCore {
    * Valida a posição declarada `p` contra a avaliada (ADR-0004 rev. 1.2): só a correção consome
    * crédito. Sem `p`, parte da posição avaliada (o arredondamento para o fio também é cobrado).
    */
-  private anchor(a: Attachment, now: number, p?: [number, number]): { start: Vec2; credit: Credit; verdict: AnchorVerdict | null; next: Pick<Attachment, 'stats' | 'rejects'> } {
+  private anchor(a: Attachment, now: number, p?: [number, number] | null): { start: Vec2; credit: Credit; verdict: AnchorVerdict | null; next: Pick<Attachment, 'stats' | 'rejects'> } {
     const ev = evaluate(this.scene.map, this.motion(a), now);
     const credit0 = a.credit ?? newCredit(now);
     const stats = { ...a.stats };
@@ -295,50 +294,86 @@ export class RoomCore {
   }
 
   /** Aplica o novo movimento: avisa o autor se houve corte/recusa e difunde o estado. */
-  private commit(c: Conn, a: Attachment, m: Motion, dir: Direction, r: ReturnType<RoomCore['anchor']>, claimed: number | undefined, now: number): void {
-    const next: Attachment = { ...a, ...r.next, m: { ...motionToWire(m), ts: this.renderOrigin(a, claimed, now) }, dir, credit: r.credit };
+  private commit(c: Conn, prev: Attachment, next: Attachment, v: AnchorVerdict | null, claimed: number | undefined, ago: number, now: number, inter: MotionWire[] = []): void {
+    const m = next.m!;
+    const ts = this.renderOrigin(prev, m.t0, claimed === undefined ? undefined : claimed - ago, now);
+    next = { ...next, m: { ...m, ts, ...(ago > 0 ? { a: ago } : {}) } };
+    // trechos intermediários: a mesma origem de desenho relativa que o final, monotônica
+    let last = prev.m?.ts ?? prev.m?.t0 ?? 0;
+    const h = inter.map((w) => { last = Math.min(ts, Math.max(last, w.t0 - (m.t0 - ts))); return { ...w, ts: last }; });
     c.setAtt(next);
-    const v = r.verdict;
     if (v && v.kind !== 'accept') {
-      this.sendTo(c, { t: 'move.reject', m: next.m!, dir, cut: v.kind === 'cut', ...(v.kind === 'reject' ? { reason: v.reason } : {}) });
+      this.sendTo(c, { t: 'move.reject', m: next.m!, dir: next.dir ?? 'SE', cut: v.kind === 'cut', ...(v.kind === 'reject' ? { reason: v.reason } : {}) });
     }
-    this.broadcastState((ep, rs) => ({ t: 'move', ep, rs, id: a.id, dir, m: next.m! }));
+    this.broadcastState((ep, rs) => ({ t: 'move', ep, rs, id: next.id, dir: next.dir ?? 'SE', m: next.m!, ...(h.length ? { h } : {}) }));
     if (next.rejects.n > REJECTS_KICK) {
-      this.host.log?.('kick_rejects', { user: a.id });
+      this.host.log?.('kick_rejects', { user: next.id });
       this.drop(c, CLOSE.rate_limited, 'too_many_rejects');
     }
   }
 
   /**
-   * Clique: o servidor calcula o caminho. A partida é a posição declarada pelo cliente, validada
-   * como âncora (mesmo crédito); assim cliente e servidor planejam do mesmo ponto.
+   * Teclado ou clique, com as entradas agrupadas (v2). Cada entrada é aplicada no SEU instante
+   * (chegada − ms declarados), em ordem, como se tivesse chegado sozinha: a âncora é julgada contra
+   * a posição avaliada naquele instante e só a correção consome crédito; o movimento começa ali.
+   * Os instantes são limitados a [chegada − MAX_REPLAY_MS, chegada], nunca antes do movimento
+   * vigente nem do último julgamento de crédito, e não decrescem: a reaplicação só reescreve o
+   * trecho ainda não confirmado, nunca passa da velocidade (cada trecho anda a AVATAR_SPEED com
+   * colisão) e uma mensagem continua custando uma ficha. O estado final é difundido com os trechos
+   * intermediários (`h`), numa só mensagem: o observador reproduz os que ainda não começou a desenhar.
    */
-  private onMoveTo(c: Conn, a: Attachment, msg: Extract<ClientMsg, { t: 'move.to' }>, now: number): void {
-    const r = this.anchor(a, now, msg.p);
-    const path = planPath(this.scene.map, r.start, { x: msg.to[0], y: msg.to[1] });
-    if (!path) {
-      c.setAtt({ ...a, ...r.next, credit: r.credit });
-      this.sendTo(c, { t: 'error', code: 'no_path', re: 'move.to' });
-      return;
+  private onMove(c: Conn, a: Attachment, msg: Extract<ClientMsg, { t: 'move.key' | 'move.to' }>, now: number): void {
+    type Step = { ago: number; p: [number, number] | null; d?: number; to?: [number, number] };
+    const steps: Step[] = (msg.h ?? []).map((e) => (e.length === 4 ? { ago: e[0], p: [e[1], e[2]], d: e[3] } : { ago: e[0], p: [e[1], e[2]], to: [e[3], e[4]] }));
+    const mainAgo = msg.a ?? 0;
+    steps.push(msg.t === 'move.key' ? { ago: mainAgo, p: msg.p, d: msg.d } : { ago: mainAgo, p: msg.p ?? null, to: msg.to });
+    let lower = Math.max(now - MAX_REPLAY_MS, this.motion(a).t0, a.credit?.at ?? -Infinity);
+    let cur = a;
+    let worst: AnchorVerdict | null = null;
+    let t = now;
+    const inter: MotionWire[] = [];
+    for (const st of steps) {
+      if (cur !== a) inter.push(cur.m!);
+      t = Math.min(now, Math.max(lower, now - st.ago));
+      lower = t;
+      const r = this.anchor(cur, t, st.p);
+      if (r.verdict && r.verdict.kind !== 'accept' && worst?.kind !== 'reject') worst = r.verdict;
+      let m: Motion;
+      let dir: Direction;
+      if (st.d !== undefined) {
+        m = st.d === KEY_NONE ? { kind: 'idle', p: r.start, t0: t } : { kind: 'key', p: r.start, t0: t, d: st.d };
+        const heading = st.d === KEY_NONE ? { x: 0, y: 0 } : keyVector(st.d);
+        dir = directionFromVector(heading.x, heading.y, cur.dir ?? 'SE');
+      } else {
+        const path = planPath(this.scene.map, r.start, { x: st.to![0], y: st.to![1] });
+        if (!path) {
+          if (steps.length === 1) {
+            c.setAtt({ ...a, ...r.next, credit: r.credit });
+            this.sendTo(c, { t: 'error', code: 'no_path', re: 'move.to' });
+            return;
+          }
+          // entrada agrupada sem caminho (não deveria: o cliente só registra cliques com caminho)
+          m = { kind: 'idle', p: r.start, t0: t };
+          dir = cur.dir ?? 'SE';
+        } else {
+          m = { kind: 'path', p: r.start, t0: t, path };
+          const first = path[0];
+          dir = directionFromVector(first.x + 0.5 - r.start.x, first.y + 0.5 - r.start.y, cur.dir ?? 'SE');
+        }
+      }
+      cur = { ...cur, ...r.next, credit: r.credit, m: motionToWire(m), dir };
     }
-    const first = path[0];
-    const dir = directionFromVector(first.x + 0.5 - r.start.x, first.y + 0.5 - r.start.y, a.dir ?? 'SE');
-    this.commit(c, a, { kind: 'path', p: r.start, t0: now, path }, dir, r, msg.c, now);
+    this.commit(c, a, cur, worst, msg.c, Math.round(now - t), now, inter);
   }
 
-  /** Origem de desenho declarada: limitada a [now − TS_WINDOW_MS, now] e monotônica. Não afeta a regra. */
-  private renderOrigin(a: Attachment, c: number | undefined, now: number): number {
+  /**
+   * Origem de desenho declarada para o movimento que começa em t0: limitada a
+   * [t0 − TS_WINDOW_MS, t0] e monotônica. Não afeta a regra.
+   */
+  private renderOrigin(a: Attachment, t0: number, c: number | undefined, now: number): number {
     const prev = a.m?.ts ?? a.m?.t0 ?? 0;
-    const claimed = c === undefined ? now : Math.round(c);
-    return Math.max(prev, Math.min(now, Math.max(now - TS_WINDOW_MS, claimed)));
-  }
-
-  /** Teclado: âncora = correção residual sobre a posição autoritativa; só ela consome crédito. */
-  private onMoveKey(c: Conn, a: Attachment, msg: Extract<ClientMsg, { t: 'move.key' }>, now: number): void {
-    const r = this.anchor(a, now, msg.p);
-    const m: Motion = msg.d === KEY_NONE ? { kind: 'idle', p: r.start, t0: now } : { kind: 'key', p: r.start, t0: now, d: msg.d };
-    const heading = msg.d === KEY_NONE ? { x: 0, y: 0 } : keyVector(msg.d);
-    this.commit(c, a, m, directionFromVector(heading.x, heading.y, a.dir ?? 'SE'), r, msg.c, now);
+    const claimed = c === undefined ? t0 : Math.round(c);
+    return Math.min(now, Math.max(prev, Math.min(t0, Math.max(t0 - TS_WINDOW_MS, claimed))));
   }
 
   /** Mensagem sintética com efeito (contrato de idempotência cs/q). */

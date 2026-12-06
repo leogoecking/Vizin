@@ -5,9 +5,22 @@ import type { Vec2 } from '../core/iso';
 import type { Motion } from '../core/motion';
 import { q3 } from '../core/motion';
 
-export const PROTO = 1;
-export const PROTO_MIN = 1;
-export const PROTO_MAX = 1;
+/**
+ * v2 (revisão da movimentação): `move.key`/`move.to` podem trazer `a` (a entrada aconteceu `a` ms
+ * antes do envio) e `h` (entradas anteriores ainda não enviadas). v1 não é aceito: um cliente v1
+ * prediz cliques com o caminho antigo e seria corrigido a cada clique — recarregar resolve.
+ */
+export const PROTO = 2;
+export const PROTO_MIN = 2;
+export const PROTO_MAX = 2;
+/**
+ * Agrupamento de comandos (v2). O cliente aplica toda entrada na hora e envia no ritmo do
+ * controle de frequência; o que se acumulou vai numa só mensagem, cada entrada com seu instante
+ * relativo e sua âncora, e o servidor as reaplica em ordem. Janela máxima de reaplicação (ms) e
+ * máximo de entradas por mensagem (a principal + MAX_BATCH − 1 em `h`).
+ */
+export const MAX_REPLAY_MS = 600;
+export const MAX_BATCH = 8;
 /** Subprotocolo WebSocket negociado; o token de admissão vai como segundo item ("vz.<token>"). */
 export const SUBPROTOCOL = 'vizin.v1';
 export const TOKEN_PREFIX = 'vz.';
@@ -36,11 +49,13 @@ export type P2 = [number, number];
  * `t0`: instante autoritativo (chegada no servidor) — só ele vale para a regra de movimento.
  * `ts`: instante de envio declarado pelo cliente (relógio do servidor), limitado pelo servidor a
  * [t0 − TS_WINDOW_MS, t0] e monotônico; usado SÓ para desenhar remotos sem o jitter de subida.
+ * `a` (v2): o movimento começou `a` ms antes do envio (entrada agrupada). Só para a estimativa de
+ * latência dos observadores (origem do envio = ts + a); não afeta a regra.
  */
 export type MotionWire =
-  | { k: 'i'; p: P2; t0: number; ts?: number }
-  | { k: 'k'; p: P2; t0: number; d: number; ts?: number }
-  | { k: 'p'; p: P2; t0: number; path: P2[]; ts?: number };
+  | { k: 'i'; p: P2; t0: number; ts?: number; a?: number }
+  | { k: 'k'; p: P2; t0: number; d: number; ts?: number; a?: number }
+  | { k: 'p'; p: P2; t0: number; path: P2[]; ts?: number; a?: number };
 export const TS_WINDOW_MS = 300;
 
 export interface AvatarWire {
@@ -57,9 +72,15 @@ export type ClientMsg =
   | { t: 'hello'; proto: number; build: string; catalog: string; cs: string; look?: unknown; resume?: boolean }
   | { t: 'time'; c: number }
   | { t: 'resync' }
-  | { t: 'move.to'; to: P2; /** posição de partida do cliente (validada como âncora) */ p?: P2; c?: number }
-  | { t: 'move.key'; d: number; p: P2; c?: number }
+  | { t: 'move.to'; to: P2; /** posição de partida do cliente (validada como âncora) */ p?: P2; c?: number; a?: number; h?: HistEntry[] }
+  | { t: 'move.key'; d: number; p: P2; c?: number; a?: number; h?: HistEntry[] }
   | { t: 'probe'; q: number };
+
+/**
+ * Entrada anterior ainda não enviada (v2), da mais antiga para a mais nova: [há quantos ms antes
+ * do envio, x, y da âncora, código do teclado] ou [ms, x, y, tile x, tile y] (clique).
+ */
+export type HistEntry = [number, number, number, number] | [number, number, number, number, number];
 
 // Servidor → cliente
 export type ServerMsg =
@@ -68,7 +89,12 @@ export type ServerMsg =
   | { t: 'snapshot'; ep: string; rs: number; avatars: AvatarWire[] }
   | { t: 'join'; ep: string; rs: number; avatar: AvatarWire }
   | { t: 'leave'; ep: string; rs: number; id: string }
-  | { t: 'move'; ep: string; rs: number; id: string; dir: AvatarWire['dir']; m: MotionWire }
+  /**
+   * `h` (v2): trechos reaplicados antes de `m` na mesma mensagem agrupada, em ordem. O observador
+   * reproduz os que ainda não começaram no instante que desenha (sem eles, o início de `m` não
+   * coincide com a extrapolação do movimento anterior e vira correção — até salto).
+   */
+  | { t: 'move'; ep: string; rs: number; id: string; dir: AvatarWire['dir']; m: MotionWire; h?: MotionWire[] }
   | { t: 'move.reject'; m: MotionWire; dir: AvatarWire['dir']; cut: boolean; reason?: string }
   | { t: 'ack'; q: number }
   | { t: 'error'; code: string; q?: number; /** tipo da mensagem que causou o erro */ re?: string }
@@ -117,6 +143,22 @@ const utf8 = new TextEncoder();
 /** Tamanho em bytes UTF-8 (o limite é de bytes; cada caractere ocupa até 3 bytes neste cálculo). */
 export const byteLength = (text: string): number => (text.length * 3 <= MAX_MESSAGE_BYTES ? text.length : utf8.encode(text).length);
 
+/** `a` e `h` (v2): instantes inteiros em [0, MAX_REPLAY_MS], do mais antigo ao mais novo (não crescentes), ≥ a. */
+function batchOk(o: Record<string, unknown>): boolean {
+  const a = o.a ?? 0;
+  if (!int(a, 0, MAX_REPLAY_MS)) return false;
+  if (o.h === undefined) return true;
+  if (!Array.isArray(o.h) || o.h.length < 1 || o.h.length > MAX_BATCH - 1) return false;
+  let prev = MAX_REPLAY_MS;
+  for (const e of o.h as unknown[]) {
+    if (!Array.isArray(e) || (e.length !== 4 && e.length !== 5)) return false;
+    if (!int(e[0], a, prev) || !fin(e[1], -1000, 1000) || !fin(e[2], -1000, 1000)) return false;
+    if (e.length === 4 ? !int(e[3], 0, 8) : !int(e[3], -1, 1000) || !int(e[4], -1, 1000)) return false;
+    prev = e[0];
+  }
+  return true;
+}
+
 export function parseClient(text: string): Parsed<ClientMsg> {
   if (text.length > MAX_MESSAGE_BYTES || byteLength(text) > MAX_MESSAGE_BYTES) return { ok: false, error: 'too_large' };
   let o: unknown;
@@ -137,10 +179,10 @@ export function parseClient(text: string): Parsed<ClientMsg> {
       if (!onlyKeys(o, ['t'])) return bad();
       return { ok: true, msg: o as ClientMsg };
     case 'move.to':
-      if (!onlyKeys(o, ['t', 'to', 'p', 'c']) || (o.c !== undefined && !fin(o.c, 0, 1e14)) || (o.p !== undefined && !pt(o.p)) || !Array.isArray(o.to) || o.to.length !== 2 || !int(o.to[0], -1, 1000) || !int(o.to[1], -1, 1000)) return bad();
+      if (!onlyKeys(o, ['t', 'to', 'p', 'c', 'a', 'h']) || !batchOk(o) || (o.c !== undefined && !fin(o.c, 0, 1e14)) || (o.p !== undefined && !pt(o.p)) || !Array.isArray(o.to) || o.to.length !== 2 || !int(o.to[0], -1, 1000) || !int(o.to[1], -1, 1000)) return bad();
       return { ok: true, msg: o as ClientMsg };
     case 'move.key':
-      if (!onlyKeys(o, ['t', 'd', 'p', 'c']) || (o.c !== undefined && !fin(o.c, 0, 1e14)) || !int(o.d, 0, 8) || !pt(o.p)) return bad();
+      if (!onlyKeys(o, ['t', 'd', 'p', 'c', 'a', 'h']) || !batchOk(o) || (o.c !== undefined && !fin(o.c, 0, 1e14)) || !int(o.d, 0, 8) || !pt(o.p)) return bad();
       return { ok: true, msg: o as ClientMsg };
     case 'probe':
       if (!onlyKeys(o, ['t', 'q']) || !int(o.q, 1, 2 ** 31)) return bad();
@@ -151,10 +193,10 @@ export function parseClient(text: string): Parsed<ClientMsg> {
 }
 
 function motionOk(m: unknown): m is MotionWire {
-  if (!isObj(m) || !pt(m.p) || !fin(m.t0, 0, 1e14) || (m.ts !== undefined && !fin(m.ts, 0, 1e14))) return false;
-  if (m.k === 'i') return onlyKeys(m, ['k', 'p', 't0', 'ts']);
-  if (m.k === 'k') return onlyKeys(m, ['k', 'p', 't0', 'd', 'ts']) && int(m.d, 0, 8);
-  if (m.k === 'p') return onlyKeys(m, ['k', 'p', 't0', 'path', 'ts']) && Array.isArray(m.path) && m.path.length <= 4096 && m.path.every((t) => pt(t));
+  if (!isObj(m) || !pt(m.p) || !fin(m.t0, 0, 1e14) || (m.ts !== undefined && !fin(m.ts, 0, 1e14)) || (m.a !== undefined && !int(m.a, 0, MAX_REPLAY_MS))) return false;
+  if (m.k === 'i') return onlyKeys(m, ['k', 'p', 't0', 'ts', 'a']);
+  if (m.k === 'k') return onlyKeys(m, ['k', 'p', 't0', 'd', 'ts', 'a']) && int(m.d, 0, 8);
+  if (m.k === 'p') return onlyKeys(m, ['k', 'p', 't0', 'path', 'ts', 'a']) && Array.isArray(m.path) && m.path.length <= 4096 && m.path.every((t) => pt(t));
   return false;
 }
 function avatarOk(a: unknown): a is AvatarWire {
@@ -174,7 +216,7 @@ export function parseServer(text: string): Parsed<ServerMsg> {
     case 'snapshot': return ok(seq() && Array.isArray(o.avatars) && o.avatars.every(avatarOk));
     case 'join': return ok(seq() && avatarOk(o.avatar));
     case 'leave': return ok(seq() && str(o.id, 64));
-    case 'move': return ok(seq() && str(o.id, 64) && DIRS.has(o.dir as string) && motionOk(o.m));
+    case 'move': return ok(seq() && str(o.id, 64) && DIRS.has(o.dir as string) && motionOk(o.m) && (o.h === undefined || (Array.isArray(o.h) && o.h.length >= 1 && o.h.length <= MAX_BATCH - 1 && o.h.every(motionOk))));
     case 'move.reject': return ok(motionOk(o.m) && DIRS.has(o.dir as string) && typeof o.cut === 'boolean');
     case 'ack': return ok(int(o.q, 0, 2 ** 31));
     case 'error': return ok(str(o.code, 40));

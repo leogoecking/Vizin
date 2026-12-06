@@ -9,13 +9,19 @@
 //
 // Toda mensagem de movimento produz exatamente uma resposta em ordem (TCP): o `move` difundido
 // do próprio avatar (aceito, cortado ou recusado) ou um `error`. A fila `pending` casa as duas.
+//
+// v2 (revisão da movimentação): a entrada é aplicada AQUI, na hora, independentemente de quando a
+// rede a leva (`applyKey`/`applyClick` devolvem a entrada com instante e âncora; a sessão a envia
+// quando houver ficha, agrupada com as outras). O servidor reaplica cada entrada no seu instante
+// relativo, então o eco coincide com a predição. `pending` guarda o instante local da última
+// entrada de cada mensagem (o t0 que o servidor também usa, deslocado pela latência).
 
 import type { Vec2 } from '../core/iso';
 import type { TileMap } from '../core/map';
 import {
   ANCHOR_INTERVAL, evaluate, KEY_NONE, planPath, qvFree, type Evaluated, type Motion,
 } from '../core/motion';
-import type { ClientMsg, MotionWire } from './protocol';
+import type { MotionWire } from './protocol';
 import { motionFromWire } from './protocol';
 
 /** Duração mínima da suavização de uma correção (ms). */
@@ -29,10 +35,14 @@ export const BLEND_SPEED = 2.4;
 /** Duração da suavização para uma correção de `c` tiles (ms). */
 export const blendMs = (c: number): number => Math.max(BLEND_MS, (c / BLEND_SPEED) * 1000);
 
+/** Entrada aplicada localmente, ainda não enviada: instante local, âncora (posição no fio) e efeito. */
+export type LocalEntry =
+  | { t: number; p: Vec2; kind: 'key'; d: number; anchor?: true }
+  | { t: number; p: Vec2; kind: 'to'; tile: Vec2 };
+
 export class SelfPredictor {
   m: Motion;
   private readonly pending: number[] = [];
-  private lastKeySend = -Infinity;
   /** Correção visual restante: desenha em pos + offset, decaindo até zero em blendMs(c). */
   private offset: Vec2 = { x: 0, y: 0 };
   private offsetAt = 0;
@@ -48,42 +58,43 @@ export class SelfPredictor {
 
   eval(now: number): Evaluated { return evaluate(this.map, this.m, now); }
 
-  /** Mudança de teclado (inclusive soltar: d = KEY_NONE). */
-  key(d: number, now: number): ClientMsg {
+  /** Mudança de teclado (inclusive soltar: d = KEY_NONE), aplicada na hora. */
+  applyKey(d: number, now: number): LocalEntry {
     const p = qvFree(this.map, this.eval(now).p);
     this.m = d === KEY_NONE ? { kind: 'idle', p, t0: now } : { kind: 'key', p, t0: now, d };
-    this.pending.push(now);
-    this.lastKeySend = now;
-    return { t: 'move.key', d, p: [p.x, p.y] };
+    return { t: now, p, kind: 'key', d };
   }
 
   /** Uma reancoragem já é devida? (sem efeito colateral) */
   anchorReady(now: number): boolean {
-    return this.m.kind === 'key' && now - this.lastKeySend >= ANCHOR_INTERVAL * 1000;
+    return this.m.kind === 'key' && now - this.m.t0 >= ANCHOR_INTERVAL * 1000;
   }
 
   /** Reancoragem periódica enquanto o teclado está ativo (inclusive parado numa parede). */
-  anchorDue(now: number): ClientMsg | null {
-    if (this.m.kind !== 'key') return null;
-    if (now - this.lastKeySend < ANCHOR_INTERVAL * 1000) return null;
-    return this.key(this.m.d, now);
+  anchorDue(now: number): LocalEntry | null {
+    if (!this.anchorReady(now) || this.m.kind !== 'key') return null;
+    return { ...this.applyKey(this.m.d, now), anchor: true } as LocalEntry;
   }
 
-  /** Clique: prediz o mesmo caminho que o servidor calculará; null se não houver caminho. */
-  click(tile: Vec2, now: number): ClientMsg | null {
+  /** Clique, aplicado na hora: prediz o mesmo caminho que o servidor calculará; null se não houver caminho. */
+  applyClick(tile: Vec2, now: number): LocalEntry | null {
     const from = qvFree(this.map, this.eval(now).p);
     const path = planPath(this.map, from, tile);
     if (!path) return null;
     this.m = { kind: 'path', p: from, t0: now, path };
-    this.pending.push(now);
-    return { t: 'move.to', to: [tile.x, tile.y], p: [from.x, from.y] };
+    return { t: now, p: from, kind: 'to', tile };
   }
 
+  /** Uma mensagem saiu; `last` = instante local da última entrada dela (o t0 do movimento final). */
+  sent(last: number): void { this.pending.push(last); }
+
   /** Eco autoritativo do próprio movimento. Devolve o tamanho da correção aplicada (tiles). */
-  onSelfMove(w: MotionWire, now: number): number {
+  onSelfMove(w: MotionWire, now: number, unsent = false): number {
     const ts = this.pending.shift();
     if (ts === undefined) return this.adopt(motionFromWire(w), now); // movimento imposto (ex.: entrada)
-    if (this.pending.length > 0) return 0; // já há ação local mais nova; o servidor a julgará
+    // já há ação local mais nova (enviada ou ainda não): o servidor a julgará; adotar agora
+    // desfaria na tela o que o jogador acabou de fazer
+    if (this.pending.length > 0 || unsent) return 0;
     const auth = motionFromWire(w);
     return this.adopt({ ...auth, t0: auth.kind === 'idle' ? now : ts }, now);
   }

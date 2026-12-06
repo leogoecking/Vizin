@@ -23,7 +23,8 @@
     "art:env": "vitest run tools/art/build-env",
     "evidence:p03": "vitest run tools/evidence-p03",
     "evidence:p04": "vitest run tools/evidence-p04",
-    "budget": "node tools/budget/model.ts"
+    "budget": "node tools/budget/model.ts",
+    "net:feel": "vitest run --dir tools/net feel"
   },
   "dependencies": {
     "pixi.js": "^8.23.0"

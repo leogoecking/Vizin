@@ -1,11 +1,16 @@
 # ADR-0005 — Protocolo multiplayer versionado: JSON, *snapshot* + eventos, época da sala
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 · **Fase:** P0.5
+**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 · **Revisão 1.2:** 2026-12-06 · **Fase:** P0.5
 
 > **Revisão 1.1** ([registro](../p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura)):
 > - **Idempotência:** os *nonces* guardados só no anexo da conexão não deduplicavam após reconexão. Passam a valer **sessão do cliente + sequência**, com um marco persistido ao fechar a conexão e garantias de reenvio explícitas.
 > - **Relógio:** separados heartbeat, medição de RTT e sincronização de relógio. O `pong` da auto-resposta é estático e não contém o horário do servidor.
 > - **Época e sequência:** definidas as classes de mensagem (estado sequenciado, efêmera, direcionada), o *resync*, o *snapshot* de época e o tratamento de mensagens filtradas por bloqueio. Isso alinha esta ADR com a [arquitetura](../architecture.md).
+>
+> **Revisão 1.2** (2026-12-06, protocolo **v2**, revisão da movimentação; [ADR-0004 rev. 1.4](0004-movimento-orientado-a-eventos.md#reaplicação-de-entradas-agrupadas-rev-14)):
+> - `move.key` e `move.to` aceitam `a` (inteiro, 0–600: a entrada aconteceu `a` ms antes do envio) e `h` (1 a 7 entradas anteriores ainda não enviadas, `[ms, x, y, d]` ou `[ms, x, y, tx, ty]`, instantes inteiros não crescentes e ≥ `a`). O validador recusa qualquer outra forma.
+> - O movimento difundido ganha `a` opcional (o movimento começou `a` ms antes do envio; usado na estimativa de latência e para o atraso extra do observador) e `h` opcional: até 7 trechos reaplicados antes dele na mesma mensagem, no formato de `m`.
+> - `PROTO_MIN = PROTO_MAX = 2`: um cliente v1 recebe `proto_unsupported` e o aviso "Versão desatualizada — recarregue". Aceitar v1 deixaria esse cliente prever cliques com o caminho antigo, e ele seria corrigido a cada clique.
 
 ## Decisão
 
@@ -109,7 +114,7 @@ São três mecanismos com finalidades distintas:
 - **Refinamento passivo, sem custo:** todo evento de estado leva `t0` do servidor. Se um evento chegar "antes" do instante local estimado (`recebido − offset < t0`), o *offset* está adiantado e é corrigido para baixo.
 - **Precisão alvo:** ±30 ms. Os eventos usam `t0` do servidor, e o cliente desenha com ~100 ms de atraso ([ADR-0004](0004-movimento-orientado-a-eventos.md)), o que absorve o erro residual.
 
-## Mensagens iniciais (v1)
+## Mensagens iniciais (v1; v2 na rev. 1.2)
 
 | Direção | Tipo | Classe | Campos | Notas |
 |---|---|---|---|---|
@@ -119,9 +124,9 @@ São três mecanismos com finalidades distintas:
 | S→C | `time` | Direcionada | `c, s` | |
 | C→S | `resync` | — | — | ≤ 1 a cada 5 s |
 | S→C | `snapshot` | Direcionada (resposta) ou para todos (época nova) | `ep, rs, avatars[], seats` | |
-| C→S | `move.to` | — | `to:[x,y]` | Clique (C) |
-| C→S | `move.key` | — | `d, p` | Intenção com âncora (E) |
-| S→C | `move` | Estado | `ep, rs, id, from, path[] \| {p, d}, t0` | |
+| C→S | `move.to` | — | `to:[x,y], p?, a?, h?` | Clique (C). `a`, `h`: entradas agrupadas (v2) |
+| C→S | `move.key` | — | `d, p, a?, h?` | Intenção com âncora (E). `a`, `h`: entradas agrupadas (v2) |
+| S→C | `move` | Estado | `ep, rs, id, from, path[] \| {p, d}, t0, ts?, a?, h?` | `a`, `h` (v2): início antes do envio e trechos intermediários do lote |
 | S→C | `move.reject` | Direcionada | `p, d, cut?` | `cut: true` = corte por crédito (não é suspeita) |
 | C→S | `chat` | — | `text, q` | ≤ 200 caracteres |
 | S→C | `chat` | Efêmera | `id, from, text, ts, q?` | `q` só no eco para o autor. Sempre texto puro no cliente |
