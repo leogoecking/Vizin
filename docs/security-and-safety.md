@@ -193,6 +193,7 @@ Princípios aplicados:
 | Worker | Limite em memória por IP e por conta (best-effort, por isolate) em login, criação de conta e conexões (10/min por conta) |
 | Admissão | Sessão válida + `Origin` + lista de permissão (alpha) + modo de orçamento **antes** de acordar o DO |
 | Sala | *Token buckets* por tipo ([orçamento §5](infrastructure-budget.md#5-limites-iniciais)); pontos de suspeita; modo lento automático com mais de 30 msg/min na sala |
+| Cliente (cortesia, não proteção) | O cliente oficial limita o próprio movimento abaixo do *bucket* da sala (2,5/s, rajada 5) e consolida intenções, para que jogadores legítimos nunca recebam `rate_limited` ([P1.0 §8](p1.0-multiplayer-poc.md#8-hardening-pós-staging-movimentação-repetitiva)). Os limites da sala não mudam e continuam valendo para clientes modificados |
 | Conta | Teto diário de mensagens (6.000); contas novas (< 24 h) com chat mais lento e URLs recusadas |
 | Social | 20 pedidos de amizade por dia; 3 denúncias por hora por conta (as excedentes vão para a fila sem notificar) |
 

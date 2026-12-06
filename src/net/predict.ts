@@ -57,6 +57,11 @@ export class SelfPredictor {
     return { t: 'move.key', d, p: [p.x, p.y] };
   }
 
+  /** Uma reancoragem já é devida? (sem efeito colateral) */
+  anchorReady(now: number): boolean {
+    return this.m.kind === 'key' && now - this.lastKeySend >= ANCHOR_INTERVAL * 1000;
+  }
+
   /** Reancoragem periódica enquanto o teclado está ativo (inclusive parado numa parede). */
   anchorDue(now: number): ClientMsg | null {
     if (this.m.kind !== 'key') return null;

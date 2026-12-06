@@ -21,6 +21,9 @@ const LAT = Number(env.VZ_LAT ?? 0);
 const JITTER = Number(env.VZ_JITTER ?? 0);
 const SHARE = Number(env.VZ_MOVE_SHARE ?? 0.5);
 const SEED = Number(env.VZ_SEED ?? 1);
+const PATTERN = env.VZ_PATTERN === 'spam' ? 'spam' as const : 'normal' as const;
+const SPAM_GAP = Number(env.VZ_SPAM_GAP ?? 120);
+const UNTHROTTLED = env.VZ_UNTHROTTLED === '1';
 const OUT = 'docs/evidence/p1.0';
 
 test(`carga: ${BOTS} bots × ${MINUTES} min`, async () => {
@@ -45,6 +48,7 @@ test(`carga: ${BOTS} bots × ${MINUTES} min`, async () => {
   try {
     res = await runFleet({
       url, origin, bots: BOTS, seconds: MINUTES * 60, moveShare: SHARE, latency: LAT, jitter: JITTER, seed: SEED,
+      pattern: PATTERN, spamGapMs: SPAM_GAP, unthrottled: UNTHROTTLED,
       token: async (id) => mint(secret, id, Math.floor(Date.now() / 1000) + 86_400),
       log: (l) => console.log(l),
     });
@@ -58,7 +62,7 @@ test(`carga: ${BOTS} bots × ${MINUTES} min`, async () => {
   const wallS = (performance.now() - t0) / 1000;
   const serverIn = after ? after.counters.in : res.clientOut.msgs;
   const doRequests = res.opens + serverIn / 20;
-  const label = `${where}-${BOTS}bots-${MINUTES}min${LAT ? `-lat${LAT}j${JITTER}` : ''}`;
+  const label = `${where}-${BOTS}bots-${MINUTES}min${LAT ? `-lat${LAT}j${JITTER}` : ''}${PATTERN === 'spam' ? `-spam${SPAM_GAP}` : ''}${UNTHROTTLED ? '-semcontrole' : ''}`;
   const report = {
     kind: where === 'local' ? 'LOCAL (wrangler dev/workerd; sem hibernação; CPU não medida)' : 'STAGING (Cloudflare)',
     startedAt, wallSeconds: Math.round(wallS), reconnects: res.opens - BOTS, clean: res.opens === BOTS, ...res,
@@ -84,10 +88,11 @@ test(`carga: ${BOTS} bots × ${MINUTES} min`, async () => {
 
 - Tipo: **${report.kind}**
 - Início: ${startedAt} · duração: ${report.wallSeconds} s · bots: ${BOTS} · fração andando: ${SHARE} · latência injetada: ${LAT} ± ${JITTER} ms
-- Reconexões (conexões além de 1 por bot): ${res.opens - BOTS}${res.opens > BOTS ? ' — **rodada com quedas/reinícios do servidor; não usar como medição limpa**' : ' (rodada limpa)'}
+- Reconexões (conexões além de 1 por bot): ${res.opens - BOTS}${res.opens > BOTS ? ' — **rodada com quedas (reinício do servidor ou expulsões; ver fechamentos); não usar como medição limpa**' : ' (rodada limpa)'}
 - Conexões abertas: ${res.opens} · welcomes: ${res.welcomes} · estados no fim: ${[...new Set(res.statuses)].join(', ')} · pares vistos no fim: ${res.peersSeenAtEnd.min}–${res.peersSeenAtEnd.max} (esperado ${BOTS - 1})
 - Mensagens cliente→servidor: ${res.clientOut.msgs} (${res.clientOut.bytes} B) · servidor→clientes: ${res.clientIn.msgs} (${res.clientIn.bytes} B) · inválidas: ${res.clientIn.invalid}
 - Por bot por minuto: ${res.perBotPerMin.out.toFixed(1)} enviadas, ${res.perBotPerMin.in.toFixed(1)} recebidas
+- Entrada: ${PATTERN === 'spam' ? `rápida (ação a cada ~${SPAM_GAP} ms)` : 'normal'}${UNTHROTTLED ? ' · **sem controle de frequência (reprodução do achado)**' : ''} · fechamentos: ${res.closes.join(', ') || 'nenhum'} · rate_limited: ${res.rateLimited} · intenções adiadas/consolidadas: ${res.moveDeferred}/${res.moveCoalesced} · maior espera: ${Math.round(res.moveMaxWait)} ms
 - Cortes: ${res.cuts} · recusas: ${res.rejects} · resyncs: ${res.resyncs} · lacunas de sequência: ${res.gaps}
 - Latência origem→observador (movimento): p50 ${res.relayMs.p50?.toFixed(1)} ms · p95 ${res.relayMs.p95?.toFixed(1)} ms · p99 ${res.relayMs.p99?.toFixed(1)} ms · máx ${res.relayMs.max?.toFixed(1)} ms (n = ${res.relayMs.n})
 - Eco do próprio movimento: p50 ${res.selfEchoMs.p50?.toFixed(1)} ms · p95 ${res.selfEchoMs.p95?.toFixed(1)} ms

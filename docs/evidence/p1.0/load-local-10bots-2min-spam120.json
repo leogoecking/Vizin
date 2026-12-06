@@ -1,0 +1,94 @@
+{
+  "kind": "LOCAL (wrangler dev/workerd; sem hibernação; CPU não medida)",
+  "startedAt": "2026-12-06T13:04:16.183Z",
+  "wallSeconds": 121,
+  "reconnects": 0,
+  "clean": true,
+  "params": {
+    "bots": 10,
+    "seconds": 120,
+    "moveShare": 0.5,
+    "latency": 0,
+    "jitter": 0,
+    "seed": 1
+  },
+  "elapsed": 121.04585852599999,
+  "clientOut": {
+    "msgs": 3008,
+    "bytes": 174034
+  },
+  "clientIn": {
+    "msgs": 29776,
+    "bytes": 4394140,
+    "invalid": 0
+  },
+  "perBotPerMin": {
+    "out": 149.10051628179735,
+    "in": 1475.936493619281
+  },
+  "cuts": 0,
+  "rejects": 0,
+  "resyncs": 0,
+  "rateLimited": 0,
+  "moveDeferred": 2826,
+  "moveCoalesced": 4411,
+  "moveMaxWait": 728.6094999999987,
+  "welcomes": 10,
+  "opens": 10,
+  "closes": [],
+  "statuses": [
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online",
+    "online"
+  ],
+  "peersSeenAtEnd": {
+    "min": 9,
+    "max": 9
+  },
+  "gaps": 0,
+  "relayMs": {
+    "n": 26712,
+    "p50": 0.9053510000012466,
+    "p95": 2.191334999995888,
+    "p99": 2.6654499999995096,
+    "max": 3.932923000000301
+  },
+  "selfEchoMs": {
+    "n": 2968,
+    "p50": 0.9116700000013225,
+    "p95": 2.114474000001792
+  },
+  "fluidity": {
+    "delta": 100,
+    "deltaStd": 0,
+    "errP95": 0.0036858934505463736,
+    "errMax": 0.019444188914634175,
+    "falseStops": 0,
+    "jumpsPerMin": 0,
+    "convergenceMax": 0,
+    "stops": 79
+  },
+  "server": {
+    "ep": "395ca2d0",
+    "msgsIn": 3008,
+    "msgsOut": 29821,
+    "bytesOut": 4396525,
+    "maxAttachmentBytes": 935,
+    "sockets": 0,
+    "epochChanged": false
+  },
+  "quotaEstimate": {
+    "doRequests": 160,
+    "doRequestsPerHourAtThisLoad": 4757,
+    "doRequestsShareOfDaily100k_perHour": 4.76,
+    "doGbSecondsModel": 3.99,
+    "doGbSecondsModelShareOfDaily13k_perHour": 0.91
+  }
+}

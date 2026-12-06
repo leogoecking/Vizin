@@ -76,14 +76,14 @@ export class SimClient {
   /** Trajetórias desenhadas dos outros, por id. */
   seen = new Map<string, Sample[]>();
   closes: Array<{ code: number; reason: string }> = [];
-  constructor(private readonly sim: Sim, readonly id: string, link: LinkSpec, seed: number, readonly skew = 0) {
+  constructor(private readonly sim: Sim, readonly id: string, link: LinkSpec, seed: number, readonly skew = 0, unthrottled = false) {
     const r = rng(seed);
     this.up = new Link(link, r);
     this.down = new Link(link, r);
     const cs = `cs${id}`.padEnd(16, 'x').slice(0, 16);
     this.session = new NetSession({
       map: scene.map, now: () => this.sim.t + this.skew, send: (text) => this.sendUp(text),
-      build: 'sim', contentHash: CONTENT_HASH, cs,
+      build: 'sim', contentHash: CONTENT_HASH, cs, unthrottled,
     });
   }
   private sendUp(text: string): void {

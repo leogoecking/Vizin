@@ -6,7 +6,7 @@ import type { Vec2 } from '../core/iso';
 import type { TileMap } from '../core/map';
 import type { Direction } from '../core/direction';
 import { directionFromVector } from '../core/direction';
-import { KEY_NONE } from '../core/motion';
+import { KEY_NONE, planPath, qvFree } from '../core/motion';
 import { ClockSync } from './clock';
 import { SelfPredictor } from './predict';
 import { INTERP_DELAY_MS, RemoteAvatar } from './remote';
@@ -27,6 +27,8 @@ export interface SessionOptions {
   look?: unknown;
   /** Atraso de interpolação dos remotos (ms). */
   interpDelay?: number;
+  /** Só para reproduzir o achado do staging em teste: desliga o controle de frequência do movimento. */
+  unthrottled?: boolean;
 }
 
 export interface PeerView {
@@ -49,6 +51,23 @@ const DELAY_MARGIN = 10;
 const LAT_LEARN = 32;
 const DELAY_SLEW_LEARN = 0.03;
 
+/**
+ * Controle de frequência do movimento (hardening P1.0). Espelho CONSERVADOR do bucket `move` do
+ * servidor (3/s, rajada 6; inalterado): 2,5/s e rajada 5 absorvem a compressão de chegada por
+ * jitter e picos. Uma ficha fica reservada para o que não pode esperar — parar e reancorar —, de
+ * modo que mudanças de direção/clique só saem com ≥ 2 fichas. Acima disso, a intenção espera
+ * num único espaço (a mais recente vence) e só é aplicada localmente quando sai: a predição
+ * nunca diverge do servidor por uma mensagem que ele recusaria.
+ */
+export const MOVE_RATE = 2.5;
+export const MOVE_BURST = 5;
+const MOVE_RESERVE = 1;
+/** Espera após `rate_limited` (dobra a cada recusa seguida, até o teto). */
+const LIMITED_BACKOFF = 800;
+const LIMITED_BACKOFF_MAX = 10_000;
+
+type Intent = { kind: 'key'; d: number; at: number } | { kind: 'to'; tile: Vec2; at: number };
+
 export type SessionEvent =
   | { kind: 'welcome'; you: string; ep: string; resumedQ: number | null }
   | { kind: 'join'; id: string }
@@ -68,7 +87,23 @@ export class NetSession {
   private nextTime = 0;
   private lastResync = -Infinity;
   private everWelcomed = false;
-  readonly stats = { in: 0, out: 0, bytesIn: 0, bytesOut: 0, rejects: 0, cuts: 0, resyncs: 0, welcomes: 0, invalid: 0 };
+  readonly stats = {
+    in: 0, out: 0, bytesIn: 0, bytesOut: 0, rejects: 0, cuts: 0, resyncs: 0, welcomes: 0, invalid: 0,
+    /** Controle de frequência: intenções enviadas na hora, adiadas, substituídas na fila, maior espera (ms), rate_limited recebidos. */
+    moveImmediate: 0, moveDeferred: 0, moveCoalesced: 0, moveMaxWait: 0, rateLimited: 0,
+  };
+  private tokens = MOVE_BURST;
+  private tokensAt = 0;
+  private holdUntil = -Infinity;
+  private limitedStreak = 0;
+  /** Intenção à espera de ficha (no máximo uma; a mais recente substitui). */
+  private queued: Intent | null = null;
+  /** Último destino de clique enviado (para reenviar o estado atual após rate_limited). */
+  private lastTile: Vec2 | null = null;
+  /** `welcome` desta conexão já chegou? Antes dele, nenhum movimento sai (a predição é da conexão anterior). */
+  private ready = false;
+  /** Teclado que o jogador está segurando (mesmo desconectado), para retomar após o `welcome`. */
+  private heldKey = KEY_NONE;
   /** Observadores (UI, métricas). */
   onEvent: (e: SessionEvent) => void = () => {};
 
@@ -136,6 +171,7 @@ export class NetSession {
 
   onOpen(): void {
     this.connected = true;
+    this.ready = false;
     this.timeSent = 0;
     this.nextTime = this.opt.now();
     this.out({ t: 'hello', proto: PROTO, build: this.opt.build, catalog: this.opt.contentHash, cs: this.opt.cs, ...(this.opt.look !== undefined ? { look: this.opt.look } : {}), resume: this.everWelcomed });
@@ -143,6 +179,7 @@ export class NetSession {
 
   onClose(): void {
     this.connected = false;
+    this.ready = false;
     // a predição continua desenhando o último estado; a fila de respostas se perde com a conexão
   }
 
@@ -156,24 +193,92 @@ export class NetSession {
 
   // ---------- entrada do jogador ----------
 
-  /** Teclado: código 0..8 (KEY_NONE = parado). Envia só se mudou. */
+  /** Teclado: código 0..8 (KEY_NONE = parado). Envia só se mudou; acima da frequência, espera. */
   key(d: number): void {
+    this.heldKey = d;
     const s = this.self;
-    if (!s || !this.connected) return;
-    const kind = s.predictor.m.kind;
+    if (!s || !this.connected || !this.ready) return;
+    const now = this.opt.now();
+    const q = this.queued;
+    // estado efetivo = o que está na fila (se houver), senão o que a predição já aplicou
+    const kind = q ? (q.kind === 'key' ? 'key' : 'path') : s.predictor.m.kind;
+    const cur = q ? (q.kind === 'key' ? q.d : KEY_NONE) : s.predictor.d;
     // soltar as teclas só importa se o teclado estava movendo (não interrompe um clique)
-    if (d === KEY_NONE ? kind !== 'key' : kind === 'key' && s.predictor.d === d) return;
-    this.out(s.predictor.key(d, this.opt.now()));
+    if (d === KEY_NONE ? kind !== 'key' : kind === 'key' && cur === d) return;
+    this.want({ kind: 'key', d, at: now }, now);
   }
 
   click(tile: Vec2): boolean {
     const s = this.self;
-    if (!s || !this.connected) return false;
-    const m = s.predictor.click(tile, this.opt.now());
-    if (!m) return false;
-    this.out(m);
+    if (!s || !this.connected || !this.ready) return false;
+    const now = this.opt.now();
+    if (!this.queued && this.take(now, false)) {
+      const m = s.predictor.click(tile, now);
+      if (!m) { this.tokens += 1; return false; }
+      this.lastTile = tile;
+      this.stats.moveImmediate++;
+      this.out(m);
+      return true;
+    }
+    // adiado: confere já se há caminho (a resposta da UI é imediata)
+    if (!planPath(this.opt.map, qvFree(this.opt.map, s.predictor.eval(now).p), tile)) return false;
+    this.want({ kind: 'to', tile, at: now }, now);
     return true;
   }
+
+  /** Nova intenção: sai agora se houver ficha (e nada na fila); senão ocupa o espaço da fila. */
+  private want(i: Intent, now: number): void {
+    const s = this.self!;
+    if (this.queued) {
+      // a mais recente vence; se ela só restaura o que a predição já faz, a fila esvazia
+      const same = i.kind === 'key' && (i.d === KEY_NONE ? s.predictor.m.kind !== 'key' : s.predictor.m.kind === 'key' && s.predictor.d === i.d);
+      this.stats.moveCoalesced++;
+      this.queued = same ? null : { ...i, at: this.queued.at };
+      return this.flush(now);
+    }
+    if (this.take(now, this.urgent(i, now))) {
+      this.stats.moveImmediate++;
+      this.apply(i, now);
+      return;
+    }
+    this.stats.moveDeferred++;
+    this.queued = i;
+  }
+
+  /** Parar e reancorar não esperam pela folga das mudanças (usam a ficha reservada). */
+  private urgent(i: Intent, now: number): boolean {
+    return (i.kind === 'key' && i.d === KEY_NONE) || (this.self?.predictor.anchorReady(now) ?? false);
+  }
+
+  private apply(i: Intent, now: number): void {
+    const s = this.self!;
+    if (i.kind === 'key') { this.out(s.predictor.key(i.d, now)); return; }
+    const m = s.predictor.click(i.tile, now);
+    if (m) { this.lastTile = i.tile; this.out(m); }
+    else this.tokens += 1; // sem caminho a partir de onde está agora: devolve a ficha
+  }
+
+  private flush(now: number): void {
+    const q = this.queued;
+    if (!q || !this.take(now, this.urgent(q, now))) return;
+    this.queued = null;
+    this.stats.moveMaxWait = Math.max(this.stats.moveMaxWait, now - q.at);
+    this.apply(q, now);
+  }
+
+  /** Consome uma ficha se houver (com a reserva respeitada para o que não é urgente). */
+  private take(now: number, urgent: boolean): boolean {
+    this.tokens = Math.min(MOVE_BURST, this.tokens + MOVE_RATE * Math.max(0, now - this.tokensAt) / 1000);
+    this.tokensAt = now;
+    if (this.opt.unthrottled) return true;
+    if (now < this.holdUntil) return false;
+    if (this.tokens < 1 + (urgent ? 0 : MOVE_RESERVE)) return false;
+    this.tokens -= 1;
+    return true;
+  }
+
+  /** Intenções na fila de frequência (0 ou 1). */
+  get queuedIntent(): Intent | null { return this.queued; }
 
   /** Chamar a cada quadro: relógio, reancoragem e sincronização periódica. */
   tick(): void {
@@ -181,9 +286,13 @@ export class NetSession {
     this.clock.tick();
     this.slewDelay(now);
     if (!this.connected) return;
-    if (this.self) {
-      const a = this.self.predictor.anchorDue(now);
-      if (a) this.out(a);
+    if (this.self && this.ready) {
+      this.flush(now);
+      // reancoragem: só sem intenção na fila (a que sair já é a âncora) e com ficha
+      if (!this.queued && this.self.predictor.anchorReady(now) && this.take(now, true)) {
+        const a = this.self.predictor.anchorDue(now);
+        if (a) this.out(a);
+      }
     }
     if (now >= this.nextTime) {
       this.out({ t: 'time', c: now });
@@ -216,6 +325,7 @@ export class NetSession {
         if (m.t === 'join') return this.upsert(m.avatar, now, true);
         if (m.t === 'leave') { this.peers.delete(m.id); this.onEvent({ kind: 'leave', id: m.id }); return; }
         if (this.self && m.id === this.self.id) {
+          this.limitedStreak = 0;
           this.self.dir = m.dir;
           this.self.predictor.onSelfMove(m.m, now);
           return;
@@ -231,7 +341,10 @@ export class NetSession {
         this.onEvent({ kind: 'reject', cut: m.cut, reason: m.reason });
         return; // o `move` difundido logo em seguida traz o estado autoritativo
       case 'error':
-        if (m.re === 'move.key' || m.re === 'move.to') this.self?.predictor.onMoveError();
+        if (m.re === 'move.key' || m.re === 'move.to') {
+          this.self?.predictor.onMoveError();
+          if (m.code === 'rate_limited') this.onMoveLimited(now);
+        }
         this.onEvent({ kind: 'error', code: m.code, re: m.re });
         return;
       case 'notice': this.onEvent({ kind: 'notice', code: m.code }); return;
@@ -239,8 +352,33 @@ export class NetSession {
     }
   }
 
+  /**
+   * O servidor descartou um movimento (não deveria acontecer com o controle acima, mas pode após
+   * uma mudança de limites ou relógio). A predição já o aplicou: reenviar o ESTADO ATUAL uma vez,
+   * depois de esperar (exponencial), reconcilia sem ciclo — nunca a mensagem perdida, nunca mais
+   * de uma na fila.
+   */
+  private onMoveLimited(now: number): void {
+    this.stats.rateLimited++;
+    const wait = Math.min(LIMITED_BACKOFF_MAX, LIMITED_BACKOFF * 2 ** this.limitedStreak);
+    this.limitedStreak++;
+    this.holdUntil = now + wait;
+    this.tokens = 0;
+    const s = this.self;
+    if (!s || this.queued) return;
+    if (s.predictor.m.kind === 'path' && this.lastTile) this.queued = { kind: 'to', tile: this.lastTile, at: now };
+    else this.queued = { kind: 'key', d: s.predictor.d, at: now };
+  }
+
   private onWelcome(m: Extract<ServerMsg, { t: 'welcome' }>, now: number): void {
     this.stats.welcomes++;
+    // conexão nova: o bucket do servidor recomeça cheio; a fila antiga não vale (a entrada
+    // reemite o teclado quando muda; o estado agora é o do servidor)
+    this.queued = null;
+    this.tokens = MOVE_BURST;
+    this.tokensAt = now;
+    this.holdUntil = -Infinity;
+    this.limitedStreak = 0;
     this.everWelcomed = true;
     this.clock.seed(m.now);
     this.seq.base(m.ep, m.rs);
@@ -252,7 +390,10 @@ export class NetSession {
       this.self = { id: me.id, name: me.name, dir: me.dir, predictor: pred };
     }
     for (const a of m.avatars) if (a.id !== m.you) this.upsert(a, now, false);
+    this.ready = true;
     this.onEvent({ kind: 'welcome', you: m.you, ep: m.ep, resumedQ: m.lastQ });
+    // ainda segurando uma tecla desde antes da queda: retoma a partir da posição do servidor
+    if (this.heldKey !== KEY_NONE) this.key(this.heldKey);
   }
 
   /** Snapshot: estado inteiro. Remove quem sumiu, acrescenta quem chegou — sem duplicatas. */

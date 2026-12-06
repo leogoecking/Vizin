@@ -1,0 +1,135 @@
+{
+  "kind": "LOCAL (wrangler dev/workerd; sem hibernação; CPU não medida)",
+  "startedAt": "2026-12-06T13:02:13.101Z",
+  "wallSeconds": 121,
+  "reconnects": 30,
+  "clean": false,
+  "params": {
+    "bots": 10,
+    "seconds": 120,
+    "moveShare": 0.5,
+    "latency": 0,
+    "jitter": 0,
+    "seed": 1
+  },
+  "elapsed": 121.02714347599999,
+  "clientOut": {
+    "msgs": 1818,
+    "bytes": 104316
+  },
+  "clientIn": {
+    "msgs": 4179,
+    "bytes": 629026,
+    "invalid": 0
+  },
+  "perBotPerMin": {
+    "out": 90.12854213289009,
+    "in": 207.1766653318744
+  },
+  "cuts": 22,
+  "rejects": 24,
+  "resyncs": 0,
+  "rateLimited": 1232,
+  "moveDeferred": 0,
+  "moveCoalesced": 0,
+  "moveMaxWait": 16.555003000001307,
+  "welcomes": 40,
+  "opens": 40,
+  "closes": [
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008,
+    4008
+  ],
+  "statuses": [
+    "reconnecting",
+    "reconnecting",
+    "reconnecting",
+    "reconnecting",
+    "reconnecting",
+    "reconnecting",
+    "reconnecting",
+    "reconnecting",
+    "reconnecting",
+    "reconnecting"
+  ],
+  "peersSeenAtEnd": {
+    "min": 0,
+    "max": 6
+  },
+  "gaps": 0,
+  "relayMs": {
+    "n": 1888,
+    "p50": 1.7396389999998974,
+    "p95": 3.703269999999975,
+    "p99": 5.341029000000162,
+    "max": 8.25603000000001
+  },
+  "selfEchoMs": {
+    "n": 418,
+    "p50": 1.230703000000176,
+    "p95": 3.359986999999819
+  },
+  "fluidity": {
+    "delta": 0,
+    "deltaStd": 0,
+    "errP95": 9.276987657639737,
+    "errMax": 9.276987657639737,
+    "falseStops": 3,
+    "jumpsPerMin": 0,
+    "convergenceMax": 30083.33333334209,
+    "stops": 10
+  },
+  "server": {
+    "ep": "f3b05535",
+    "msgsIn": 0,
+    "msgsOut": 0,
+    "bytesOut": 0,
+    "maxAttachmentBytes": 0,
+    "sockets": 0,
+    "epochChanged": true
+  },
+  "quotaEstimate": {
+    "doRequests": 40,
+    "doRequestsPerHourAtThisLoad": 1188,
+    "doRequestsShareOfDaily100k_perHour": 1.19,
+    "doGbSecondsModel": 0.25,
+    "doGbSecondsModelShareOfDaily13k_perHour": 0.06
+  }
+}
