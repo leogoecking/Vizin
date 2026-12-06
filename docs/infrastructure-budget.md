@@ -287,6 +287,8 @@ Valores de partida, a revisar com as medições da P1.0 e da alpha.
 | Total por conexão | 8/s | 16 |
 | Tamanho | 2 KB por mensagem; chat com até 200 caracteres | — |
 
+**Lado do cliente (hardening P1.0, pós-staging):** o cliente oficial envia movimento a no máximo **2,5/s, rajada 5**, abaixo do *bucket* acima, com 1 ficha reservada para parar e reancorar. Intenções intermediárias são consolidadas (vale a mais recente). Isso não muda o modelo de consumo: a taxa de movimento só cai em relação a um cliente sem controle, e o jogo normal (perfis Calmo, Típico e Intenso; ~75 msg/min no teclado contínuo) nunca chega ao limite. Os limites do servidor continuam os mesmos.
+
 **Uso diário**
 - Teto de **6.000 mensagens recebidas por conta por dia**, cerca de 10 h no perfil Típico.
 - Ao atingir o teto, a conta passa ao modo econômico: âncora de teclado a cada 2 s e chat com 1 mensagem a cada 3 s.

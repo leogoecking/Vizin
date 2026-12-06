@@ -13,6 +13,7 @@
     "net:load": "vitest run tools/net/load --silent=false",
     "net:cpu": "vitest run tools/net/cpu --silent=false",
     "net:fleet": "vitest run tools/net/fleet-sim --silent=false",
+    "net:input": "vitest run tools/net/input.test --silent=false",
     "dev:worker": "vite build && wrangler dev --env=\"\"",
     "deploy:staging": "vite build && wrangler deploy --env staging",
     "bench": "vitest run bench --silent=false",

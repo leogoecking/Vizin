@@ -10,7 +10,7 @@ import { CONTENT_HASH } from '../../src/net/content';
 import { NetSession, newClientSession } from '../../src/net/session';
 import { WsTransport, type WsLike } from '../../src/net/transport';
 import { scene } from '../../server/src/room/factory';
-import { fluidity, rng, type Sample } from './sim';
+import { fluidity, latencySummary, rng, type Sample } from './sim';
 
 export interface FleetOptions {
   url: string;
@@ -26,6 +26,11 @@ export interface FleetOptions {
   token(id: string): Promise<string>;
   /** Intervalo do laço de quadros (ms). */
   frameMs?: number;
+  /** `spam`: entrada humana rápida (tecla, soltar, clique) a cada ~`spamGapMs` (achado do staging). */
+  pattern?: 'normal' | 'spam';
+  spamGapMs?: number;
+  /** Só para reproduzir o achado: cliente sem o controle de frequência do movimento. */
+  unthrottled?: boolean;
   log?(line: string): void;
 }
 
@@ -101,6 +106,7 @@ export async function runFleet(opt: FleetOptions) {
         }
       },
       build: 'bots', contentHash: CONTENT_HASH, cs: newClientSession((n) => crypto.getRandomValues(new Uint8Array(n))),
+      unthrottled: opt.unthrottled,
     });
     const onText = bot.session.onText.bind(bot.session);
     bot.session.onText = (text: string) => {
@@ -129,12 +135,23 @@ export async function runFleet(opt: FleetOptions) {
   const idleMean = opt.moveShare > 0 ? (5000 * (1 - opt.moveShare)) / opt.moveShare : Infinity;
   const frameMs = opt.frameMs ?? 16;
   const tracked = bots.length >= 2 ? [bots[0], bots[1]] : [];
+  const spamGap = opt.spamGapMs ?? 120;
   const interval = setInterval(() => {
     const now = performance.now();
     for (let i = 0; i < bots.length; i++) {
       const b = bots[i];
       b.session.tick();
       const plan = plans[i];
+      if (opt.pattern === 'spam') {
+        if (b.session.self && now >= plan.until) {
+          plan.until = now + spamGap * (0.6 + r() * 0.8);
+          const x = r();
+          if (x < 0.2) b.session.key(KEY_NONE);
+          else if (x < 0.4) b.session.click({ x: 2 + Math.floor(r() * (scene.map.width - 4)), y: 2 + Math.floor(r() * (scene.map.height - 4)) });
+          else b.session.key(DIRS[Math.floor(r() * DIRS.length)]);
+        }
+        continue;
+      }
       if (b.session.self && now >= plan.until) {
         plan.moving = !plan.moving && opt.moveShare > 0;
         if (plan.moving) {
@@ -200,6 +217,9 @@ export async function runFleet(opt: FleetOptions) {
     clientIn: { msgs: sum((b) => b.session.stats.in), bytes: sum((b) => b.session.stats.bytesIn), invalid: sum((b) => b.session.stats.invalid) },
     perBotPerMin: { out: sum((b) => b.session.stats.out) / opt.bots / (elapsed / 60), in: sum((b) => b.session.stats.in) / opt.bots / (elapsed / 60) },
     cuts: sum((b) => b.session.stats.cuts), rejects: sum((b) => b.session.stats.rejects), resyncs: sum((b) => b.session.stats.resyncs),
+    rateLimited: sum((b) => b.session.stats.rateLimited), moveDeferred: sum((b) => b.session.stats.moveDeferred), moveCoalesced: sum((b) => b.session.stats.moveCoalesced),
+    moveMaxQueueAge: bots.reduce((a, b) => Math.max(a, b.session.stats.moveMaxQueueAge), 0),
+    moveLatency: latencySummary(bots.map((b) => b.session.stats.moveLatencyHist), sum((b) => b.session.stats.moveImmediate)),
     welcomes: sum((b) => b.session.stats.welcomes), opens: sum((b) => b.transport.stats.opens),
     closes: bots.flatMap((b) => b.transport.stats.closes.map((c) => c.code)),
     statuses,
