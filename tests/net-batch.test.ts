@@ -249,7 +249,7 @@ describe('clique: vai direto quando o trecho está livre (sem recuo ao centro), 
       }
     }
     expect(n).toBeGreaterThan(500);
-  });
+  }, 60_000); // ~5 s sozinho; mais com a suíte em paralelo
 });
 
 describe('sensação: teclado como no offline, sob latência e jitter', () => {

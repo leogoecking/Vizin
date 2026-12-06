@@ -48,6 +48,13 @@ Os itens estão ordenados por fase do [roadmap](roadmap.md) e, dentro de cada fa
 | B-021 | *Harness* E2E multi-cliente (agent-browser + bots) cobrindo teclado e clique | P0 | D13 |
 | B-022 | Ações da `RoomUI` encaminhadas ao cliente de rede | P1 | N4 |
 
+**Situação na P1.1 (2026-12-06, [registro](p1.1-sincronizacao-avatares.md)):**
+- **Feitos na P1.1:** B-016 (`look`), B-017 (R1), B-018 (R2), B-019 (R3), B-020 (R5), B-022 (N4, só o encaminhamento), B-011 (modo remoto do `World`, sobre o `RemoteAvatar` da P1.0) e as *golden files* de B-010.
+- **B-014:** a retomada de posição passa a sobreviver à hibernação do objeto durante a queda (achado do E2E).
+- **Já entregues na P1.0 e reaproveitados sem reimplementar:** B-012, B-013, B-013a (agora também para `look`) e B-015.
+- **B-010:** o protocolo em produção é o **v2** (revisão da movimentação), não o "v1" do texto original; o `look` entrou como mudança aditiva, sem trocar a versão.
+- **B-021 parcial:** dois navegadores reais cobrem teclado e clique (`npm run net:e2e`). Bots não entram no mesmo roteiro: a carga com bots é a da P1.0 (`net:load`, não reexecutada) e a frota simulada (`net:fleet`, reexecutada sem diferença).
+
 ## P1.2 — Identidade e autenticação
 
 | Id | Item | Prio. | Ref. |

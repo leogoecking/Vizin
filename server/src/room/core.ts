@@ -50,12 +50,17 @@ export interface Conn {
   lastPing(): number | null;
 }
 
+/** Onde e com que crédito o avatar estava ao sair (retomada em até RESUME_MS). */
+export interface ResumePoint { p: Vec2; at: number; credit: Credit }
+export interface Mark { lastQ: number; back: ResumePoint | null }
+
 export interface Host {
   now(): number;
   conns(): Conn[];
   random(): number;
-  saveMark(user: string, cs: string, lastQ: number, at: number): void;
-  loadMark(user: string, cs: string, since: number): number | null;
+  /** Marco da conexão encerrada: idempotência (lastQ) e ponto de retomada (P1.1: sobrevive à hibernação). */
+  saveMark(user: string, cs: string, lastQ: number, at: number, back: ResumePoint | null): void;
+  loadMark(user: string, cs: string, since: number): Mark | null;
   sanitizeLook(raw: unknown): unknown;
   defaultLook(): unknown;
   log?(event: string, data: Record<string, unknown>): void;
@@ -77,6 +82,12 @@ export const LIMITS: Record<string, Bucket> = {
   time: { rate: 0.5, burst: 4 },
   resync: { rate: 0.2, burst: 1 },
   probe: { rate: 5, burst: 10 },
+  /**
+   * P1.1: aparência. O editor só envia ao salvar/fechar e o cliente agrupa (a mais nova vence)
+   * a 0,5/s com rajada 3; o servidor tolera o dobro. Pior caso por conexão: 1 msg/s, já contida
+   * no balde `total` (8/s) — não amplia o orçamento por conexão.
+   */
+  look: { rate: 1, burst: 5 },
 };
 export const DEAD_AFTER_MS = 75_000;
 export const RESUME_MS = 60_000;
@@ -91,7 +102,7 @@ export class RoomCore {
   private rs = 0;
   private announced = false;
   /** Última posição (e crédito) de quem saiu, para retomada (memória: perde-se ao hibernar). */
-  private readonly lastPos = new Map<string, { p: Vec2; at: number; credit: Credit }>();
+  private readonly lastPos = new Map<string, ResumePoint>();
   /** Medição: mensagens enviadas por esta instância em memória. */
   readonly counters = { in: 0, out: 0, bytesOut: 0, wakes: 1 };
 
@@ -189,6 +200,9 @@ export class RoomCore {
         // uma mensagem = uma ficha, quantas entradas trouxer (o agrupamento não amplia a frequência)
         if (!take(a.buckets, 'move', LIMITS.move, now)) return this.limited(c, a, msg.t);
         return this.onMove(c, a, msg, now);
+      case 'look':
+        if (!take(a.buckets, 'look', LIMITS.look, now)) return this.limited(c, a, msg.t);
+        return this.onLook(c, a, msg.look, msg.q);
       case 'probe':
         if (!this.opt.probes) { c.setAtt(a); return this.sendTo(c, { t: 'error', code: 'unknown_type' }); }
         if (!take(a.buckets, 'probe', LIMITS.probe, now)) return this.limited(c, a, msg.t);
@@ -226,8 +240,9 @@ export class RoomCore {
     }
     // marco de idempotência: anexo antigo (mesma cs) ou SQLite (até 5 min após o close)
     let lastQ: number | null = null;
+    let mark: Mark | null = null;
     if (inherited && inherited.cs === msg.cs) lastQ = inherited.lastQ ?? 0;
-    else lastQ = this.host.loadMark(a.id, msg.cs, now - MARK_RETENTION_MS);
+    else { mark = this.host.loadMark(a.id, msg.cs, now - MARK_RETENTION_MS); lastQ = mark ? mark.lastQ : null; }
 
     // posição: herdada > retomada (memória, 60 s) > spawn
     // crédito: herdado junto com a posição (reconectar nunca recarrega a folga de correção; a
@@ -242,7 +257,8 @@ export class RoomCore {
       dir = inherited.dir ?? 'SE';
       credit = this.chargeQuantization(inherited.credit ?? newCredit(inherited.connectedAt), ev.p, p, now);
     } else {
-      const back = msg.resume ? this.lastPos.get(a.id) : undefined;
+      // memória do objeto; se ele hibernou/foi despejado durante a queda, o marco da mesma página (cs)
+      const back = msg.resume ? (this.lastPos.get(a.id) ?? mark?.back ?? undefined) : undefined;
       if (back && now - back.at <= RESUME_MS) {
         m = { kind: 'idle', p: back.p, t0: now };
         credit = back.credit;
@@ -376,6 +392,21 @@ export class RoomCore {
     return Math.min(now, Math.max(prev, Math.min(t0, Math.max(t0 - TS_WINDOW_MS, claimed))));
   }
 
+  /**
+   * Aparência nova (P1.1). Idempotente por natureza (define estado) e por `cs`/`q`: `q ≤ lastQ` é
+   * duplicada — só confirma de novo, sem efeito. Saneada com `sanitizeLook` (uma aparência
+   * adulterada vira a válida mais próxima). Difunde só se mudou; a confirmação é `ack {q}`.
+   */
+  private onLook(c: Conn, a: Attachment, raw: unknown, q: number): void {
+    if (q <= (a.lastQ ?? 0)) { c.setAtt(a); this.sendTo(c, { t: 'ack', q }); return; }
+    const look = this.host.sanitizeLook(raw);
+    const changed = JSON.stringify(look) !== JSON.stringify(a.look);
+    const next: Attachment = { ...a, look, lastQ: q };
+    c.setAtt(next);
+    if (changed) this.broadcastState((ep, rs) => ({ t: 'look', ep, rs, id: next.id, look }));
+    this.sendTo(c, { t: 'ack', q });
+  }
+
   /** Mensagem sintética com efeito (contrato de idempotência cs/q). */
   private onProbe(c: Conn, a: Attachment, q: number): void {
     if (q <= (a.lastQ ?? 0)) { c.setAtt(a); this.sendTo(c, { t: 'error', code: 'duplicate', q }); return; }
@@ -414,12 +445,14 @@ export class RoomCore {
     const a = c.att;
     if (!a.hello || a.replaced) return;
     const now = this.host.now();
+    let back: ResumePoint | null = null;
     if (a.m) {
       const ex = evaluate(this.scene.map, this.motion(a), now).p;
       const p = settleAt(this.scene.map, ex);
-      this.lastPos.set(a.id, { p, at: now, credit: this.chargeQuantization(a.credit ?? newCredit(a.connectedAt), ex, p, now) });
+      back = { p, at: now, credit: this.chargeQuantization(a.credit ?? newCredit(a.connectedAt), ex, p, now) };
+      this.lastPos.set(a.id, back);
     }
-    if (a.cs) this.host.saveMark(a.id, a.cs, a.lastQ ?? 0, now);
+    if (a.cs) this.host.saveMark(a.id, a.cs, a.lastQ ?? 0, now, back);
     c.setAtt({ ...a, hello: false });
     this.host.log?.('leave', { user: a.id, in: a.stats.in, cuts: a.stats.cuts, rejects: a.stats.rejects, ms: now - a.connectedAt });
     // ainda há outra conexão viva da mesma identidade? (não deveria: substituição marca replaced)

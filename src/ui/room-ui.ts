@@ -6,6 +6,7 @@ import type { World } from '../core/world';
 import type { WorldRenderer } from '../render/types';
 import type { RoomScene } from '../world/room';
 import { actionAt, actionsOf, faceToward, nearestActionOf, type Action } from '../world/interact';
+import { PendingInteraction, type CancelReason, type InteractionPort } from '../world/pending';
 
 const el = (cls: string, parent: HTMLElement = document.body) => {
   const e = document.createElement('div');
@@ -20,7 +21,7 @@ export class RoomUI {
   private readonly zone = el('vz-zone');
   private readonly toast = el('vz-toast');
   private readonly tags: HTMLElement[] = [];
-  private pending: Action | null = null;
+  readonly pending: PendingInteraction;
   private here: Action | null = null;
   private zoneId: string | null = null;
   private zoneTimer = 0;
@@ -32,8 +33,11 @@ export class RoomUI {
 
   /**
    * `mover`: multiplayer — o clique vai para a sessão (o servidor calcula o caminho) em vez do World.
+   * `port`: para onde vão as ações (N4); sem ele, aplica o efeito local na hora (offline).
    */
-  constructor(private readonly scene: RoomScene, private readonly world: World, private readonly renderer: WorldRenderer, private readonly playerId: string, private readonly mover?: (tile: { x: number; y: number }) => boolean) {
+  constructor(private readonly scene: RoomScene, private readonly world: World, private readonly renderer: WorldRenderer, private readonly playerId: string, private readonly mover?: (tile: { x: number; y: number }) => boolean, port?: InteractionPort) {
+    this.pending = new PendingInteraction(mover ? 0.25 : 0);
+    this.port = port ?? { request: (a) => this.apply(a) };
     this.tip.hidden = true;
     this.prompt.hidden = true;
     this.zone.setAttribute('role', 'status');
@@ -68,7 +72,8 @@ export class RoomUI {
     if (!a) return false;
     const tile = { x: a.access[0], y: a.access[1] };
     const ok = this.mover ? this.mover(tile) : this.world.moveTo(this.playerId, tile) !== null;
-    this.pending = ok ? a : null;
+    if (ok) this.pending.start(a);
+    else this.pending.cancel('destination');
     this.tip.hidden = true; // a câmera vai seguir o avatar: o rótulo ficaria fora do lugar
     return true;
   }
@@ -80,7 +85,15 @@ export class RoomUI {
     return true;
   }
 
-  private perform(a: Action): void {
+  /** R1: o jogador mudou de destino (clique no chão, teclado) ou abriu o editor (R2). */
+  cancelPending(reason: CancelReason): void { this.pending.cancel(reason); }
+
+  private readonly port: InteractionPort;
+
+  private perform(a: Action): void { this.port.request(a); }
+
+  /** Efeito local de uma ação (virar para o objeto e avisar). O porto do multiplayer o reusa. */
+  apply(a: Action): void {
     const p = this.world.get(this.playerId);
     this.world.face(this.playerId, faceToward(p.pos, a.target, p.dir));
     const name = this.scene.furniture.find((o) => o.id === a.furniture)?.def.name ?? '';
@@ -96,14 +109,9 @@ export class RoomUI {
   update(dt: number): void {
     const p = this.world.get(this.playerId);
     if (this.paused && !this.tip.hidden) this.hover(undefined, undefined);
-    // chegou ao objeto clicado
-    if (this.pending && p.path.length === 0 && p.state === 'idle') {
-      const a = this.pending;
-      const there = Math.floor(p.pos.x) === a.access[0] && Math.floor(p.pos.y) === a.access[1];
-      // multiplayer: o andar começa no quadro seguinte ao clique; só desiste após um instante parado
-      if (there || !this.mover || p.animTime > 0.25) this.pending = null;
-      if (there) this.perform(a);
-    }
+    // chegou ao objeto clicado (R2: com o editor aberto, cancela em vez de executar)
+    const due = this.pending.step({ pos: p.pos, idle: p.path.length === 0 && p.state === 'idle', idleFor: p.state === 'idle' ? p.animTime : 0 }, this.paused);
+    if (due) this.perform(due);
     // aviso de interação no ponto
     this.here = this.paused ? null : actionAt(this.scene, p.pos);
     this.prompt.hidden = !this.here;
@@ -161,6 +169,6 @@ export class RoomUI {
 
   /** Para validação automatizada. */
   get state() {
-    return { here: this.here?.label ?? null, zone: this.zoneName, hover: this.hoverId, pending: this.pending?.label ?? null };
+    return { here: this.here?.label ?? null, zone: this.zoneName, hover: this.hoverId, pending: this.pending.current?.label ?? null, cancels: { ...this.pending.cancels } };
   }
 }

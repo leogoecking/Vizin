@@ -85,6 +85,7 @@ npm run dev          # http://localhost:5173
 | `npm run test:integration` | P1.0: Worker + RoomDO no runtime local da Cloudflare (`wrangler dev`) |
 | `npm run dev:worker` | P1.0: build + Worker local em `http://127.0.0.1:8787` (precisa de `.dev.vars`; ver [P1.0](docs/p1.0-multiplayer-poc.md#2-como-executar)) |
 | `npm run net:fluidity` · `net:cpu` · `net:load` · `net:fleet` · `net:input` · `net:feel` | P1.0: fluidez simulada, CPU estimada e bots de carga (evidências em `docs/evidence/p1.0/`) |
+| `npm run net:e2e` | P1.1: dois navegadores reais (agent-browser) contra o Worker local; evidências em `docs/evidence/p1.1/` ([P1.1](docs/p1.1-sincronizacao-avatares.md)) |
 | `npm run deploy:staging` | P1.0: publicação manual no staging (👤 exige `wrangler login` do proprietário) |
 | `npm run budget` | Modelo de consumo das franquias gratuitas da Cloudflare (tabelas de `docs/infrastructure-budget.md`) |
 | `npm run export:sprites` | Histórico: pranchas da P0.2.1 em `docs/evidence/p0.2.1/` e a amostra em `assets/samples/` |
@@ -92,12 +93,13 @@ npm run dev          # http://localhost:5173
 ### Parâmetros de URL
 
 - `?room=a-resenha-salao`: proposta A de layout (o padrão é A Resenha, proposta B)
-- `?room=test`: sala de teste da P0.1–P0.3
-- `?npcs=200`: quantidade de avatares de teste
+- `?room=test`: sala de teste da P0.1–P0.3 (tem os avatares de teste, como antes)
+- `?debug=1` (P1.1): modo de depuração. Mostra o HUD técnico (fps, p95, zoom, luz), libera os atalhos de depuração e os parâmetros abaixo. Sem ele, a experiência padrão não tem HUD técnico nem avatares de teste (R3, R5)
+- `?debug=1&npcs=200`: quantidade de avatares de teste (fora do debug, só em `?room=test`)
 - `?seed=7`: semente dos avatares aleatórios
-- `?ambient=p02`: ambiente noturno histórico, mais escuro (o padrão é #6A789E)
-- `?scene=compare`: propostas históricas A, B, C e D (procedurais) lado a lado
-- `?body=a|b|c|d`: força uma proposta histórica em todos os avatares
+- `?debug=1&ambient=p02`: ambiente noturno histórico, mais escuro (o padrão é #6A789E)
+- `?debug=1&scene=compare`: propostas históricas A, B, C e D (procedurais) lado a lado
+- `?debug=1&body=a|b|c|d`: força uma proposta histórica em todos os avatares
 - `?net=staging#token=…`: multiplayer experimental na mesma origem (P1.0); `?net=local#token=…` conecta em `ws://127.0.0.1:8787`. Sem token, nada de rede é aberto
 
 ### Controles
@@ -109,9 +111,9 @@ npm run dev          # http://localhost:5173
 | `I` | Mapa de áreas e objetos interativos |
 | Roda do mouse, `+` / `-` | Zoom (somente inteiro) |
 | `C` ou botão **Personalizar** | Editor de avatar (`Esc` fecha) |
-| `L` `N` `K` | Luz noturna, ambiente histórico, modo legibilidade |
-| Só em `?scene=compare`: `V` `G` `E` `1`–`0` | Atalhos históricos de proposta, expressão, itens e cores |
-| `B` `P` `H` | Footprints, caminhos, ocultar HUD |
+| Só com `?debug=1`: `L` `N` `K` | Luz noturna, ambiente histórico, modo legibilidade |
+| Só com `?debug=1&scene=compare`: `V` `G` `E` `1`–`0` | Atalhos históricos de proposta, expressão, itens e cores |
+| Só com `?debug=1`: `B` `P` `H` | Footprints, caminhos, ocultar HUD |
 
 ## Recursos gráficos e licenciamento
 

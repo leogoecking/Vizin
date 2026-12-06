@@ -1,6 +1,6 @@
 # ADR-0005 — Protocolo multiplayer versionado: JSON, *snapshot* + eventos, época da sala
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 · **Revisão 1.2:** 2026-12-06 · **Fase:** P0.5
+**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 · **Revisão 1.2:** 2026-12-06 · **Revisão 1.3:** 2026-12-06 · **Fase:** P0.5
 
 > **Revisão 1.1** ([registro](../p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura)):
 > - **Idempotência:** os *nonces* guardados só no anexo da conexão não deduplicavam após reconexão. Passam a valer **sessão do cliente + sequência**, com um marco persistido ao fechar a conexão e garantias de reenvio explícitas.
@@ -11,6 +11,14 @@
 > - `move.key` e `move.to` aceitam `a` (inteiro, 0–600: a entrada aconteceu `a` ms antes do envio) e `h` (1 a 7 entradas anteriores ainda não enviadas, `[ms, x, y, d]` ou `[ms, x, y, tx, ty]`, instantes inteiros não crescentes e ≥ `a`). O validador recusa qualquer outra forma.
 > - O movimento difundido ganha `a` opcional (o movimento começou `a` ms antes do envio; usado na estimativa de latência e para o atraso extra do observador) e `h` opcional: até 7 trechos reaplicados antes dele na mesma mensagem, no formato de `m`.
 > - `PROTO_MIN = PROTO_MAX = 2`: um cliente v1 recebe `proto_unsupported` e o aviso "Versão desatualizada — recarregue". Aceitar v1 deixaria esse cliente prever cliques com o caminho antigo, e ele seria corrigido a cada clique.
+>
+> **Revisão 1.3** (2026-12-06, P1.1, [registro](../p1.1-sincronizacao-avatares.md)) — **aditiva dentro do v2, `PROTO` continua 2:**
+> - `look` implementado como na tabela de mensagens: C→S `{t:'look', look, q}` (`q` inteiro ≥ 1; `look` objeto com JSON ≤ 1.200 B, o mesmo teto do `hello`); S→C de **estado** `{t:'look', ep, rs, id, look}`.
+> - Servidor: `q ≤ lastQ` → só `ack {q}`, sem efeito (duplicata ou reenvio); senão `sanitizeLook`, grava no anexo com `lastQ = q`, difunde **só se a aparência saneada mudou** e responde `ack {q}` ao autor (a confirmação não depende do eco, que não acontece quando nada muda). *Bucket* novo `look` (1/s, rajada 5), contido no `total` (8/s, inalterado).
+> - Cliente: uma única `look` em voo; as mais novas se fundem (vence a última). Ao reconectar, `q` nunca fica abaixo do `lastQ` do `welcome`; a enviada sem confirmação é dada como recebida se `lastQ ≥ q`, senão reenviada com `q` novo. O `hello` já leva a aparência atual, então ela sobrevive a reconexão, hibernação e *resync*.
+> - Cliente v2 anterior à P1.1 não conhece o evento `look`: o validador o recusa, o `rs` fica com buraco e o cliente se recupera pelo *resync* (já previsto). Nenhum cliente antigo trava.
+> - **Marco:** além de `lastQ`, o registro do marco (`marks`, SQLite do DO) passa a guardar o **ponto de retomada** (posição e crédito) na mesma linha, sem gravação extra. Antes, esse ponto ficava só na memória do objeto e se perdia se ele hibernasse durante a queda: o avatar voltava ao *spawn* (achado no E2E da P1.1, CA-09). A retomada continua limitada a 60 s e à mesma página (`cs`).
+> - Contrato verificado por *golden files* (`tests/protocol/`): uma mensagem canônica de cada tipo, inválidas com o código de erro e a transcrição de uma sessão real.
 
 ## Decisão
 
@@ -87,7 +95,7 @@ Consequências da separação:
 | Tipo | Natureza | Com `lastQ` conhecido | Com `lastQ = null` |
 |---|---|---|---|
 | `chat` | **Não idempotente** | Reenvia só `q > lastQ`: **exatamente uma vez** | **No máximo uma vez:** não reenvia sozinho; a mensagem aparece como "não enviada", com botão de tentar de novo |
-| `sit`, `stand`, `look` | Idempotente por natureza (define estado) | Reenvia se não confirmada | Reenvia (repetir não muda o resultado) |
+| `sit`, `stand`, `look` | Idempotente por natureza (define estado) | Reenvia se não confirmada (`look`: P1.1, confirmada por `ack`) | Reenvia (repetir não muda o resultado) |
 | `interact` | Pode ser idempotente (estado) ou efêmera | Como `sit` se definir estado; senão, descarta | Descarta |
 | `emote` | Efêmera | Não reenvia | Não reenvia |
 | `move.*` | Estado contínuo | Não reenvia: o *snapshot* manda | Idem |

@@ -24,15 +24,20 @@ import { Multiplayer, takeToken, wsUrl } from './net/mp';
 const params = new URLSearchParams(location.search);
 // Multiplayer (P1.0): só com ?net=staging (mesma origem) ou ?net=local (wrangler dev). Sem isso, offline.
 const NET = params.get('net');
-const NPCS = Math.max(0, Number(params.get('npcs') ?? (NET ? 0 : 2)));
+// P1.1 (R3, R5): HUD técnico, atalhos de depuração, NPCs e parâmetros históricos só com ?debug=1.
+// A sala de teste (?room=test) continua com NPCs, como bancada.
+const DEBUG = params.get('debug') === '1';
+const dbg = (k: string) => (DEBUG ? params.get(k) : null);
+const ROOM_PARAM = params.get('room');
+const TEST_ROOM = ROOM_PARAM === 'test';
+const NPCS = DEBUG || TEST_ROOM ? Math.max(0, Number(params.get('npcs') ?? (NET ? 0 : 2))) : 0;
 const SEED = Number(params.get('seed') ?? 7);
-const BODY = params.get('body'); // força uma proposta histórica (a|b|c|d) em todos os avatares
-const SCENE = params.get('scene'); // 'compare': propostas históricas lado a lado
-const AMBIENT_PARAM = params.get('ambient'); // 'p02' = ambiente histórico mais escuro
+const BODY = dbg('body'); // força uma proposta histórica (a|b|c|d) em todos os avatares
+const SCENE = dbg('scene'); // 'compare': propostas históricas lado a lado
+const AMBIENT_PARAM = dbg('ambient'); // 'p02' = ambiente histórico mais escuro
 const LEGACY = SCENE === 'compare' || (BODY !== null && legacyCatalog.bodies.some((b) => b.id === BODY));
 // Sala: A Resenha por padrão (P0.4); ?room=test abre a sala de teste da P0.1–P0.3 (também usada na comparação).
-const ROOM_PARAM = params.get('room');
-const ROOM_ID = NET ? 'a-resenha' : SCENE === 'compare' || ROOM_PARAM === 'test' ? 'test' : rooms.has(ROOM_PARAM ?? '') ? ROOM_PARAM! : 'a-resenha';
+const ROOM_ID = NET ? 'a-resenha' : SCENE === 'compare' || TEST_ROOM ? 'test' : rooms.has(ROOM_PARAM ?? '') ? ROOM_PARAM! : 'a-resenha';
 const catalog = LEGACY ? legacyCatalog : production;
 
 function mulberry32(a: number) {
@@ -63,9 +68,18 @@ function randomLegacyLook(): Look {
 }
 const randomLook = (): Look => (LEGACY ? randomLegacyLook() : randomProductionLook(rand));
 
+/** Texto de interface: sempre `textContent` (nada de rede ou de erro vira HTML). */
+function h(tag: string, text?: string, cls?: string): HTMLElement {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+const fatal = (text: string) => document.getElementById('hud')!.replaceChildren(h('div', text, 'warn'));
+
 // Arte de produção: PNGs indexadas (carregadas antes do mundo aparecer).
 const assets = await loadAvatarAssets().catch((e: Error) => {
-  document.getElementById('hud')!.innerHTML = `<div class="warn">Não foi possível carregar a arte do avatar: ${e.message}</div>`;
+  fatal(`Não foi possível carregar a arte do avatar: ${e.message}`);
   throw e;
 });
 const storage = browserStorage();
@@ -78,7 +92,7 @@ if (ROOM_ID !== 'test') {
   const def = rooms.get(ROOM_ID)!;
   scene = buildRoom(def, furnitureCatalog);
   worldAssets = await loadWorldAssets(def).catch((e: Error) => {
-    document.getElementById('hud')!.innerHTML = `<div class="warn">Não foi possível carregar o cenário: ${e.message}</div>`;
+    fatal(`Não foi possível carregar o cenário: ${e.message}`);
     throw e;
   });
 }
@@ -122,7 +136,10 @@ const netUrl = NET ? wsUrl(NET) : null;
 const netToken = NET ? takeToken() : null;
 const mp = netUrl && netToken ? new Multiplayer(world, player.id, netUrl, netToken, playerLook) : null;
 if (NET && !mp) console.warn('[vizin] multiplayer: modo de rede desconhecido ou sem token (#token=...)');
-const roomUI = scene ? new RoomUI(scene, world, renderer, player.id, mp ? (t) => mp.moveTo(t) : undefined) : null;
+// N4 (encaminhamento): no multiplayer, as ações da sala passam pelo cliente de rede
+const roomUI: RoomUI | null = scene
+  ? new RoomUI(scene, world, renderer, player.id, mp ? (t) => mp.moveTo(t) : undefined, mp ? { request: (a) => mp.requestInteraction(a, (x) => roomUI!.apply(x)) } : undefined)
+  : null;
 if (AMBIENT_PARAM === 'p02') renderer.setAmbient(AMBIENT_P02);
 
 let editor: AvatarEditor | null = null;
@@ -131,8 +148,14 @@ const input = new InputController({
   target: renderer.canvas,
   pickTile: (x, y) => renderer.pickTile(x, y),
   commands: {
-    setIntent: (v) => (mp ? mp.setIntent(v) : world.setIntent(player.id, v)),
-    moveTo: (t) => { if (mp) mp.moveTo(t); else world.moveTo(player.id, t); },
+    setIntent: (v) => {
+      if (v.x !== 0 || v.y !== 0) roomUI?.cancelPending('keyboard'); // R1: o teclado muda o destino
+      if (mp) mp.setIntent(v); else world.setIntent(player.id, v);
+    },
+    moveTo: (t) => {
+      roomUI?.cancelPending('destination'); // R1: clique no chão muda o destino
+      if (mp) mp.moveTo(t); else world.moveTo(player.id, t);
+    },
   },
   onZoom: (d) => renderer.zoomBy(d),
   onHover: (t, x, y) => { renderer.setHover(t); roomUI?.hover(x, y); },
@@ -148,7 +171,7 @@ meBtn.setAttribute('aria-haspopup', 'dialog');
 const meCanvas = document.createElement('canvas');
 meCanvas.setAttribute('aria-hidden', 'true');
 const meText = document.createElement('span');
-meText.innerHTML = 'Personalizar<small>Seu visual · C</small>';
+meText.append('Personalizar', h('small', 'Seu visual · C'));
 meBtn.append(meCanvas, meText);
 const refreshMe = () => preview.drawPortrait(meCanvas, player.look);
 if (!LEGACY) {
@@ -156,26 +179,34 @@ if (!LEGACY) {
   refreshMe();
 }
 
+/** Aparência nova aplicada no jogo: vale localmente e, no multiplayer, para a sala. */
+function applyLook(look: Look) {
+  const changed = JSON.stringify(look) !== JSON.stringify(player.look);
+  player.look = look;
+  refreshMe();
+  if (changed) mp?.setLook(look);
+}
+if (mp) mp.onSelfLook = (look) => { player.look = look; refreshMe(); }; // o servidor saneou
+
 function openEditor() {
   if (editor || LEGACY) return;
   input.release();
-  world.setIntent(player.id, { x: 0, y: 0 });
+  if (mp) mp.setIntent({ x: 0, y: 0 }); else world.setIntent(player.id, { x: 0, y: 0 });
+  roomUI?.cancelPending('paused'); // R2: nenhuma ação dispara com o editor aberto
   meBtn.inert = true;
   editor = new AvatarEditor({
     assets,
     look: player.look,
     persisted: persistedLook,
     onSave: (look) => {
-      player.look = look; // aplicado: vale na sessão mesmo se o navegador bloquear o armazenamento
-      refreshMe();
+      applyLook(look); // aplicado: vale na sessão mesmo se o navegador bloquear o armazenamento
       const r = saveLook(storage, look);
       if (!r.ok) return { ok: false, error: r.error ?? 'erro desconhecido' };
       persistedLook = look;
       return { ok: true };
     },
     onClose: (look) => {
-      player.look = look;
-      refreshMe();
+      applyLook(look);
       meBtn.inert = false;
       editor = null;
     },
@@ -246,14 +277,17 @@ window.addEventListener('keydown', (e) => {
     case 'Digit8': cycleOptional(['face']); break;
     case 'Digit9': cycleOptional(['back', 'torso']); break;
     case 'Digit0': cycleColor('secondary', ['top', 'head', 'back']); break;
+    case 'Equal': case 'NumpadAdd': renderer.zoomBy(1); return;
+    case 'Minus': case 'NumpadSubtract': renderer.zoomBy(-1); return;
+  }
+  if (!DEBUG) return; // R3: atalhos técnicos só com ?debug=1
+  switch (e.code) {
     case 'KeyB': renderer.debug.footprints = !renderer.debug.footprints; break;
     case 'KeyP': renderer.debug.paths = !renderer.debug.paths; break;
     case 'KeyL': renderer.debug.lighting = !renderer.debug.lighting; break;
     case 'KeyK': renderer.debug.legibility = !renderer.debug.legibility; break;
     case 'KeyN': renderer.setAmbient(renderer.ambient === AMBIENT ? AMBIENT_P02 : AMBIENT); break;
     case 'KeyH': hud.classList.toggle('hidden'); break;
-    case 'Equal': case 'NumpadAdd': renderer.zoomBy(1); break;
-    case 'Minus': case 'NumpadSubtract': renderer.zoomBy(-1); break;
   }
 });
 
@@ -304,14 +338,29 @@ function frame(now: number) {
     const body = catalogFor(player.look.body).bodies.find((b) => b.id === player.look.body)!;
     const d = renderer.debug;
     const lightLabel = d.lighting ? (renderer.ambient === AMBIENT ? 'noite' : 'noite P0.2') : 'clara';
-    hud.innerHTML = `
-      <div><b>Vizin</b> · ${scene ? `${scene.def.name}${roomUI?.zoneName ? ` · ${roomUI.zoneName}` : ''}` : 'Sala de teste'}</div>
-      <div>${LEGACY ? `Proposta histórica <b>${body.id.toUpperCase()}</b> — ` : ''}${body.name} · ${itemsSummary(player.look)}</div>
-      ${message ? `<div class="warn">${message}</div>` : ''}
-      <div class="muted" style="margin-top:4px">${p.fps.toFixed(0)} fps · p95 ${p.frameP95Ms.toFixed(1)} ms · ${p.avatars} avatares · zoom ${p.zoom}× · luz ${lightLabel}${d.lighting ? ` · legibilidade ${d.legibility ? 'on' : 'off'}` : ''}</div>
-      <div style="margin-top:6px"><span class="k">WASD</span>/<span class="k">↑↓←→</span>/clique andar · roda/<span class="k">+</span><span class="k">-</span> zoom${LEGACY ? '' : ' · <span class="k">C</span> personalizar'}${roomUI ? ' · <span class="k">E</span> interagir · <span class="k">I</span> áreas' : ''}</div>
-      ${LEGACY ? `<div><span class="k">V</span> proposta · <span class="k">G</span> todos → próxima · <span class="k">E</span> expressão · <span class="k">1</span>–<span class="k">0</span> itens e cores</div>` : ''}
-      <div><span class="k">L</span> luz <span class="k">N</span> ambiente <span class="k">K</span> legibilidade <span class="k">B</span> <span class="k">P</span> <span class="k">H</span></div>`;
+    // R3: HUD do jogador (sala, área, visual, controles) sempre; o técnico só com ?debug=1.
+    // Tudo por textContent: nenhum dado entra como HTML.
+    const rows: HTMLElement[] = [];
+    const where = h('div');
+    where.append(h('b', 'Vizin'), ` · ${scene ? `${scene.def.name}${roomUI?.zoneName ? ` · ${roomUI.zoneName}` : ''}` : 'Sala de teste'}`);
+    rows.push(where, h('div', `${LEGACY ? `Proposta histórica ${body.id.toUpperCase()} — ` : ''}${body.name} · ${itemsSummary(player.look)}`));
+    if (message) rows.push(h('div', message, 'warn'));
+    const keys = (...parts: Array<string | [string]>) => {
+      const row = h('div');
+      for (const p of parts) row.append(typeof p === 'string' ? p : h('span', p[0], 'k'));
+      return row;
+    };
+    const ctl = keys(['WASD'], '/', ['↑↓←→'], '/clique andar · roda/', ['+'], ['-'], ' zoom', ...(LEGACY ? [] : [' · ', ['C'] as [string], ' personalizar']), ...(roomUI ? [' · ', ['E'] as [string], ' interagir · ', ['I'] as [string], ' áreas'] : []));
+    ctl.style.marginTop = '6px';
+    rows.push(ctl);
+    if (DEBUG) {
+      const tech = h('div', `${p.fps.toFixed(0)} fps · p95 ${p.frameP95Ms.toFixed(1)} ms · ${p.avatars} avatares · zoom ${p.zoom}× · luz ${lightLabel}${d.lighting ? ` · legibilidade ${d.legibility ? 'on' : 'off'}` : ''}`, 'muted');
+      tech.style.marginTop = '4px';
+      rows.push(tech);
+      if (LEGACY) rows.push(keys(['V'], ' proposta · ', ['G'], ' todos → próxima · ', ['E'], ' expressão · ', ['1'], '–', ['0'], ' itens e cores'));
+      rows.push(keys(['L'], ' luz ', ['N'], ' ambiente ', ['K'], ' legibilidade ', ['B'], ' ', ['P'], ' ', ['H']));
+    }
+    hud.replaceChildren(...rows);
   }
   requestAnimationFrame(frame);
 }

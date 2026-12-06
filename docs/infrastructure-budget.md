@@ -113,6 +113,8 @@ Detalhes e evidências em [p1.0-multiplayer-poc.md §5](p1.0-multiplayer-poc.md#
 | Agrupamento de comandos (revisão da movimentação, protocolo v2) | — | Mensagens/s por jogador **iguais** (±0,03) em 7 tipos de entrada; +2 a +55 B por mensagem agrupada (`move.key` 58 B; lote de 3 entradas 111 B; máximo de 8, 211 B) | SIMULAÇÃO | **Nenhum.** A franquia conta mensagens recebidas (20:1), não bytes; uma mensagem continua custando uma ficha do *bucket* `move` (3/s, rajada 6, inalterado). Difusão: igual em número de mensagens; a de um lote leva também os trechos intermediários (~60–90 B por trecho; saída de WebSocket não é cobrada) |
 | CPU de uma mensagem agrupada (pior caso: 8 entradas) | — | teclado p95 0,09 ms; 8 cliques (8 A*) p95 0,55 ms, máx. 1,3 ms (Node, só a lógica, sala com 30) | ESTIMATIVA | Abaixo de 10 ms por invocação com folga; duração cobrada continua na premissa conservadora de 10 ms/mensagem |
 
+| Troca de aparência (P1.1) | 6/min, rajada 2 (planejado) | `look` C→S 436 B e difusão 464 B por destinatário com a aparência das *golden files* (teto do validador: 1.200 B de aparência); 1 mensagem recebida por gravação. Pior caso do cliente oficial: 30/min sustentado (só gravando sem parar); servidor recusa acima de 60/min. Uso típico estimado: 3–5 gravações por sessão, ou seja, < 0,2% das ~31 msg/min do perfil medido em uma sessão de 1 h | ESTIMATIVA + SIMULAÇÃO | **Nenhum.** Nada novo é gravado: o ponto de retomada vai na mesma linha do marco (1 linha por desconexão, como antes; ~120 B a mais por linha) |
+
 O perfil de mensagens é o único número do `ASSUMPTIONS`/`PROFILES` alterado por medição. `secondsPerMsg`, `secondsPerWake` e `secondsPerConnection` **continuam premissas conservadoras** no encerramento da P1.0: o staging mostrou duração real muito abaixo delas, mas sem o recorte por rodada que permitiria substituí-las com segurança.
 
 **Encerramento da P1.0 (GO com ressalvas, [registro](p1.0-multiplayer-poc.md#7-recomendação-go-com-ressalvas)):**
@@ -293,9 +295,11 @@ Valores de partida, a revisar com as medições da P1.0 e da alpha.
 | Chat | 1 a cada 1,5 s; 20/min | 3 |
 | Emote | 1 a cada 2 s | 2 |
 | Interação com móvel | 2/s | 4 |
-| Troca de aparência | 6/min | 2 |
+| Troca de aparência | 6/min (planejado) · **1/s no servidor (implementado na P1.1)** | 2 (planejado) · **5** |
 | Total por conexão | 8/s | 16 |
 | Tamanho | 2 KB por mensagem; chat com até 200 caracteres | — |
+
+**Troca de aparência (P1.1) — diverge do valor de partida, decisão do proprietário:** o servidor usa o *bucket* `look` de 1/s com rajada 5 e o cliente oficial envia no máximo 0,5/s com rajada 3, fundindo as trocas intermediárias (vence a última). Com 6/min e rajada 2, a terceira gravação seguida no editor esperaria até 10 s para aparecer aos outros, contra a meta de < 1 s do CA-11. O custo não muda de ordem: cada `look` é uma mensagem recebida (1/20 de requisição de DO), o `total` de 8/s por conexão continua sendo o teto de qualquer cliente adulterado, e o uso real é de poucas gravações por sessão (ver §2.4). Para voltar a 6/min basta trocar `LIMITS.look` e `LOOK_RATE`/`LOOK_BURST`; o comportamento continua correto, só mais lento em gravações seguidas.
 
 **Lado do cliente (hardening P1.0, pós-staging):** o cliente oficial envia movimento a no máximo **2,5/s, rajada 5**, abaixo do *bucket* acima, com 1 ficha reservada para parar e reancorar. Intenções intermediárias são consolidadas (vale a mais recente). Isso não muda o modelo de consumo: a taxa de movimento só cai em relação a um cliente sem controle, e o jogo normal (perfis Calmo, Típico e Intenso; ~75 msg/min no teclado contínuo) nunca chega ao limite. Os limites do servidor continuam os mesmos.
 

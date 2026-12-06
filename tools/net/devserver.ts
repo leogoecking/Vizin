@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 
 export interface DevServer { url: string; origin: string; secret: string; stop(): Promise<void>; restart(): Promise<number>; log: string[] }
 
-export async function startDevServer(port: number, opts: { probes?: boolean; capacity?: number } = {}): Promise<DevServer> {
+export async function startDevServer(port: number, opts: { probes?: boolean; capacity?: number; logLevel?: 'info' | 'log' } = {}): Promise<DevServer> {
   const secret = randomBytes(32).toString('base64url');
   const persist = mkdtempSync(join(tmpdir(), 'vizin-wrangler-'));
   const log: string[] = [];
@@ -17,7 +17,7 @@ export async function startDevServer(port: number, opts: { probes?: boolean; cap
     'wrangler', 'dev', '--env=', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', persist,
     '--var', `STAGING_ADMISSION_SECRET:${secret}`, '--var', `DEV_PROBES:${opts.probes === false ? '0' : '1'}`,
     ...(opts.capacity ? ['--var', `ROOM_CAPACITY:${opts.capacity}`] : []),
-    '--show-interactive-dev-session=false', '--log-level', 'info',
+    '--show-interactive-dev-session=false', '--log-level', opts.logLevel ?? 'info', // 'log' inclui o console.log do Worker
   ];
   const onData = (d: Buffer) => { for (const line of d.toString().split('\n')) if (line.trim()) log.push(line.replaceAll(secret, '<segredo>')); };
   const url = `http://127.0.0.1:${port}`;

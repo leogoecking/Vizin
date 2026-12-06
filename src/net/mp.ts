@@ -5,11 +5,13 @@ import type { Vec2 } from '../core/iso';
 import type { World } from '../core/world';
 import { keyCodeFromVector, KEY_NONE } from '../core/motion';
 import type { Look } from '../avatar/types';
+import type { Action } from '../world/interact';
 import { sanitizeLook } from '../avatar/persistence';
 import { CONTENT_HASH } from './content';
 import './net.css';
 import { NetSession, newClientSession } from './session';
 import { WsTransport, type NetStatus } from './transport';
+import { WorldSync } from './world-sync';
 
 const TOKEN_KEY = 'vizin.net.token';
 
@@ -49,7 +51,7 @@ export class Multiplayer {
   readonly session: NetSession;
   readonly transport: WsTransport;
   private readonly badge = document.createElement('div');
-  private readonly ids = new Set<string>();
+  readonly sync: WorldSync;
 
   constructor(private readonly world: World, private readonly playerId: string, url: string, token: string, look: Look) {
     this.session = new NetSession({
@@ -74,8 +76,18 @@ export class Multiplayer {
       if (this.transport.status === 'replaced' || this.transport.status === 'denied') this.transport.reconnectNow();
     });
     document.body.append(this.badge);
+    this.sync = new WorldSync(world, this.session);
     const me = world.get(playerId);
     me.external = { moving: false };
+    // eco saneado da própria aparência: se o servidor a corrigiu, adota a versão dele (a não ser
+    // que uma mais nova já esteja esperando para sair)
+    const prev = this.session.onEvent;
+    this.session.onEvent = (e) => {
+      prev(e);
+      if (e.kind !== 'look' || !e.self || this.session.lookWaiting) return;
+      const look = sanitizeLook(this.session.selfLook).look;
+      if (JSON.stringify(look) !== JSON.stringify(this.world.get(this.playerId).look)) this.onSelfLook(look);
+    };
     this.transport.start();
   }
 
@@ -83,6 +95,26 @@ export class Multiplayer {
     this.badge.dataset.state = s;
     this.badge.replaceChildren(Object.assign(document.createElement('i'), { ariaHidden: 'true' }), document.createTextNode(LABEL[s]));
     if (s === 'replaced' || s === 'denied') this.badge.title = 'Clique para tentar de novo';
+  }
+
+  /** Aparência própria confirmada pelo servidor e diferente da local (aparência adulterada/antiga). */
+  onSelfLook: (look: Look) => void = () => {};
+
+  // ---- aparência (P1.1) ----
+  /** O editor salvou/fechou: vale para a sala (e para o próximo `hello`). */
+  setLook(look: Look): void { this.session.setLook(look); }
+
+  // ---- interações da sala (N4: só o encaminhamento) ----
+  /** Ações encaminhadas pelo cliente de rede nesta carga de página (medição). */
+  readonly interactionStats = { requested: 0 };
+  /**
+   * Ação da sala confirmada pelo jogador. P1.1: passa por aqui e aplica o efeito local (nenhum
+   * sistema de interação existe ainda). P1.5: vira `sit`/`interact` com confirmação do servidor
+   * e `apply` só roda no eco — quem chama (RoomUI) não muda.
+   */
+  requestInteraction(a: Action, apply: (a: Action) => void): void {
+    this.interactionStats.requested++;
+    apply(a);
   }
 
   // ---- entrada do jogador ----
@@ -101,26 +133,7 @@ export class Multiplayer {
       me.external = { moving: ev.moving };
       if (ev.moving) me.dir = this.session.selfDir(now);
     }
-    const rt = this.session.renderT();
-    const seen = new Set<string>();
-    for (const peer of this.session.peers.values()) {
-      const id = `net:${peer.id}`;
-      seen.add(id);
-      let a = this.world.avatars.get(id);
-      if (!a) {
-        const look = sanitizeLook(peer.look).look;
-        a = { id, pos: peer.remote.pos(rt), dir: peer.remote.dir, state: 'idle', animTime: 0, intent: { x: 0, y: 0 }, path: [], look, external: { moving: false } };
-        this.world.avatars.set(id, a);
-        this.ids.add(id);
-      }
-      a.pos = peer.remote.pos(rt);
-      a.dir = peer.remote.dir;
-      a.external = { moving: peer.remote.moving(rt) };
-    }
-    // quem saiu (leave ou snapshot sem ele): some do mundo — nunca duplica
-    for (const id of [...this.ids]) {
-      if (!seen.has(id)) { this.world.avatars.delete(id); this.ids.delete(id); }
-    }
+    this.sync.update();
   }
 
   get peerCount(): number { return this.session.peers.size; }

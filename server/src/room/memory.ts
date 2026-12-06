@@ -1,6 +1,6 @@
 // Adaptador em memória do RoomCore (testes e simulação). Imita o runtime: conexões com anexo,
 // close assíncrono que notifica a sala, marcos em "SQLite" (Map) e relógio injetado.
-import type { Attachment, Conn, Host, RoomCore } from './core';
+import type { Attachment, Conn, Host, ResumePoint, RoomCore } from './core';
 import { createRoom, lookTools } from './factory';
 
 export class MemoryConn implements Conn {
@@ -27,7 +27,7 @@ export class MemoryConn implements Conn {
 
 export class MemoryRoom {
   conns: MemoryConn[] = [];
-  marks = new Map<string, { lastQ: number; at: number }>();
+  marks = new Map<string, { lastQ: number; at: number; back: ResumePoint | null }>();
   core: RoomCore;
   /** Maior anexo visto (bytes JSON), para a medição. */
   maxAttachment = 0;
@@ -44,8 +44,8 @@ export class MemoryRoom {
       now: () => this.now(),
       conns: () => this.conns.filter((c) => !c.closed),
       random: () => this.rand(),
-      saveMark: (user, cs, lastQ, at) => this.marks.set(`${user}|${cs}`, { lastQ, at }),
-      loadMark: (user, cs, since) => { const m = this.marks.get(`${user}|${cs}`); return m && m.at >= since ? m.lastQ : null; },
+      saveMark: (user, cs, lastQ, at, back) => this.marks.set(`${user}|${cs}`, { lastQ, at, back: back ? structuredClone(back) : null }),
+      loadMark: (user, cs, since) => { const m = this.marks.get(`${user}|${cs}`); return m && m.at >= since ? { lastQ: m.lastQ, back: m.back } : null; },
       ...lookTools(),
     };
     return createRoom(host, { probes: opts.probes ?? true, capacity: opts.capacity });

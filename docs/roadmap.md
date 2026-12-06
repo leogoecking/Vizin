@@ -136,6 +136,14 @@ flowchart TD
 
 **Critérios de saída:** CA-01, CA-02, CA-09 e CA-11 (sem persistência em conta) do [PRD](prd.md#8-critérios-de-aceitação-do-mvp-verificáveis), mais testes de contrato do protocolo no CI.
 
+**Situação (2026-12-06):** implementada e em revisão (PR aberto, sem merge nem deploy). Registro e evidências em [p1.1-sincronizacao-avatares.md](p1.1-sincronizacao-avatares.md).
+- [x] Testes de contrato do protocolo e *golden files* no CI (`tests/protocol-contract.test.ts`).
+- [x] CA-11: aparência pelo editor visível ao outro navegador em 100–195 ms (5 gravações na execução registrada, máx. < 1 s em todas as 5 execuções do roteiro; LOCAL); aparência adulterada enviada à mão saneada.
+- [x] CA-09: queda de 20 s com reconexão automática, mesma posição e mesma aparência (LOCAL, workerd + Chromium).
+- [x] CA-02: suítes de cliente malicioso da P1.0 reexecutadas sem falha; nada mudou na validação de movimento.
+- [ ] CA-01: aprovado **só em LOCAL** (dois navegadores na mesma máquina, teclado e clique, mesmo tile). **Redes diferentes: pendente** (exige o staging, 👤).
+- Ressalvas da P1.0 continuam abertas: latência p95 de 178,8 / 176,6 ms acima da meta do CA-10 e faturamento sem confirmação específica.
+
 ## P1.2 — Identidade e autenticação
 
 **Objetivo:** contas reais sem senhas próprias.

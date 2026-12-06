@@ -129,6 +129,30 @@ describe('duplicatas e reconexão', () => {
     expect(a3.last('welcome')!.avatars[0].m.p).toEqual(p0);
   });
 
+  it('CA-09 (P1.1): objeto hiberna durante a queda; a retomada vem do marco e o avatar volta ao mesmo ponto', () => {
+    const { room, advance } = setup();
+    const obs = new Client(room, 'obs'); obs.hello(); // sala segue viva, mas ociosa (o ping não acorda o objeto)
+    const a = new Client(room, 'ana'); a.hello();
+    const p0 = a.last('welcome')!.avatars.find((x) => x.id === 'ana')!.m.p;
+    a.send({ t: 'move.key', d: keyCode(1, 0), p: p0 });
+    advance(700);
+    a.send({ t: 'move.key', d: KEY_NONE, p: p0 });
+    advance(1000);
+    room.clientClose(a.conn);
+    const left = room.marks.get('ana|cs-ana-0001')!.back!.p;
+    expect(left.x).toBeGreaterThan(p0[0] + 1);
+    advance(5_000);
+    room.hibernate(); // memória de retomada perdida
+    advance(15_000);
+    const a2 = new Client(room, 'ana'); a2.hello({ resume: true });
+    expect(a2.last('welcome')!.avatars.find((x) => x.id === 'ana')!.m.p).toEqual([left.x, left.y]);
+    // outra página (cs nova) não herda o ponto: entra pelo spawn
+    room.clientClose(a2.conn);
+    room.hibernate();
+    const a3 = new Client(room, 'ana'); a3.hello({ resume: true, cs: 'cs-ana-outra-pag' });
+    expect(a3.last('welcome')!.avatars.find((x) => x.id === 'ana')!.m.p).toEqual(p0);
+  });
+
   it('o cliente nunca escolhe a posição de entrada', () => {
     const { room } = setup();
     const a = new Client(room, 'ana');

@@ -21,6 +21,8 @@ export interface InputOptions {
   onClick?(clientX: number, clientY: number): boolean;
   /** false: ignora o teclado (ex.: editor de avatar aberto). */
   enabled?(): boolean;
+  /** Onde escutar teclado e foco (padrão: `window`). Injetável para testes sem navegador (D13). */
+  keyTarget?: EventTarget;
 }
 
 const KEYMAP: Record<string, [number, number]> = {
@@ -48,18 +50,19 @@ export class InputController {
       this.off.push(() => t.removeEventListener(type, fn as EventListener, o));
     };
 
-    on(window, 'keydown', (e) => {
+    const win = opt.keyTarget ?? window;
+    on(win, 'keydown', (e) => {
       const code = codeOf(e);
       if (!(code in KEYMAP) || opt.enabled?.() === false) return;
       e.preventDefault(); // setas não rolam a página
       this.held.add(code);
       this.emitIntent();
     });
-    on(window, 'keyup', (e) => {
+    on(win, 'keyup', (e) => {
       if (this.held.delete(codeOf(e))) this.emitIntent();
     });
     // Sem isso, trocar de aba com a tecla pressionada deixa o avatar andando.
-    on(window, 'blur', () => {
+    on(win, 'blur', () => {
       this.held.clear();
       this.emitIntent();
     });
