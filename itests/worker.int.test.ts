@@ -194,7 +194,13 @@ describe('RoomDO real: quedas longas e deploy', () => {
     await until(() => cs.every((c) => c.transport.status === 'online' && c.session.peers.size === ids.length - 1), 10_000, 'todos online');
     const down = await srv.restart();
     const t = performance.now();
-    await until(() => cs.every((c) => c.session.stats.welcomes >= 2 && c.transport.status === 'online'), 60_000, 'todos reconectados');
+    try {
+      await until(() => cs.every((c) => c.session.stats.welcomes >= 2 && c.transport.status === 'online'), 60_000, 'todos reconectados');
+    } catch (e) {
+      console.log('estados:', JSON.stringify(cs.map((c) => ({ id: c.id, status: c.transport.status, welcomes: c.session.stats.welcomes, hist: c.statuses.slice(-8) }))));
+      console.log('log do servidor:', srv.log.slice(-25).join('\n'));
+      throw e;
+    }
     const back = performance.now() - t;
     await sleep(800);
     for (const c of cs) {
