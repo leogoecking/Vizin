@@ -50,9 +50,9 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 
 | # | Dívida | Classe | Fase |
 |---|---|---|---|
-| N1 | `World` sem modo de avatar remoto (interpolado) — lacuna L3 | **A** | P1.1 |
-| N2 | Avaliação de movimento sob demanda, validação de segmento e orçamento de deslocamento (`src/core/motion.ts`) — lacuna L2 | **A** | P1.0 |
-| N3 | Teste de arquitetura estendido a `src/net` e `server/` — lacuna L8 | **A** | P1.0 |
+| N1 | `World` sem modo de avatar remoto (interpolado) — lacuna L3. **Parcial na P1.0:** `Avatar.external` (posição vinda da rede, só animação local) | **A** | P1.1 |
+| N2 | Avaliação de movimento sob demanda, validação de segmento e orçamento de deslocamento (`src/core/motion.ts`) — lacuna L2. **Resolvida na P1.0** ([registro](p1.0-multiplayer-poc.md)) | **A** | P1.0 |
+| N3 | Teste de arquitetura estendido a `src/net` e `server/` — lacuna L8. **Resolvida na P1.0** (`tests/architecture.test.ts`) | **A** | P1.0 |
 | N4 | Ações da `RoomUI` passam a ser pedidos com confirmação do servidor — lacuna L4 | **A** | P1.5 (sentar), P1.1 (encaminhamento) |
 
 ## Resumo por fase

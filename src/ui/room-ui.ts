@@ -30,7 +30,10 @@ export class RoomUI {
   /** Interface pausada (editor de avatar aberto). */
   paused = false;
 
-  constructor(private readonly scene: RoomScene, private readonly world: World, private readonly renderer: WorldRenderer, private readonly playerId: string) {
+  /**
+   * `mover`: multiplayer — o clique vai para a sessão (o servidor calcula o caminho) em vez do World.
+   */
+  constructor(private readonly scene: RoomScene, private readonly world: World, private readonly renderer: WorldRenderer, private readonly playerId: string, private readonly mover?: (tile: { x: number; y: number }) => boolean) {
     this.tip.hidden = true;
     this.prompt.hidden = true;
     this.zone.setAttribute('role', 'status');
@@ -63,8 +66,9 @@ export class RoomUI {
     const p = this.world.get(this.playerId);
     const a = nearestActionOf(this.scene, id, p.pos);
     if (!a) return false;
-    const path = this.world.moveTo(this.playerId, { x: a.access[0], y: a.access[1] });
-    this.pending = path ? a : null;
+    const tile = { x: a.access[0], y: a.access[1] };
+    const ok = this.mover ? this.mover(tile) : this.world.moveTo(this.playerId, tile) !== null;
+    this.pending = ok ? a : null;
     this.tip.hidden = true; // a câmera vai seguir o avatar: o rótulo ficaria fora do lugar
     return true;
   }
@@ -95,8 +99,10 @@ export class RoomUI {
     // chegou ao objeto clicado
     if (this.pending && p.path.length === 0 && p.state === 'idle') {
       const a = this.pending;
-      this.pending = null;
-      if (Math.floor(p.pos.x) === a.access[0] && Math.floor(p.pos.y) === a.access[1]) this.perform(a);
+      const there = Math.floor(p.pos.x) === a.access[0] && Math.floor(p.pos.y) === a.access[1];
+      // multiplayer: o andar começa no quadro seguinte ao clique; só desiste após um instante parado
+      if (there || !this.mover || p.animTime > 0.25) this.pending = null;
+      if (there) this.perform(a);
     }
     // aviso de interação no ponto
     this.here = this.paused ? null : actionAt(this.scene, p.pos);

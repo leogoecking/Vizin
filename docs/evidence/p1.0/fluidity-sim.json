@@ -1,0 +1,3668 @@
+{
+  "summary": {
+    "kind": "LOCAL (simulação determinística; RoomCore + NetSession reais; rede simulada com ordem preservada)",
+    "scenarios": 180,
+    "passed": 180,
+    "byScript": {
+      "teclado": {
+        "pass": 90,
+        "total": 90
+      },
+      "teclado+clique": {
+        "pass": 90,
+        "total": 90
+      }
+    },
+    "byLatency": {
+      "50 ms": {
+        "pass": 60,
+        "total": 60
+      },
+      "150 ms": {
+        "pass": 60,
+        "total": 60
+      },
+      "250 ms": {
+        "pass": 60,
+        "total": 60
+      }
+    },
+    "worst": {
+      "errP95": 0.1372,
+      "errMax": 0.1989,
+      "deltaStd": 22,
+      "falseStops": 0,
+      "jumpsPerMin": 0,
+      "cuts": 0,
+      "rejects": 0,
+      "msgsPerMin": 75.4,
+      "warmupErrMax": 0.371
+    },
+    "failures": [],
+    "spikes": [
+      {
+        "base": 50,
+        "cuts": 0,
+        "rejects": 0,
+        "maxSelfCorrection": 0,
+        "errMax": 0.01
+      },
+      {
+        "base": 150,
+        "cuts": 0,
+        "rejects": 0,
+        "maxSelfCorrection": 0,
+        "errMax": 0.009
+      },
+      {
+        "base": 250,
+        "cuts": 0,
+        "rejects": 0,
+        "maxSelfCorrection": 0,
+        "errMax": 0.074
+      }
+    ]
+  },
+  "rows": [
+    {
+      "script": "teclado",
+      "seed": 1,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 180,
+        "deltaStd": 0,
+        "errP95": 0.0066,
+        "errMax": 0.0774,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.052
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 2,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 185,
+        "deltaStd": 2.4,
+        "errP95": 0.0086,
+        "errMax": 0.1211,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.011
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 3,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 175,
+        "deltaStd": 0,
+        "errP95": 0.024,
+        "errMax": 0.0707,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.004
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 4,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 205,
+        "deltaStd": 0,
+        "errP95": 0.0075,
+        "errMax": 0.0106,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.128
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 5,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 9.7,
+        "errP95": 0.0627,
+        "errMax": 0.0916,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.124
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 6,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 12,
+        "errP95": 0.0151,
+        "errMax": 0.0898,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 70.3,
+        "warmErrMax": 0.003
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 7,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 2.4,
+        "errP95": 0.0143,
+        "errMax": 0.0449,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.107
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 8,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 160,
+        "deltaStd": 0,
+        "errP95": 0.0322,
+        "errMax": 0.0819,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.04
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 9,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 170,
+        "deltaStd": 12.9,
+        "errP95": 0.0528,
+        "errMax": 0.0793,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.055
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 10,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 195,
+        "deltaStd": 0,
+        "errP95": 0.0027,
+        "errMax": 0.0034,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.124
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 11,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 210,
+        "deltaStd": 6.5,
+        "errP95": 0.0337,
+        "errMax": 0.074,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.023
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 12,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 185,
+        "deltaStd": 0,
+        "errP95": 0.0059,
+        "errMax": 0.007,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 70.3,
+        "warmErrMax": 0.055
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 13,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 175,
+        "deltaStd": 0,
+        "errP95": 0.0041,
+        "errMax": 0.0492,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 75.4,
+        "warmErrMax": 0.184
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 14,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 165,
+        "deltaStd": 6.1,
+        "errP95": 0.0326,
+        "errMax": 0.0347,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.07
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 15,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 185,
+        "deltaStd": 2,
+        "errP95": 0.0072,
+        "errMax": 0.0278,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 75.4,
+        "warmErrMax": 0.185
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 16,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 180,
+        "deltaStd": 0,
+        "errP95": 0.0034,
+        "errMax": 0.0053,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 74.6,
+        "warmErrMax": 0.143
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 17,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 195,
+        "deltaStd": 17.7,
+        "errP95": 0.1193,
+        "errMax": 0.126,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.003
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 18,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 205,
+        "deltaStd": 4,
+        "errP95": 0.0213,
+        "errMax": 0.0408,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.084
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 19,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 7.1,
+        "errP95": 0.03,
+        "errMax": 0.0445,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.141
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 20,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 155,
+        "deltaStd": 0,
+        "errP95": 0.0031,
+        "errMax": 0.0044,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.074
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 21,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 195,
+        "deltaStd": 13.7,
+        "errP95": 0.0737,
+        "errMax": 0.1107,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.038
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 22,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 205,
+        "deltaStd": 2.4,
+        "errP95": 0.0746,
+        "errMax": 0.1238,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.21
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 23,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 170,
+        "deltaStd": 4.3,
+        "errP95": 0.0243,
+        "errMax": 0.0354,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.036
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 24,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 155,
+        "deltaStd": 11.4,
+        "errP95": 0.0636,
+        "errMax": 0.0943,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.035
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 25,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 165,
+        "deltaStd": 6.8,
+        "errP95": 0.0524,
+        "errMax": 0.0735,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.02
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 26,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 0,
+        "errP95": 0.0538,
+        "errMax": 0.0977,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.184
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 27,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 6,
+        "errP95": 0.0429,
+        "errMax": 0.0604,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.015
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 28,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 200,
+        "deltaStd": 0,
+        "errP95": 0.0009,
+        "errMax": 0.0013,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.017
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 29,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 185,
+        "deltaStd": 0,
+        "errP95": 0.004,
+        "errMax": 0.0656,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.004
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 30,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 185,
+        "deltaStd": 7.1,
+        "errP95": 0.0236,
+        "errMax": 0.035,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.046
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 1,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 380,
+        "deltaStd": 0,
+        "errP95": 0.0066,
+        "errMax": 0.0067,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.004
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 2,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 2.4,
+        "errP95": 0.0086,
+        "errMax": 0.1211,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.011
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 3,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 375,
+        "deltaStd": 0,
+        "errP95": 0.0186,
+        "errMax": 0.032,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.009
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 4,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 405,
+        "deltaStd": 0,
+        "errP95": 0.0075,
+        "errMax": 0.0106,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.135
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 5,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 9.8,
+        "errP95": 0.0651,
+        "errMax": 0.0931,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.131
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 6,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 12,
+        "errP95": 0.0151,
+        "errMax": 0.0898,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 70.3,
+        "warmErrMax": 0.014
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 7,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 2.4,
+        "errP95": 0.0184,
+        "errMax": 0.0641,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.107
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 8,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 365,
+        "deltaStd": 0,
+        "errP95": 0.0097,
+        "errMax": 0.0264,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.009
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 9,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 375,
+        "deltaStd": 10.6,
+        "errP95": 0.0415,
+        "errMax": 0.0527,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.044
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 10,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 395,
+        "deltaStd": 0,
+        "errP95": 0.0027,
+        "errMax": 0.0034,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.124
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 11,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 415,
+        "deltaStd": 6.5,
+        "errP95": 0.0359,
+        "errMax": 0.0508,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.029
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 12,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 0,
+        "errP95": 0.0059,
+        "errMax": 0.007,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 70.3,
+        "warmErrMax": 0.067
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 13,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 375,
+        "deltaStd": 0,
+        "errP95": 0.0041,
+        "errMax": 0.0492,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 75.4,
+        "warmErrMax": 0.178
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 14,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 365,
+        "deltaStd": 6.1,
+        "errP95": 0.0326,
+        "errMax": 0.0347,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.07
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 15,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 2,
+        "errP95": 0.0072,
+        "errMax": 0.0278,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 75.4,
+        "warmErrMax": 0.185
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 16,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 380,
+        "deltaStd": 0,
+        "errP95": 0.0034,
+        "errMax": 0.0053,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 74.6,
+        "warmErrMax": 0.143
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 17,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 375,
+        "deltaStd": 9.4,
+        "errP95": 0.0564,
+        "errMax": 0.1223,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.004
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 18,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 405,
+        "deltaStd": 0,
+        "errP95": 0.002,
+        "errMax": 0.0022,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.09
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 19,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 7.1,
+        "errP95": 0.03,
+        "errMax": 0.0445,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.141
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 20,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 375,
+        "deltaStd": 0,
+        "errP95": 0.0438,
+        "errMax": 0.0743,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.074
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 21,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 12.5,
+        "errP95": 0.0624,
+        "errMax": 0.0938,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.072
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 22,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 410,
+        "deltaStd": 0,
+        "errP95": 0.0033,
+        "errMax": 0.0047,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.279
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 23,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 370,
+        "deltaStd": 6.5,
+        "errP95": 0.0243,
+        "errMax": 0.0354,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.042
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 24,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 355,
+        "deltaStd": 11.4,
+        "errP95": 0.0664,
+        "errMax": 0.0943,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.003
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 25,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 365,
+        "deltaStd": 6,
+        "errP95": 0.0524,
+        "errMax": 0.0735,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.007
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 26,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 0,
+        "errP95": 0.0047,
+        "errMax": 0.0067,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.095
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 27,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 395,
+        "deltaStd": 0,
+        "errP95": 0.007,
+        "errMax": 0.0099,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.022
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 28,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 400,
+        "deltaStd": 0,
+        "errP95": 0.0009,
+        "errMax": 0.0014,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.001
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 29,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 0,
+        "errP95": 0.004,
+        "errMax": 0.072,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.013
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 30,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 7.1,
+        "errP95": 0.0236,
+        "errMax": 0.035,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.046
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 1,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 580,
+        "deltaStd": 0,
+        "errP95": 0.0066,
+        "errMax": 0.0067,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.004
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 2,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 585,
+        "deltaStd": 2.4,
+        "errP95": 0.0515,
+        "errMax": 0.1211,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.011
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 3,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 575,
+        "deltaStd": 0,
+        "errP95": 0.0186,
+        "errMax": 0.032,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.018
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 4,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 605,
+        "deltaStd": 0,
+        "errP95": 0.0075,
+        "errMax": 0.0106,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.138
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 5,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 590,
+        "deltaStd": 9.8,
+        "errP95": 0.0651,
+        "errMax": 0.1032,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.132
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 6,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 590,
+        "deltaStd": 12,
+        "errP95": 0.0151,
+        "errMax": 0.0898,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 70.3,
+        "warmErrMax": 0.016
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 7,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 570,
+        "deltaStd": 10.8,
+        "errP95": 0.0831,
+        "errMax": 0.1451,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.104
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 8,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 565,
+        "deltaStd": 0,
+        "errP95": 0.0097,
+        "errMax": 0.0264,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.009
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 9,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 575,
+        "deltaStd": 10.6,
+        "errP95": 0.0415,
+        "errMax": 0.0527,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.044
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 10,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 585,
+        "deltaStd": 2,
+        "errP95": 0.0223,
+        "errMax": 0.0842,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.076
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 11,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 615,
+        "deltaStd": 6.5,
+        "errP95": 0.0359,
+        "errMax": 0.0508,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.032
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 12,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 585,
+        "deltaStd": 0,
+        "errP95": 0.0059,
+        "errMax": 0.007,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 70.3,
+        "warmErrMax": 0.067
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 13,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 565,
+        "deltaStd": 4.5,
+        "errP95": 0.0627,
+        "errMax": 0.0959,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 75.4,
+        "warmErrMax": 0.119
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 14,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 550,
+        "deltaStd": 8.9,
+        "errP95": 0.05,
+        "errMax": 0.1239,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.015
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 15,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 585,
+        "deltaStd": 2,
+        "errP95": 0.0328,
+        "errMax": 0.0452,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 75.4,
+        "warmErrMax": 0.185
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 16,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 580,
+        "deltaStd": 0,
+        "errP95": 0.0034,
+        "errMax": 0.0053,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 74.6,
+        "warmErrMax": 0.143
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 17,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 575,
+        "deltaStd": 9.4,
+        "errP95": 0.0564,
+        "errMax": 0.1223,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.001
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 18,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 605,
+        "deltaStd": 0,
+        "errP95": 0.002,
+        "errMax": 0.0022,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.097
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 19,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 580,
+        "deltaStd": 4.7,
+        "errP95": 0.0319,
+        "errMax": 0.0575,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.125
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 20,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 575,
+        "deltaStd": 0,
+        "errP95": 0.036,
+        "errMax": 0.062,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.078
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 21,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 575,
+        "deltaStd": 0,
+        "errP95": 0.0358,
+        "errMax": 0.1009,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.103
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 22,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 615,
+        "deltaStd": 0,
+        "errP95": 0.0074,
+        "errMax": 0.0104,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.371
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 23,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 570,
+        "deltaStd": 6.1,
+        "errP95": 0.051,
+        "errMax": 0.1193,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 71.1,
+        "warmErrMax": 0.059
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 24,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 555,
+        "deltaStd": 11.4,
+        "errP95": 0.0664,
+        "errMax": 0.0943,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.003
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 25,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 565,
+        "deltaStd": 6,
+        "errP95": 0.0524,
+        "errMax": 0.0735,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.007
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 26,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 590,
+        "deltaStd": 0,
+        "errP95": 0.0047,
+        "errMax": 0.0067,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.095
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 27,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 595,
+        "deltaStd": 0,
+        "errP95": 0.007,
+        "errMax": 0.0099,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.025
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 28,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 600,
+        "deltaStd": 0,
+        "errP95": 0.0009,
+        "errMax": 0.0014,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72.9,
+        "warmErrMax": 0.001
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 29,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 560,
+        "deltaStd": 0,
+        "errP95": 0.025,
+        "errMax": 0.0958,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 73.7,
+        "warmErrMax": 0.068
+      }
+    },
+    {
+      "script": "teclado",
+      "seed": 30,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 590,
+        "deltaStd": 7.1,
+        "errP95": 0.0395,
+        "errMax": 0.0558,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 72,
+        "warmErrMax": 0.046
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 1,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 180,
+        "deltaStd": 0,
+        "errP95": 0.0066,
+        "errMax": 0.1207,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 57.4,
+        "warmErrMax": 0.009
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 2,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 185,
+        "deltaStd": 16.8,
+        "errP95": 0.1222,
+        "errMax": 0.1257,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 52.3,
+        "warmErrMax": 0.014
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 3,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 165,
+        "deltaStd": 3.5,
+        "errP95": 0.0383,
+        "errMax": 0.039,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 42,
+        "warmErrMax": 0.006
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 4,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 205,
+        "deltaStd": 0,
+        "errP95": 0.0075,
+        "errMax": 0.018,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.144
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 5,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 210,
+        "deltaStd": 12.7,
+        "errP95": 0.0643,
+        "errMax": 0.1247,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 46.3,
+        "warmErrMax": 0.108
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 6,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 0,
+        "errP95": 0.0059,
+        "errMax": 0.0178,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48.9,
+        "warmErrMax": 0.085
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 7,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 2.2,
+        "errP95": 0.0223,
+        "errMax": 0.0941,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 50.6,
+        "warmErrMax": 0.147
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 8,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 160,
+        "deltaStd": 1.6,
+        "errP95": 0.0084,
+        "errMax": 0.1977,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48,
+        "warmErrMax": 0.04
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 9,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 175,
+        "deltaStd": 10.4,
+        "errP95": 0.0744,
+        "errMax": 0.0854,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 56.6,
+        "warmErrMax": 0.028
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 10,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 195,
+        "deltaStd": 0,
+        "errP95": 0.0012,
+        "errMax": 0.0543,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 55.7,
+        "warmErrMax": 0.108
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 11,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 210,
+        "deltaStd": 8.4,
+        "errP95": 0.0375,
+        "errMax": 0.1063,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 51.4,
+        "warmErrMax": 0.056
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 12,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 185,
+        "deltaStd": 0,
+        "errP95": 0.007,
+        "errMax": 0.0094,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 55.7,
+        "warmErrMax": 0.039
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 13,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 175,
+        "deltaStd": 0,
+        "errP95": 0.0031,
+        "errMax": 0.0491,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.146
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 14,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 160,
+        "deltaStd": 4.4,
+        "errP95": 0.0335,
+        "errMax": 0.1032,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48,
+        "warmErrMax": 0.064
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 15,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 185,
+        "deltaStd": 4.6,
+        "errP95": 0.0378,
+        "errMax": 0.0392,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 43.7,
+        "warmErrMax": 0.106
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 16,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 180,
+        "deltaStd": 0,
+        "errP95": 0.0048,
+        "errMax": 0.0175,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.064
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 17,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 195,
+        "deltaStd": 17.8,
+        "errP95": 0.1172,
+        "errMax": 0.119,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 50.6,
+        "warmErrMax": 0.18
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 18,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 205,
+        "deltaStd": 3.3,
+        "errP95": 0.0201,
+        "errMax": 0.0414,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.071
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 19,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 5.9,
+        "errP95": 0.0456,
+        "errMax": 0.0457,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 42,
+        "warmErrMax": 0.126
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 20,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 155,
+        "deltaStd": 22,
+        "errP95": 0.1372,
+        "errMax": 0.1374,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.058
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 21,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 195,
+        "deltaStd": 0,
+        "errP95": 0.0059,
+        "errMax": 0.042,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48.9,
+        "warmErrMax": 0.055
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 22,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 1.9,
+        "errP95": 0.0824,
+        "errMax": 0.1622,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 55.7,
+        "warmErrMax": 0.146
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 23,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 185,
+        "deltaStd": 0,
+        "errP95": 0.0054,
+        "errMax": 0.0063,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 45.4,
+        "warmErrMax": 0.112
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 24,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 155,
+        "deltaStd": 16.2,
+        "errP95": 0.0928,
+        "errMax": 0.1804,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.016
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 25,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 165,
+        "deltaStd": 0,
+        "errP95": 0.0059,
+        "errMax": 0.0224,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 53.1,
+        "warmErrMax": 0.025
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 26,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 9,
+        "errP95": 0.0759,
+        "errMax": 0.102,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.13
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 27,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 190,
+        "deltaStd": 7.5,
+        "errP95": 0.0523,
+        "errMax": 0.1087,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.055
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 28,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 200,
+        "deltaStd": 0,
+        "errP95": 0.0012,
+        "errMax": 0.0283,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.033
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 29,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 185,
+        "deltaStd": 6,
+        "errP95": 0.0502,
+        "errMax": 0.0678,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 52.3,
+        "warmErrMax": 0.008
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 30,
+      "base": 50,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 195,
+        "deltaStd": 11.4,
+        "errP95": 0.0697,
+        "errMax": 0.0723,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 52.3,
+        "warmErrMax": 0.058
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 1,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 380,
+        "deltaStd": 0,
+        "errP95": 0.0066,
+        "errMax": 0.0092,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 57.4,
+        "warmErrMax": 0.009
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 2,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 16.8,
+        "errP95": 0.1222,
+        "errMax": 0.1257,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 52.3,
+        "warmErrMax": 0.014
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 3,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 365,
+        "deltaStd": 3.5,
+        "errP95": 0.0383,
+        "errMax": 0.039,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 42,
+        "warmErrMax": 0.012
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 4,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 405,
+        "deltaStd": 0,
+        "errP95": 0.0075,
+        "errMax": 0.018,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.151
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 5,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 420,
+        "deltaStd": 13.8,
+        "errP95": 0.0963,
+        "errMax": 0.0963,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 46.3,
+        "warmErrMax": 0.115
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 6,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 0,
+        "errP95": 0.0059,
+        "errMax": 0.0178,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48.9,
+        "warmErrMax": 0.085
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 7,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 2.2,
+        "errP95": 0.0223,
+        "errMax": 0.1245,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 50.6,
+        "warmErrMax": 0.147
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 8,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 395,
+        "deltaStd": 15.8,
+        "errP95": 0.1057,
+        "errMax": 0.1057,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48,
+        "warmErrMax": 0.01
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 9,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 6.6,
+        "errP95": 0.0387,
+        "errMax": 0.0868,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 56.6,
+        "warmErrMax": 0.013
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 10,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 395,
+        "deltaStd": 0,
+        "errP95": 0.0012,
+        "errMax": 0.0543,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 55.7,
+        "warmErrMax": 0.108
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 11,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 415,
+        "deltaStd": 7.4,
+        "errP95": 0.0508,
+        "errMax": 0.0683,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 51.4,
+        "warmErrMax": 0.029
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 12,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 0,
+        "errP95": 0.007,
+        "errMax": 0.0088,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 55.7,
+        "warmErrMax": 0.05
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 13,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 375,
+        "deltaStd": 0,
+        "errP95": 0.0031,
+        "errMax": 0.0491,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.13
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 14,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 360,
+        "deltaStd": 0,
+        "errP95": 0.0071,
+        "errMax": 0.1029,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48,
+        "warmErrMax": 0.057
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 15,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 4.6,
+        "errP95": 0.0378,
+        "errMax": 0.0577,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 43.7,
+        "warmErrMax": 0.092
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 16,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 380,
+        "deltaStd": 0,
+        "errP95": 0.0048,
+        "errMax": 0.0175,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.064
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 17,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 395,
+        "deltaStd": 17.8,
+        "errP95": 0.1172,
+        "errMax": 0.119,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 50.6,
+        "warmErrMax": 0.18
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 18,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 405,
+        "deltaStd": 0,
+        "errP95": 0.002,
+        "errMax": 0.0162,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.091
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 19,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 5.9,
+        "errP95": 0.0456,
+        "errMax": 0.0457,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 42,
+        "warmErrMax": 0.126
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 20,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 355,
+        "deltaStd": 14.7,
+        "errP95": 0.0919,
+        "errMax": 0.092,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.061
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 21,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 395,
+        "deltaStd": 0,
+        "errP95": 0.0059,
+        "errMax": 0.042,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48.9,
+        "warmErrMax": 0.054
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 22,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 2.2,
+        "errP95": 0.0086,
+        "errMax": 0.0209,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 55.7,
+        "warmErrMax": 0.201
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 23,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 0,
+        "errP95": 0.0054,
+        "errMax": 0.0063,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 45.4,
+        "warmErrMax": 0.112
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 24,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 355,
+        "deltaStd": 16.9,
+        "errP95": 0.0928,
+        "errMax": 0.1804,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.016
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 25,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 365,
+        "deltaStd": 0,
+        "errP95": 0.005,
+        "errMax": 0.0224,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 53.1,
+        "warmErrMax": 0.007
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 26,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 390,
+        "deltaStd": 0,
+        "errP95": 0.0058,
+        "errMax": 0.0266,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.101
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 27,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 395,
+        "deltaStd": 0,
+        "errP95": 0.008,
+        "errMax": 0.0206,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.022
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 28,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 400,
+        "deltaStd": 0,
+        "errP95": 0.0012,
+        "errMax": 0.0019,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.002
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 29,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 385,
+        "deltaStd": 7.5,
+        "errP95": 0.0713,
+        "errMax": 0.0742,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 52.3,
+        "warmErrMax": 0.017
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 30,
+      "base": 150,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 395,
+        "deltaStd": 11.4,
+        "errP95": 0.0697,
+        "errMax": 0.0723,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 52.3,
+        "warmErrMax": 0.058
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 1,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 580,
+        "deltaStd": 0,
+        "errP95": 0.0066,
+        "errMax": 0.0092,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 57.4,
+        "warmErrMax": 0.009
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 2,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 585,
+        "deltaStd": 17.9,
+        "errP95": 0.1222,
+        "errMax": 0.1547,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 52.3,
+        "warmErrMax": 0.014
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 3,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 565,
+        "deltaStd": 3.5,
+        "errP95": 0.0383,
+        "errMax": 0.039,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 42,
+        "warmErrMax": 0.019
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 4,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 605,
+        "deltaStd": 0,
+        "errP95": 0.0075,
+        "errMax": 0.018,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.153
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 5,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 620,
+        "deltaStd": 13.8,
+        "errP95": 0.0963,
+        "errMax": 0.0963,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 46.3,
+        "warmErrMax": 0.117
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 6,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 590,
+        "deltaStd": 0,
+        "errP95": 0.0059,
+        "errMax": 0.0178,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48.9,
+        "warmErrMax": 0.101
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 7,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 570,
+        "deltaStd": 9,
+        "errP95": 0.0988,
+        "errMax": 0.1989,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 50.6,
+        "warmErrMax": 0.147
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 8,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 595,
+        "deltaStd": 15.8,
+        "errP95": 0.1057,
+        "errMax": 0.1057,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48,
+        "warmErrMax": 0.01
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 9,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 585,
+        "deltaStd": 6.6,
+        "errP95": 0.0404,
+        "errMax": 0.1155,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 56.6,
+        "warmErrMax": 0.013
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 10,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 580,
+        "deltaStd": 12.5,
+        "errP95": 0.0682,
+        "errMax": 0.0795,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 55.7,
+        "warmErrMax": 0.092
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 11,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 615,
+        "deltaStd": 7.4,
+        "errP95": 0.0508,
+        "errMax": 0.0683,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 51.4,
+        "warmErrMax": 0.032
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 12,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 585,
+        "deltaStd": 0,
+        "errP95": 0.007,
+        "errMax": 0.0088,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 55.7,
+        "warmErrMax": 0.065
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 13,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 570,
+        "deltaStd": 9.2,
+        "errP95": 0.0739,
+        "errMax": 0.1326,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.12
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 14,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 550,
+        "deltaStd": 8.9,
+        "errP95": 0.0745,
+        "errMax": 0.1368,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48,
+        "warmErrMax": 0.016
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 15,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 585,
+        "deltaStd": 13.7,
+        "errP95": 0.0929,
+        "errMax": 0.094,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 43.7,
+        "warmErrMax": 0.093
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 16,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 580,
+        "deltaStd": 0,
+        "errP95": 0.0048,
+        "errMax": 0.0136,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.064
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 17,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 595,
+        "deltaStd": 17.8,
+        "errP95": 0.1172,
+        "errMax": 0.119,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 50.6,
+        "warmErrMax": 0.154
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 18,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 605,
+        "deltaStd": 0,
+        "errP95": 0.002,
+        "errMax": 0.0162,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.129
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 19,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 570,
+        "deltaStd": 3,
+        "errP95": 0.0394,
+        "errMax": 0.0844,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 42,
+        "warmErrMax": 0.126
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 20,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 560,
+        "deltaStd": 14.7,
+        "errP95": 0.0759,
+        "errMax": 0.077,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.056
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 21,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 575,
+        "deltaStd": 1.7,
+        "errP95": 0.0617,
+        "errMax": 0.1263,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 48.9,
+        "warmErrMax": 0.071
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 22,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 595,
+        "deltaStd": 0,
+        "errP95": 0.0031,
+        "errMax": 0.0221,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 55.7,
+        "warmErrMax": 0.223
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 23,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 565,
+        "deltaStd": 7,
+        "errP95": 0.1034,
+        "errMax": 0.186,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 45.4,
+        "warmErrMax": 0.132
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 24,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 555,
+        "deltaStd": 16.9,
+        "errP95": 0.0928,
+        "errMax": 0.1804,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.016
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 25,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 565,
+        "deltaStd": 0,
+        "errP95": 0.005,
+        "errMax": 0.0224,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 53.1,
+        "warmErrMax": 0.007
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 26,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 590,
+        "deltaStd": 0,
+        "errP95": 0.0058,
+        "errMax": 0.0266,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 49.7,
+        "warmErrMax": 0.101
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 27,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 595,
+        "deltaStd": 0,
+        "errP95": 0.008,
+        "errMax": 0.0206,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.025
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 28,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 600,
+        "deltaStd": 0,
+        "errP95": 0.0012,
+        "errMax": 0.0019,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 54,
+        "warmErrMax": 0.002
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 29,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 575,
+        "deltaStd": 12.5,
+        "errP95": 0.0871,
+        "errMax": 0.1494,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 52.3,
+        "warmErrMax": 0.104
+      }
+    },
+    {
+      "script": "teclado+clique",
+      "seed": 30,
+      "base": 250,
+      "pass": true,
+      "fails": [],
+      "m": {
+        "delta": 595,
+        "deltaStd": 11.4,
+        "errP95": 0.0697,
+        "errMax": 0.0723,
+        "falseStops": 0,
+        "jumpsPerMin": 0,
+        "convergenceMax": 0,
+        "cuts": 0,
+        "rejects": 0,
+        "msgsPerMin": 52.3,
+        "warmErrMax": 0.058
+      }
+    }
+  ]
+}

@@ -1,0 +1,394 @@
+// Regras de uma sala (P1.0). Puro: não conhece o runtime da Cloudflare. O RoomDO
+// adapta WebSockets hibernáveis a `Conn` e o relógio/armazenamento a `Host`; os
+// testes usam implementações em memória. Nada aqui agenda timers.
+//
+// Estado que precisa sobreviver entre eventos vive no anexo de cada conexão
+// (Attachment): a sala inteira é reconstruída a partir dele quando o objeto acorda.
+
+import type { Vec2 } from '../../../src/core/iso';
+import { directionFromVector, type Direction } from '../../../src/core/direction';
+import {
+  evaluate, judgeAnchor, keyVector, KEY_NONE, newCredit, planPath, qv, type AnchorVerdict, type Credit, type Motion,
+} from '../../../src/core/motion';
+import type { RoomScene } from '../../../src/world/room';
+import {
+  CLOSE, encode, motionFromWire, motionToWire, parseClient, PROTO_MAX, PROTO_MIN, TS_WINDOW_MS,
+  type AvatarWire, type ClientMsg, type MotionWire, type ServerMsg,
+} from '../../../src/net/protocol';
+import { Bucket, take, type BucketState } from './limits';
+
+export interface Identity { id: string; name: string }
+
+/** Tudo o que a sala sabe de uma conexão. Serializável (structured clone), < 16 KB. */
+export interface Attachment {
+  id: string;
+  name: string;
+  connectedAt: number;
+  hello: boolean;
+  /** Conexão substituída por outra da mesma identidade: o close dela não gera leave. */
+  replaced?: boolean;
+  look?: unknown;
+  dir?: Direction;
+  m?: MotionWire;
+  credit?: Credit;
+  cs?: string;
+  lastQ?: number;
+  lastMsgAt: number;
+  buckets: Record<string, BucketState>;
+  /** Recusas de movimento na janela atual (suspeita). */
+  rejects: { n: number; since: number };
+  /** Contadores para medição. */
+  stats: { in: number; cuts: number; rejects: number };
+}
+
+export interface Conn {
+  readonly att: Attachment;
+  setAtt(a: Attachment): void;
+  send(text: string): void;
+  close(code: number, reason: string): void;
+  /** Último heartbeat respondido pela auto-resposta (ms), se houver. */
+  lastPing(): number | null;
+}
+
+export interface Host {
+  now(): number;
+  conns(): Conn[];
+  random(): number;
+  saveMark(user: string, cs: string, lastQ: number, at: number): void;
+  loadMark(user: string, cs: string, since: number): number | null;
+  sanitizeLook(raw: unknown): unknown;
+  defaultLook(): unknown;
+  log?(event: string, data: Record<string, unknown>): void;
+}
+
+export interface RoomOptions {
+  roomId: string;
+  roomVersion: number;
+  contentHash: string;
+  capacity: number;
+  /** Aceita a mensagem sintética `probe` (contrato de idempotência). Só fora de produção. */
+  probes: boolean;
+}
+
+/** Limites por conexão (orçamento §5). Taxas em mensagens/s. */
+export const LIMITS: Record<string, Bucket> = {
+  total: { rate: 8, burst: 16 },
+  move: { rate: 3, burst: 6 },
+  time: { rate: 0.5, burst: 4 },
+  resync: { rate: 0.2, burst: 1 },
+  probe: { rate: 5, burst: 10 },
+};
+export const DEAD_AFTER_MS = 75_000;
+export const RESUME_MS = 60_000;
+export const MARK_RETENTION_MS = 5 * 60_000;
+export const REJECTS_KICK = 30;
+
+const randomEp = (r: () => number) => Math.floor(r() * 2 ** 32).toString(16).padStart(8, '0');
+
+export class RoomCore {
+  /** Época: muda a cada construção (primeira vez, após hibernar, após despejo). */
+  readonly ep: string;
+  private rs = 0;
+  private announced = false;
+  /** Última posição de quem saiu, para retomada (memória: perde-se ao hibernar). */
+  private readonly lastPos = new Map<string, { p: Vec2; at: number }>();
+  /** Medição: mensagens enviadas por esta instância em memória. */
+  readonly counters = { in: 0, out: 0, bytesOut: 0, wakes: 1 };
+
+  constructor(private readonly host: Host, private readonly scene: RoomScene, private readonly opt: RoomOptions) {
+    this.ep = randomEp(host.random);
+  }
+
+  // ---------- consultas ----------
+
+  private live(): Conn[] {
+    return this.host.conns().filter((c) => c.att.hello && !c.att.replaced);
+  }
+
+  private wire(a: Attachment): AvatarWire {
+    return { id: a.id, name: a.name, look: a.look, dir: a.dir ?? 'SE', m: a.m! };
+  }
+
+  snapshotAvatars(): AvatarWire[] {
+    return this.live().map((c) => this.wire(c.att));
+  }
+
+  private motion(a: Attachment): Motion {
+    return motionFromWire(a.m!);
+  }
+
+  // ---------- envio ----------
+
+  private sendTo(c: Conn, m: ServerMsg): void {
+    const text = encode(m);
+    this.counters.out++;
+    this.counters.bytesOut += text.length;
+    try { c.send(text); } catch { /* conexão fechando: o close chega depois */ }
+  }
+
+  /** Evento de estado: anuncia a época (snapshot rs 0) antes do primeiro, e numera. */
+  private broadcastState(build: (ep: string, rs: number) => ServerMsg): void {
+    const conns = this.live();
+    if (!this.announced) {
+      this.announced = true;
+      const snap: ServerMsg = { t: 'snapshot', ep: this.ep, rs: this.rs, avatars: this.snapshotAvatars() };
+      for (const c of conns) this.sendTo(c, snap);
+    }
+    this.rs++;
+    const msg = build(this.ep, this.rs);
+    const text = encode(msg);
+    for (const c of conns) {
+      this.counters.out++;
+      this.counters.bytesOut += text.length;
+      try { c.send(text); } catch { /* idem */ }
+    }
+  }
+
+  // ---------- ciclo de vida ----------
+
+  /** Nova conexão aceita (identidade verificada pelo Worker). */
+  attach(id: Identity, now = this.host.now()): Attachment {
+    return {
+      id: id.id, name: id.name, connectedAt: now, hello: false, lastMsgAt: now,
+      buckets: {}, rejects: { n: 0, since: now }, stats: { in: 0, cuts: 0, rejects: 0 },
+    };
+  }
+
+  onMessage(c: Conn, text: string): void {
+    const now = this.host.now();
+    this.counters.in++;
+    this.reapDead(now, c);
+    const a = { ...c.att, stats: { ...c.att.stats, in: c.att.stats.in + 1 }, lastMsgAt: now };
+    const parsed = parseClient(text);
+    const re = parsed.ok ? parsed.msg.t : undefined;
+    if (!take(a.buckets, 'total', LIMITS.total, now)) return this.limited(c, a, re ?? 'total');
+    if (!parsed.ok) {
+      c.setAtt(a);
+      this.sendTo(c, { t: 'error', code: parsed.error });
+      return this.suspicion(c, a, now, 3);
+    }
+    const msg = parsed.msg;
+    if (!a.hello && msg.t !== 'hello') {
+      c.setAtt(a);
+      this.sendTo(c, { t: 'error', code: 'hello_required' });
+      c.close(CLOSE.bad_request, 'hello_required');
+      return;
+    }
+    switch (msg.t) {
+      case 'hello': return this.onHello(c, a, msg, now);
+      case 'time':
+        if (!take(a.buckets, 'time', LIMITS.time, now)) return this.limited(c, a, msg.t);
+        c.setAtt(a);
+        return this.sendTo(c, { t: 'time', c: msg.c, s: now });
+      case 'resync':
+        if (!take(a.buckets, 'resync', LIMITS.resync, now)) return this.limited(c, a, msg.t);
+        c.setAtt(a);
+        return this.sendTo(c, { t: 'snapshot', ep: this.ep, rs: this.rs, avatars: this.snapshotAvatars() });
+      case 'move.to':
+        if (!take(a.buckets, 'move', LIMITS.move, now)) return this.limited(c, a, msg.t);
+        return this.onMoveTo(c, a, msg, now);
+      case 'move.key':
+        if (!take(a.buckets, 'move', LIMITS.move, now)) return this.limited(c, a, msg.t);
+        return this.onMoveKey(c, a, msg, now);
+      case 'probe':
+        if (!this.opt.probes) { c.setAtt(a); return this.sendTo(c, { t: 'error', code: 'unknown_type' }); }
+        if (!take(a.buckets, 'probe', LIMITS.probe, now)) return this.limited(c, a, msg.t);
+        return this.onProbe(c, a, msg.q);
+    }
+  }
+
+  private onHello(c: Conn, a: Attachment, msg: Extract<ClientMsg, { t: 'hello' }>, now: number): void {
+    if (a.hello) { c.setAtt(a); this.sendTo(c, { t: 'error', code: 'hello_repeated' }); return; }
+    if (msg.proto < PROTO_MIN || msg.proto > PROTO_MAX) {
+      c.setAtt(a);
+      this.sendTo(c, { t: 'notice', code: 'proto_unsupported' });
+      c.close(CLOSE.proto_unsupported, 'proto_unsupported');
+      return;
+    }
+    if (msg.catalog !== this.opt.contentHash) {
+      c.setAtt(a);
+      this.sendTo(c, { t: 'notice', code: 'content_mismatch' });
+      c.close(CLOSE.proto_unsupported, 'content_mismatch');
+      return;
+    }
+    // conexão anterior da mesma identidade: substitui (4002), herda posição e marco
+    let inherited: Attachment | null = null;
+    for (const o of this.host.conns()) {
+      if (o === c || o.att.id !== a.id || o.att.replaced) continue;
+      if (o.att.hello) inherited = o.att;
+      o.setAtt({ ...o.att, replaced: true });
+      try { o.close(CLOSE.replaced, 'replaced'); } catch { /* já fechada */ }
+    }
+    if (!inherited && this.live().length >= this.opt.capacity) {
+      c.setAtt(a);
+      this.sendTo(c, { t: 'notice', code: 'room_full' });
+      c.close(CLOSE.room_full, 'room_full');
+      return;
+    }
+    // marco de idempotência: anexo antigo (mesma cs) ou SQLite (até 5 min após o close)
+    let lastQ: number | null = null;
+    if (inherited && inherited.cs === msg.cs) lastQ = inherited.lastQ ?? 0;
+    else lastQ = this.host.loadMark(a.id, msg.cs, now - MARK_RETENTION_MS);
+
+    // posição: herdada > retomada (memória, 60 s) > spawn
+    let m: Motion;
+    let dir: Direction;
+    if (inherited?.m) {
+      const ev = evaluate(this.scene.map, motionFromWire(inherited.m), now);
+      m = { kind: 'idle', p: qv(ev.p), t0: now };
+      dir = inherited.dir ?? 'SE';
+    } else {
+      const back = msg.resume ? this.lastPos.get(a.id) : undefined;
+      if (back && now - back.at <= RESUME_MS) {
+        m = { kind: 'idle', p: back.p, t0: now };
+      } else {
+        const s = this.scene.spawn();
+        m = { kind: 'idle', p: { x: s.tile[0] + 0.5, y: s.tile[1] + 0.5 }, t0: now };
+      }
+      dir = (this.scene.spawn().facing as Direction) ?? 'SE';
+    }
+    const look = msg.look !== undefined ? this.host.sanitizeLook(msg.look) : (inherited?.look ?? this.host.defaultLook());
+    const next: Attachment = {
+      ...a, hello: true, look, dir, m: motionToWire(m), credit: newCredit(now), cs: msg.cs, lastQ: lastQ ?? 0,
+    };
+    c.setAtt(next);
+    this.sendTo(c, {
+      t: 'welcome', you: a.id, ep: this.ep, rs: this.rs, now, lastQ,
+      room: { id: this.opt.roomId, version: this.opt.roomVersion }, avatars: this.snapshotAvatars(), cap: this.opt.capacity,
+    });
+    this.broadcastState((ep, rs) => ({ t: 'join', ep, rs, avatar: this.wire(next) }));
+  }
+
+  /**
+   * Valida a posição declarada `p` contra a avaliada (ADR-0004 rev. 1.2): só a correção consome
+   * crédito. Sem `p`, parte da posição avaliada (o arredondamento para o fio também é cobrado).
+   */
+  private anchor(a: Attachment, now: number, p?: [number, number]): { start: Vec2; credit: Credit; verdict: AnchorVerdict | null; next: Pick<Attachment, 'stats' | 'rejects'> } {
+    const ev = evaluate(this.scene.map, this.motion(a), now);
+    const credit0 = a.credit ?? newCredit(now);
+    const stats = { ...a.stats };
+    let rejects = a.rejects;
+    if (!p) {
+      const start = qv(ev.p);
+      return { start, credit: this.chargeQuantization(credit0, ev.p, start, now), verdict: null, next: { stats, rejects } };
+    }
+    const verdict = judgeAnchor(this.scene.map, ev.p, { x: p[0], y: p[1] }, credit0, now);
+    let start: Vec2;
+    let credit = verdict.credit;
+    if (verdict.kind === 'reject') {
+      start = qv(ev.p);
+      credit = this.chargeQuantization(credit, ev.p, start, now);
+      stats.rejects++;
+      rejects = now - a.rejects.since > 60_000 ? { n: 1, since: now } : { n: a.rejects.n + 1, since: a.rejects.since };
+    } else {
+      start = verdict.p;
+      if (verdict.kind === 'cut') stats.cuts++;
+    }
+    return { start, credit, verdict, next: { stats, rejects } };
+  }
+
+  /** Aplica o novo movimento: avisa o autor se houve corte/recusa e difunde o estado. */
+  private commit(c: Conn, a: Attachment, m: Motion, dir: Direction, r: ReturnType<RoomCore['anchor']>, claimed: number | undefined, now: number): void {
+    const next: Attachment = { ...a, ...r.next, m: { ...motionToWire(m), ts: this.renderOrigin(a, claimed, now) }, dir, credit: r.credit };
+    c.setAtt(next);
+    const v = r.verdict;
+    if (v && v.kind !== 'accept') {
+      this.sendTo(c, { t: 'move.reject', m: next.m!, dir, cut: v.kind === 'cut', ...(v.kind === 'reject' ? { reason: v.reason } : {}) });
+    }
+    this.broadcastState((ep, rs) => ({ t: 'move', ep, rs, id: a.id, dir, m: next.m! }));
+    if (next.rejects.n > REJECTS_KICK) {
+      this.host.log?.('kick_rejects', { user: a.id });
+      this.drop(c, CLOSE.rate_limited, 'too_many_rejects');
+    }
+  }
+
+  /**
+   * Clique: o servidor calcula o caminho. A partida é a posição declarada pelo cliente, validada
+   * como âncora (mesmo crédito); assim cliente e servidor planejam do mesmo ponto.
+   */
+  private onMoveTo(c: Conn, a: Attachment, msg: Extract<ClientMsg, { t: 'move.to' }>, now: number): void {
+    const r = this.anchor(a, now, msg.p);
+    const path = planPath(this.scene.map, r.start, { x: msg.to[0], y: msg.to[1] });
+    if (!path) {
+      c.setAtt({ ...a, ...r.next, credit: r.credit });
+      this.sendTo(c, { t: 'error', code: 'no_path', re: 'move.to' });
+      return;
+    }
+    const first = path[0];
+    const dir = directionFromVector(first.x + 0.5 - r.start.x, first.y + 0.5 - r.start.y, a.dir ?? 'SE');
+    this.commit(c, a, { kind: 'path', p: r.start, t0: now, path }, dir, r, msg.c, now);
+  }
+
+  /** Origem de desenho declarada: limitada a [now − TS_WINDOW_MS, now] e monotônica. Não afeta a regra. */
+  private renderOrigin(a: Attachment, c: number | undefined, now: number): number {
+    const prev = a.m?.ts ?? a.m?.t0 ?? 0;
+    const claimed = c === undefined ? now : Math.round(c);
+    return Math.max(prev, Math.min(now, Math.max(now - TS_WINDOW_MS, claimed)));
+  }
+
+  /** Teclado: âncora = correção residual sobre a posição autoritativa; só ela consome crédito. */
+  private onMoveKey(c: Conn, a: Attachment, msg: Extract<ClientMsg, { t: 'move.key' }>, now: number): void {
+    const r = this.anchor(a, now, msg.p);
+    const m: Motion = msg.d === KEY_NONE ? { kind: 'idle', p: r.start, t0: now } : { kind: 'key', p: r.start, t0: now, d: msg.d };
+    const heading = msg.d === KEY_NONE ? { x: 0, y: 0 } : keyVector(msg.d);
+    this.commit(c, a, m, directionFromVector(heading.x, heading.y, a.dir ?? 'SE'), r, msg.c, now);
+  }
+
+  /** Mensagem sintética com efeito (contrato de idempotência cs/q). */
+  private onProbe(c: Conn, a: Attachment, q: number): void {
+    if (q <= (a.lastQ ?? 0)) { c.setAtt(a); this.sendTo(c, { t: 'error', code: 'duplicate', q }); return; }
+    c.setAtt({ ...a, lastQ: q });
+    this.sendTo(c, { t: 'ack', q });
+  }
+
+  /** Arredondar a posição autoritativa para o fio é um deslocamento: desconta do crédito. */
+  private chargeQuantization(credit: Credit, exact: Vec2, quant: Vec2, now: number): Credit {
+    const d = Math.hypot(quant.x - exact.x, quant.y - exact.y);
+    const v = Math.min(0.75, credit.value + 0.32 * Math.max(0, (now - credit.at) / 1000));
+    return { value: Math.max(0, v - d), at: now };
+  }
+
+  private limited(c: Conn, a: Attachment, kind: string): void {
+    c.setAtt(a);
+    this.sendTo(c, { t: 'error', code: 'rate_limited', re: kind });
+    this.host.log?.('rate_limited', { user: a.id, kind });
+    this.suspicion(c, a, this.host.now(), 1);
+  }
+
+  private suspicion(c: Conn, a: Attachment, now: number, weight: number): void {
+    const rj = now - a.rejects.since > 60_000 ? { n: weight, since: now } : { n: a.rejects.n + weight, since: a.rejects.since };
+    c.setAtt({ ...c.att, rejects: rj });
+    if (rj.n > REJECTS_KICK) this.drop(c, CLOSE.rate_limited, 'abuse');
+  }
+
+  /** Fecha por iniciativa do servidor e já processa a saída (o close do runtime vira no-op). */
+  private drop(c: Conn, code: number, reason: string): void {
+    try { c.close(code, reason); } catch { /* já fechada */ }
+    this.onClose(c);
+  }
+
+  /** Conexão fechada (pelo cliente, pela rede ou por nós). */
+  onClose(c: Conn): void {
+    const a = c.att;
+    if (!a.hello || a.replaced) return;
+    const now = this.host.now();
+    if (a.m) this.lastPos.set(a.id, { p: qv(evaluate(this.scene.map, this.motion(a), now).p), at: now });
+    if (a.cs) this.host.saveMark(a.id, a.cs, a.lastQ ?? 0, now);
+    c.setAtt({ ...a, hello: false });
+    this.host.log?.('leave', { user: a.id, in: a.stats.in, cuts: a.stats.cuts, rejects: a.stats.rejects, ms: now - a.connectedAt });
+    // ainda há outra conexão viva da mesma identidade? (não deveria: substituição marca replaced)
+    if (this.live().some((o) => o.att.id === a.id)) return;
+    this.broadcastState((ep, rs) => ({ t: 'leave', ep, rs, id: a.id }));
+  }
+
+  /** Fecha conexões sem heartbeat nem mensagens há mais de 75 s (verificado a cada evento, sem timer). */
+  private reapDead(now: number, except: Conn): void {
+    for (const o of this.host.conns()) {
+      if (o === except) continue;
+      const seen = Math.max(o.lastPing() ?? 0, o.att.lastMsgAt, o.att.connectedAt);
+      if (now - seen > DEAD_AFTER_MS) {
+        this.drop(o, 1001, 'dead');
+      }
+    }
+  }
+}

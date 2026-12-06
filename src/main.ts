@@ -19,9 +19,12 @@ import { AvatarPreview } from './editor/preview';
 import { buildRoom, type RoomScene } from './world/room';
 import { furnitureCatalog, loadWorldAssets, rooms } from './render/world-assets';
 import { RoomUI } from './ui/room-ui';
+import { Multiplayer, takeToken, wsUrl } from './net/mp';
 
 const params = new URLSearchParams(location.search);
-const NPCS = Math.max(0, Number(params.get('npcs') ?? 2));
+// Multiplayer (P1.0): só com ?net=staging (mesma origem) ou ?net=local (wrangler dev). Sem isso, offline.
+const NET = params.get('net');
+const NPCS = Math.max(0, Number(params.get('npcs') ?? (NET ? 0 : 2)));
 const SEED = Number(params.get('seed') ?? 7);
 const BODY = params.get('body'); // força uma proposta histórica (a|b|c|d) em todos os avatares
 const SCENE = params.get('scene'); // 'compare': propostas históricas lado a lado
@@ -29,7 +32,7 @@ const AMBIENT_PARAM = params.get('ambient'); // 'p02' = ambiente histórico mais
 const LEGACY = SCENE === 'compare' || (BODY !== null && legacyCatalog.bodies.some((b) => b.id === BODY));
 // Sala: A Resenha por padrão (P0.4); ?room=test abre a sala de teste da P0.1–P0.3 (também usada na comparação).
 const ROOM_PARAM = params.get('room');
-const ROOM_ID = SCENE === 'compare' || ROOM_PARAM === 'test' ? 'test' : rooms.has(ROOM_PARAM ?? '') ? ROOM_PARAM! : 'a-resenha';
+const ROOM_ID = NET ? 'a-resenha' : SCENE === 'compare' || ROOM_PARAM === 'test' ? 'test' : rooms.has(ROOM_PARAM ?? '') ? ROOM_PARAM! : 'a-resenha';
 const catalog = LEGACY ? legacyCatalog : production;
 
 function mulberry32(a: number) {
@@ -114,7 +117,12 @@ const bots = new Wanderers(world, npcIds, rand);
 
 const renderer: WorldRenderer = await PixiRenderer.create(document.getElementById('app')!, world, player.id, assets,
   scene && worldAssets ? { scene, images: worldAssets.images } : null);
-const roomUI = scene ? new RoomUI(scene, world, renderer, player.id) : null;
+// multiplayer: o próprio avatar passa a ser movido pela sessão (predição + autoridade do servidor)
+const netUrl = NET ? wsUrl(NET) : null;
+const netToken = NET ? takeToken() : null;
+const mp = netUrl && netToken ? new Multiplayer(world, player.id, netUrl, netToken, playerLook) : null;
+if (NET && !mp) console.warn('[vizin] multiplayer: modo de rede desconhecido ou sem token (#token=...)');
+const roomUI = scene ? new RoomUI(scene, world, renderer, player.id, mp ? (t) => mp.moveTo(t) : undefined) : null;
 if (AMBIENT_PARAM === 'p02') renderer.setAmbient(AMBIENT_P02);
 
 let editor: AvatarEditor | null = null;
@@ -123,8 +131,8 @@ const input = new InputController({
   target: renderer.canvas,
   pickTile: (x, y) => renderer.pickTile(x, y),
   commands: {
-    setIntent: (v) => world.setIntent(player.id, v),
-    moveTo: (t) => world.moveTo(player.id, t),
+    setIntent: (v) => (mp ? mp.setIntent(v) : world.setIntent(player.id, v)),
+    moveTo: (t) => { if (mp) mp.moveTo(t); else world.moveTo(player.id, t); },
   },
   onZoom: (d) => renderer.zoomBy(d),
   onHover: (t, x, y) => { renderer.setHover(t); roomUI?.hover(x, y); },
@@ -282,6 +290,7 @@ function frame(now: number) {
 
   const u0 = performance.now();
   bots.update(dt);
+  mp?.update();
   world.update(dt);
   updateMs = updateMs * 0.9 + (performance.now() - u0) * 0.1;
 
@@ -309,4 +318,4 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 // Ganchos para validação automatizada no navegador.
-Object.assign(window, { __vizin: { world, renderer, perf, player, catalog, equip, assets, openEditor, editor: () => editor, scene, roomUI, worldAssets } });
+Object.assign(window, { __vizin: { world, renderer, perf, player, catalog, equip, assets, openEditor, editor: () => editor, scene, roomUI, worldAssets, mp } });

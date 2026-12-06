@@ -1,0 +1,78 @@
+// Adaptador em memória do RoomCore (testes e simulação). Imita o runtime: conexões com anexo,
+// close assíncrono que notifica a sala, marcos em "SQLite" (Map) e relógio injetado.
+import type { Attachment, Conn, Host, RoomCore } from './core';
+import { createRoom, lookTools } from './factory';
+
+export class MemoryConn implements Conn {
+  att: Attachment;
+  closed: { code: number; reason: string } | null = null;
+  ping: number | null = null;
+  constructor(att: Attachment, private readonly deliver: (text: string) => void, private readonly onClosed: (code: number, reason: string) => void) {
+    this.att = att;
+  }
+  setAtt(a: Attachment): void {
+    // o runtime serializa o anexo (structured clone, ≤ 16 KB)
+    const json = JSON.stringify(a);
+    if (json.length > 16 * 1024) throw new Error(`anexo grande demais: ${json.length} B`);
+    this.att = JSON.parse(json);
+  }
+  send(text: string): void { if (!this.closed) this.deliver(text); }
+  close(code: number, reason: string): void {
+    if (this.closed) return;
+    this.closed = { code, reason };
+    this.onClosed(code, reason);
+  }
+  lastPing(): number | null { return this.ping; }
+}
+
+export class MemoryRoom {
+  conns: MemoryConn[] = [];
+  marks = new Map<string, { lastQ: number; at: number }>();
+  core: RoomCore;
+  /** Maior anexo visto (bytes JSON), para a medição. */
+  maxAttachment = 0;
+  constructor(public now: () => number, opts: { probes?: boolean; capacity?: number; seed?: number } = {}) {
+    let r = opts.seed ?? 1;
+    this.core = this.build(opts, () => ((r = (r * 1103515245 + 12345) % 2 ** 31) / 2 ** 31));
+  }
+  private opts: { probes?: boolean; capacity?: number } = {};
+  private rand: () => number = Math.random;
+  private build(opts: { probes?: boolean; capacity?: number }, rand: () => number): RoomCore {
+    this.opts = opts;
+    this.rand = rand;
+    const host: Host = {
+      now: () => this.now(),
+      conns: () => this.conns.filter((c) => !c.closed),
+      random: () => this.rand(),
+      saveMark: (user, cs, lastQ, at) => this.marks.set(`${user}|${cs}`, { lastQ, at }),
+      loadMark: (user, cs, since) => { const m = this.marks.get(`${user}|${cs}`); return m && m.at >= since ? m.lastQ : null; },
+      ...lookTools(),
+    };
+    return createRoom(host, { probes: opts.probes ?? true, capacity: opts.capacity });
+  }
+
+  /** Simula hibernação/despejo: perde a memória, reconstrói a partir dos anexos (nova época). */
+  hibernate(): void {
+    this.core = this.build(this.opts, this.rand);
+  }
+
+  /** Nova conexão (identidade já verificada). `deliver` recebe as mensagens do servidor. */
+  connect(id: string, deliver: (text: string) => void, onClosed: (code: number, reason: string) => void = () => {}): MemoryConn {
+    const att = this.core.attach({ id, name: id });
+    const c: MemoryConn = new MemoryConn(att, deliver, (code, reason) => {
+      onClosed(code, reason);
+      this.core.onClose(c);
+    });
+    this.conns.push(c);
+    return c;
+  }
+
+  message(c: MemoryConn, text: string): void {
+    if (c.closed) return;
+    this.core.onMessage(c, text);
+    this.maxAttachment = Math.max(this.maxAttachment, JSON.stringify(c.att).length);
+  }
+
+  /** Cliente fechou (aba fechada, rede caiu). */
+  clientClose(c: MemoryConn): void { c.close(1000, 'client'); }
+}

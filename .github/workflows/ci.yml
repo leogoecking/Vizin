@@ -46,3 +46,10 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # P1.0: Worker + RoomDO no runtime real local (workerd via wrangler dev). Sem conta
+      # Cloudflare, sem segredo real (o teste gera um aleatório por execução).
+      - name: Integração (wrangler dev)
+        run: npm run test:integration
+        env:
+          WRANGLER_SEND_METRICS: "false"

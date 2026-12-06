@@ -1,0 +1,113 @@
+// Durable Object da sala (P1.0): WebSocket Hibernation + SQLite. Sem timers, sem alarmes:
+// o objeto fica elegível à hibernação ~10 s depois do último evento, e o heartbeat
+// ("ping" → "pong") é respondido pela auto-resposta do runtime, sem acordá-lo nem cobrar duração.
+// Todo estado necessário entre eventos vive no anexo de cada WebSocket (≤ 16 KB) e o
+// marcador de idempotência fechado vai para o SQLite (retenção de 5 min).
+import { DurableObject } from 'cloudflare:workers';
+import { PING, PONG, SUBPROTOCOL, CLOSE } from '../../../src/net/protocol';
+import type { Env } from '../env';
+import { MARK_RETENTION_MS, type Attachment, type Conn, type Host, type RoomCore } from './core';
+import { createRoom, lookTools, roomCapacity } from './factory';
+
+export class RoomDO extends DurableObject<Env> {
+  private readonly core: RoomCore;
+  /** Cache dos anexos desta instância (deserializar a cada acesso custa CPU). */
+  private readonly atts = new WeakMap<WebSocket, Attachment>();
+  private readonly conns = new WeakMap<WebSocket, Conn>();
+  private readonly bornAt = Date.now();
+  private events = 0;
+  /** Maior anexo escrito (bytes JSON); só medido com DEV_PROBES (custa CPU). */
+  private maxAtt = 0;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS marks (
+      user TEXT NOT NULL, cs TEXT NOT NULL, last_q INTEGER NOT NULL, closed_at INTEGER NOT NULL,
+      PRIMARY KEY (user, cs))`);
+    const host: Host = {
+      now: () => Date.now(),
+      conns: () => ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => this.conn(ws)),
+      random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32,
+      saveMark: (user, cs, lastQ, at) => {
+        // 1 linha escrita por desconexão; limpeza das expiradas no mesmo comando de escrita
+        ctx.storage.sql.exec('DELETE FROM marks WHERE closed_at < ?', at - MARK_RETENTION_MS);
+        ctx.storage.sql.exec('INSERT OR REPLACE INTO marks (user, cs, last_q, closed_at) VALUES (?, ?, ?, ?)', user, cs, lastQ, at);
+      },
+      loadMark: (user, cs, since) => {
+        const row = ctx.storage.sql.exec<{ last_q: number }>('SELECT last_q FROM marks WHERE user = ? AND cs = ? AND closed_at >= ?', user, cs, since).toArray()[0];
+        return row ? row.last_q : null;
+      },
+      ...lookTools(),
+      log: (event, data) => console.log(JSON.stringify({ event, ...data })),
+    };
+    this.core = createRoom(host, { probes: env.DEV_PROBES === '1', capacity: roomCapacity(env.ROOM_CAPACITY) });
+    // medição: cada construção = nova época (primeira vez, após hibernar ou após despejo)
+    console.log(JSON.stringify({ event: 'room_wake', ep: this.core.ep, sockets: ctx.getWebSockets().length }));
+  }
+
+  private conn(ws: WebSocket): Conn {
+    let c = this.conns.get(ws);
+    if (c) return c;
+    const self = this;
+    c = {
+      get att(): Attachment {
+        let a = self.atts.get(ws);
+        if (!a) { a = ws.deserializeAttachment() as Attachment; self.atts.set(ws, a); }
+        return a;
+      },
+      setAtt(a: Attachment) {
+        ws.serializeAttachment(a);
+        self.atts.set(ws, a);
+        if (self.env.DEV_PROBES === '1') self.maxAtt = Math.max(self.maxAtt, JSON.stringify(a).length);
+      },
+      send(text: string) { ws.send(text); },
+      close(code: number, reason: string) { try { ws.close(code, reason); } catch { /* já fechada */ } },
+      lastPing() { return self.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? null; },
+    };
+    this.conns.set(ws, c);
+    return c;
+  }
+
+  /** Upgrades que chegaram ao objeto (medição: recusas do Worker não devem aparecer aqui). */
+  private upgrades = 0;
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/stats') {
+      return Response.json({
+        ep: this.core.ep, counters: this.core.counters, sockets: this.ctx.getWebSockets().length,
+        avatars: this.core.snapshotAvatars().length, events: this.events, aliveMs: Date.now() - this.bornAt,
+        maxAttachment: this.maxAtt, upgrades: this.upgrades,
+      });
+    }
+    const raw = req.headers.get('X-Vz-Identity');
+    if (!raw || req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('forbidden', { status: 403 });
+    const who = JSON.parse(raw) as { id: string; name: string };
+    this.upgrades++;
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.ctx.acceptWebSocket(server, [`u:${who.id}`]);
+    const att = this.core.attach(who);
+    server.serializeAttachment(att);
+    this.atts.set(server, att);
+    return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': SUBPROTOCOL } });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    this.events++;
+    if (typeof message !== 'string') { this.conn(ws).close(CLOSE.bad_request, 'binary'); return; }
+    this.core.onMessage(this.conn(ws), message);
+  }
+
+  async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    this.events++;
+    this.core.onClose(this.conn(ws));
+    try { ws.close(code === 1005 || code === 1006 ? 1000 : code, reason); } catch { /* já fechada */ }
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    this.events++;
+    this.core.onClose(this.conn(ws));
+  }
+}

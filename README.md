@@ -22,8 +22,9 @@ A direção completa está no [Art Bible](docs/art-bible.md).
 | **P0.3** Avatar Customization System | Concluída: [registro e evidências](docs/p0.3-avatar-customization.md) |
 | **P0.4** World Foundation: A Resenha | Concluída: [registro e evidências](docs/p0.4-world-foundation.md) · [formato de salas](docs/world-format.md) |
 | **P0.5** Product Definition & Architecture | Concluída, **aguardando revisão do proprietário**: [registro e decisões pendentes](docs/p0.5-product-architecture.md) |
+| **P1.0** Multiplayer Proof of Concept | PoC funcional local; staging preparado, **não publicado** (depende do proprietário); go/no-go pendente: [registro, critérios e evidências](docs/p1.0-multiplayer-poc.md) |
 
-Este é um protótipo técnico. Ainda não há rede, contas ou chat. A aparência do avatar fica salva só no navegador.
+Este é um protótipo técnico. O modo offline continua o padrão; o multiplayer experimental só liga com `?net=staging` e um link de convite. Ainda não há contas nem chat. A aparência do avatar fica salva só no navegador.
 
 ### Planejamento do MVP (P0.5)
 
@@ -75,12 +76,16 @@ npm run dev          # http://localhost:5173
 | `npm run build` | Typecheck + build de produção em `dist/` |
 | `npm run preview` | Serve o build |
 | `npm test` | Testes unitários |
-| `npm run typecheck` | Só o typecheck |
+| `npm run typecheck` | Só o typecheck (cliente e `server/`) |
 | `npm run bench` | Medições de desempenho da lógica |
 | `npm run art:build` | Regenera as PNGs, `palettes.json` e `ASSETS.json` da arte de produção a partir de `tools/art/urban/` |
 | `npm run art:env` | Regenera as PNGs de cenário, `furniture.json` e `ASSETS.json` em `assets/world/` a partir de `tools/art/env/` |
 | `npm run evidence:p03` | Regenera as pranchas de `docs/evidence/p0.3/` |
 | `npm run evidence:p04` | Regenera as pranchas offline de `docs/evidence/p0.4/` |
+| `npm run test:integration` | P1.0: Worker + RoomDO no runtime local da Cloudflare (`wrangler dev`) |
+| `npm run dev:worker` | P1.0: build + Worker local em `http://127.0.0.1:8787` (precisa de `.dev.vars`; ver [P1.0](docs/p1.0-multiplayer-poc.md#2-como-executar)) |
+| `npm run net:fluidity` · `net:cpu` · `net:load` | P1.0: fluidez simulada, CPU estimada e bots de carga (evidências em `docs/evidence/p1.0/`) |
+| `npm run deploy:staging` | P1.0: publicação manual no staging (👤 exige `wrangler login` do proprietário) |
 | `npm run budget` | Modelo de consumo das franquias gratuitas da Cloudflare (tabelas de `docs/infrastructure-budget.md`) |
 | `npm run export:sprites` | Histórico: pranchas da P0.2.1 em `docs/evidence/p0.2.1/` e a amostra em `assets/samples/` |
 
@@ -93,6 +98,7 @@ npm run dev          # http://localhost:5173
 - `?ambient=p02`: ambiente noturno histórico, mais escuro (o padrão é #6A789E)
 - `?scene=compare`: propostas históricas A, B, C e D (procedurais) lado a lado
 - `?body=a|b|c|d`: força uma proposta histórica em todos os avatares
+- `?net=staging#token=…`: multiplayer experimental na mesma origem (P1.0); `?net=local#token=…` conecta em `ws://127.0.0.1:8787`. Sem token, nada de rede é aberto
 
 ### Controles
 

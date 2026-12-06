@@ -52,7 +52,7 @@ flowchart TD
 
 **Fora:** autenticação, D1, chat, idempotência de chat (só o contrato é testado com mensagens sintéticas), polimento visual.
 
-**Critérios de saída:**
+**Critérios de saída:** (situação de cada um, com rótulos LOCAL / SIMULAÇÃO / ESTIMATIVA / BLOQUEADO, em [p1.0-multiplayer-poc.md §4](p1.0-multiplayer-poc.md#4-critérios-de-saída-da-p10); as caixas só são marcadas com evidência em staging e aprovação do proprietário)
 - [ ] Dois navegadores em redes diferentes se veem andar (clique e teclado).
 - [ ] **Fluidez**, medida por **trajetórias alinhadas no tempo**: o atraso intencional `δ*` é estimado por correlação cruzada e separado do erro de posição. Critérios da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10) com 50, 150 e 250 ms de latência e ±50 ms de *jitter*:
   - atraso `δ*` ≤ latência + 130 ms;

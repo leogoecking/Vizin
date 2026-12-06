@@ -1,0 +1,244 @@
+// Integração com o runtime real (workerd via `wrangler dev`): Worker + RoomDO + SQLite +
+// WebSocket Hibernation API. LOCAL: o wrangler dev não hiberna objetos (a hibernação real só é
+// observável no staging — ver docs/p1.0-multiplayer-poc.md). Uso: npm run test:integration
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { request } from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { startDevServer, type DevServer } from '../tools/net/devserver';
+import { mint } from '../tools/net/mint-token.mjs';
+import { CONTENT_HASH } from '../src/net/content';
+import { NetSession, newClientSession } from '../src/net/session';
+import { WsTransport, type NetStatus, type WsLike } from '../src/net/transport';
+import { CLOSE, encode, PROTO, SUBPROTOCOL, TOKEN_PREFIX, type ServerMsg } from '../src/net/protocol';
+import { keyCode, KEY_NONE } from '../src/core/motion';
+import { scene } from '../server/src/room/factory';
+
+let srv: DevServer;
+const PORT = 8790 + Math.floor(Math.random() * 100);
+const ORIGIN = 'http://localhost:5173';
+const exp = () => Math.floor(Date.now() / 1000) + 3600;
+const tok = (id: string, e = exp()) => mint(srv.secret, id, e);
+const wsUrl = () => `ws://127.0.0.1:${PORT}/ws/room`;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until(cond: () => boolean, ms = 5000, what = 'condição') {
+  const t = Date.now();
+  while (!cond()) { if (Date.now() - t > ms) throw new Error(`tempo esgotado: ${what}`); await sleep(20); }
+}
+
+/** Handshake manual para ler o status HTTP da recusa (o WebSocket só expõe 1006). */
+function handshake(headers: Record<string, string>, path = '/ws/room'): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: PORT, path, headers: {
+      Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13',
+      'Sec-WebSocket-Key': randomBytes(16).toString('base64'), ...headers,
+    } });
+    req.on('response', (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+    req.on('upgrade', (_res, socket) => { socket.destroy(); resolve(101); });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+/** Cliente bruto: guarda mensagens e o close. */
+function raw(token: string, origin = ORIGIN) {
+  const ws = new WebSocket(wsUrl(), { protocols: [SUBPROTOCOL, TOKEN_PREFIX + token], headers: { Origin: origin } } as unknown as string[]);
+  const st = { ws, msgs: [] as (ServerMsg | string)[], close: null as null | { code: number; reason: string }, open: false };
+  ws.onopen = () => { st.open = true; };
+  ws.onmessage = (e) => { const d = String(e.data); st.msgs.push(d === 'pong' ? d : JSON.parse(d)); };
+  ws.onclose = (e) => { st.close = { code: e.code, reason: e.reason }; };
+  return st;
+}
+const helloMsg = (cs: string) => encode({ t: 'hello', proto: PROTO, build: 'itest', catalog: CONTENT_HASH, cs });
+
+/** Cliente completo (o mesmo do navegador). */
+function client(id: string, blockUntil: { t: number } = { t: 0 }) {
+  const statuses: NetStatus[] = [];
+  const session = new NetSession({
+    map: scene.map, now: () => performance.now(), send: (t) => transport.send(t),
+    build: 'itest', contentHash: CONTENT_HASH, cs: newClientSession((n) => new Uint8Array(randomBytes(n))),
+  });
+  const transport: WsTransport = new WsTransport({
+    url: wsUrl(), token: tok(id), session,
+    // durante uma "queda de rede" simulada, as tentativas vão para uma porta fechada
+    create: (u, p) => new WebSocket(performance.now() < blockUntil.t ? 'ws://127.0.0.1:9/ws/room' : u, { protocols: p, headers: { Origin: ORIGIN } } as unknown as string[]) as unknown as WsLike,
+    now: () => performance.now(), random: Math.random,
+    setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    onStatus: (s) => statuses.push(s),
+    probe: async () => {
+      if (performance.now() < blockUntil.t) return false;
+      try { return (await fetch(`${srv.url}/api/health`)).ok; } catch { return false; }
+    },
+  });
+  const timer = setInterval(() => session.tick(), 16);
+  transport.start();
+  return { id, session, transport, statuses, stop: () => { clearInterval(timer); transport.stop(); } };
+}
+
+beforeAll(async () => { srv = await startDevServer(PORT); }, 90_000);
+afterAll(async () => { await srv?.stop(); });
+
+describe('Worker: admissão (antes de tocar no Durable Object)', () => {
+  it('health responde com protocolo e hash de conteúdo', async () => {
+    const r = await fetch(`${srv.url}/api/health`);
+    expect(await r.json()).toMatchObject({ ok: true, proto: PROTO, content: CONTENT_HASH });
+  });
+
+  it('recusas: sem upgrade 426; sem subprotocolo 400; sem token, token errado, expirado ou de outro segredo 401; origem estranha 403', async () => {
+    expect((await fetch(`${srv.url}/ws/room`)).status).toBe(426);
+    expect(await handshake({ Origin: ORIGIN })).toBe(400);
+    expect(await handshake({ Origin: ORIGIN, 'Sec-WebSocket-Protocol': SUBPROTOCOL })).toBe(401);
+    expect(await handshake({ Origin: ORIGIN, 'Sec-WebSocket-Protocol': `${SUBPROTOCOL}, ${TOKEN_PREFIX}v1.ana.9999999999.${'A'.repeat(43)}` })).toBe(401);
+    expect(await handshake({ Origin: ORIGIN, 'Sec-WebSocket-Protocol': `${SUBPROTOCOL}, ${TOKEN_PREFIX}${tok('ana', 1000)}` })).toBe(401);
+    expect(await handshake({ Origin: ORIGIN, 'Sec-WebSocket-Protocol': `${SUBPROTOCOL}, ${TOKEN_PREFIX}${mint('outro-segredo-qualquer-com-32-caracteres!!', 'ana', exp())}` })).toBe(401);
+    expect(await handshake({ Origin: 'https://evil.example', 'Sec-WebSocket-Protocol': `${SUBPROTOCOL}, ${TOKEN_PREFIX}${tok('ana')}` })).toBe(403);
+    expect(await handshake({ 'Sec-WebSocket-Protocol': `${SUBPROTOCOL}, ${TOKEN_PREFIX}${tok('ana')}` })).toBe(403);
+  });
+
+  it('token na URL é ignorado; cabeçalho de identidade forjado não dá acesso; recusas não acordaram o DO', async () => {
+    expect(await handshake({ Origin: ORIGIN, 'Sec-WebSocket-Protocol': SUBPROTOCOL }, `/ws/room?token=${tok('ana')}`)).toBe(401);
+    expect(await handshake({ Origin: ORIGIN, 'Sec-WebSocket-Protocol': SUBPROTOCOL, 'X-Vz-Identity': '{"id":"admin","name":"admin"}' })).toBe(401);
+    // até aqui só houve recusas (aqui e no teste anterior): nenhuma chegou ao objeto
+    const stats = async () => (await (await fetch(`${srv.url}/api/room/stats`)).json()) as { upgrades: number };
+    expect((await stats()).upgrades).toBe(0);
+    expect(await handshake({ Origin: ORIGIN, 'Sec-WebSocket-Protocol': `${SUBPROTOCOL}, ${TOKEN_PREFIX}${tok('ana')}` })).toBe(101);
+    expect((await stats()).upgrades).toBe(1);
+  });
+
+  it('identidade forjada junto de token válido: vale a do token', async () => {
+    const c = raw(tok('real-id'));
+    await until(() => c.open, 5000, 'abrir');
+    c.ws.send(helloMsg('forged-0000001'));
+    await until(() => c.msgs.some((m) => typeof m !== 'string' && m.t === 'welcome'));
+    const w = c.msgs.find((m) => typeof m !== 'string' && m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
+    expect(w.you).toBe('real-id');
+    c.ws.close();
+  });
+});
+
+describe('RoomDO real: presença, movimento, duplicatas, reconexão', () => {
+  it('dois clientes se veem uma vez cada; teclado e clique sincronizam; saída remove', async () => {
+    const a = client('ana'), b = client('bia');
+    await until(() => a.transport.status === 'online' && b.transport.status === 'online', 8000, 'online');
+    await until(() => a.session.peers.has('bia') && b.session.peers.has('ana'), 5000, 'presença');
+    expect(a.session.peers.size).toBe(1);
+    // teclado
+    const startB = b.session.peers.get('ana')!.remote.pos(b.session.renderT());
+    a.session.key(keyCode(1, 1));
+    await sleep(700);
+    a.session.key(KEY_NONE);
+    await sleep(600);
+    const endB = b.session.peers.get('ana')!.remote.pos(b.session.renderT());
+    const endA = a.session.self!.predictor.eval(performance.now()).p;
+    expect(Math.hypot(endB.x - startB.x, endB.y - startB.y)).toBeGreaterThan(1);
+    expect(Math.hypot(endB.x - endA.x, endB.y - endA.y)).toBeLessThan(0.05);
+    // clique
+    expect(a.session.click({ x: 5, y: 9 })).toBe(true);
+    await sleep(3500);
+    const pB = b.session.peers.get('ana')!.remote.pos(b.session.renderT());
+    const pA = a.session.self!.predictor.eval(performance.now()).p;
+    expect(Math.hypot(pB.x - pA.x, pB.y - pA.y)).toBeLessThan(0.05);
+    expect(a.session.stats.cuts + a.session.stats.rejects).toBe(0);
+    a.stop();
+    await until(() => !b.session.peers.has('ana'), 5000, 'leave');
+    b.stop();
+  }, 30_000);
+
+  it('mesma identidade em duas abas: a antiga recebe 4002 e não reconecta; ninguém vê duplicata', async () => {
+    const obs = client('obs');
+    const a1 = client('cai');
+    await until(() => obs.session.peers.has('cai'), 8000, 'cai visível');
+    const a2 = client('cai');
+    await until(() => a1.transport.status === 'replaced', 5000, '4002');
+    await until(() => a2.transport.status === 'online');
+    await sleep(500);
+    expect([...obs.session.peers.keys()].filter((k) => k === 'cai')).toHaveLength(1);
+    expect(a1.transport.stats.closes.map((c) => c.code)).toContain(CLOSE.replaced);
+    a1.stop(); a2.stop(); obs.stop();
+  }, 30_000);
+
+  it('queda de rede: reconecta sozinho, volta ao estado da sala, sem duplicata nos outros', async () => {
+    const obs = client('obs2');
+    const d = client('dani');
+    await until(() => d.transport.status === 'online' && obs.session.peers.has('dani'), 8000, 'online');
+    // derruba o socket por baixo do transporte (simula rede caindo)
+    (d.transport as unknown as { ws: WsLike }).ws.close(4999, 'network');
+    await until(() => d.session.stats.welcomes >= 2, 10_000, 'reconexão');
+    await sleep(500);
+    expect(d.transport.status).toBe('online');
+    expect([...obs.session.peers.keys()].filter((k) => k === 'dani')).toHaveLength(1);
+    expect(d.session.peers.has('obs2')).toBe(true);
+    d.stop(); obs.stop();
+  }, 30_000);
+});
+
+describe('RoomDO real: quedas longas e deploy', () => {
+  it('queda de rede de 20 s: reconecta sozinho e recebe o estado correto da sala', async () => {
+    const obs = client('obs3');
+    const block = { t: 0 };
+    const g = client('gabi', block);
+    await until(() => g.transport.status === 'online' && obs.session.peers.has('gabi'), 8000, 'online');
+    block.t = performance.now() + 20_000;
+    (g.transport as unknown as { ws: WsLike }).ws.close(4999, 'network');
+    await sleep(20_000);
+    expect(g.transport.status).toBe('reconnecting');
+    await until(() => g.transport.status === 'online', 45_000, 'reconexão após 20 s');
+    await sleep(500);
+    expect(g.session.peers.has('obs3')).toBe(true);
+    expect([...obs.session.peers.keys()].filter((k) => k === 'gabi')).toHaveLength(1);
+    g.stop(); obs.stop();
+  }, 80_000);
+
+  it('deploy durante a sessão (runtime reiniciado): todos reconectam em < 60 s, sem duplicatas', async () => {
+    const ids = ['d1', 'd2', 'd3', 'd4', 'd5'];
+    const cs = ids.map((id) => client(id));
+    await until(() => cs.every((c) => c.transport.status === 'online' && c.session.peers.size === ids.length - 1), 10_000, 'todos online');
+    const down = await srv.restart();
+    const t = performance.now();
+    await until(() => cs.every((c) => c.session.stats.welcomes >= 2 && c.transport.status === 'online'), 60_000, 'todos reconectados');
+    const back = performance.now() - t;
+    await sleep(800);
+    for (const c of cs) {
+      expect(c.session.peers.size).toBe(ids.length - 1);
+      expect(new Set(c.session.peers.keys()).size).toBe(c.session.peers.size);
+    }
+    console.log(`deploy simulado: runtime fora do ar ${down} ms; todos de volta ${Math.round(back)} ms depois`);
+    expect(back).toBeLessThan(60_000);
+    for (const c of cs) c.stop();
+  }, 120_000);
+});
+
+describe('RoomDO real: protocolo e persistência', () => {
+  it('heartbeat "ping" → "pong" pela auto-resposta; binário fecha com 4000', async () => {
+    const c = raw(tok('eva'));
+    await until(() => c.open);
+    c.ws.send('ping');
+    await until(() => c.msgs.includes('pong'), 3000, 'pong');
+    c.ws.send(new Uint8Array([1, 2, 3]));
+    await until(() => c.close !== null, 3000, 'close');
+    expect(c.close!.code).toBe(CLOSE.bad_request);
+  });
+
+  it('idempotência com SQLite real: marcador sobrevive à desconexão (mesmo cs)', async () => {
+    const c1 = raw(tok('fabi'));
+    await until(() => c1.open);
+    c1.ws.send(helloMsg('sqlite-cs-0001'));
+    c1.ws.send(encode({ t: 'probe', q: 7 }));
+    await until(() => c1.msgs.some((m) => typeof m !== 'string' && m.t === 'ack'));
+    c1.ws.close(1000);
+    await until(() => c1.close !== null);
+    await sleep(300);
+    const c2 = raw(tok('fabi'));
+    await until(() => c2.open);
+    c2.ws.send(helloMsg('sqlite-cs-0001'));
+    await until(() => c2.msgs.some((m) => typeof m !== 'string' && m.t === 'welcome'));
+    const w = c2.msgs.find((m) => typeof m !== 'string' && m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
+    expect(w.lastQ).toBe(7);
+    c2.ws.send(encode({ t: 'probe', q: 7 }));
+    await until(() => c2.msgs.some((m) => typeof m !== 'string' && m.t === 'error'));
+    c2.ws.close();
+  });
+
+  it('o segredo nunca aparece nos logs do wrangler', () => {
+    expect(srv.log.join('\n')).not.toContain(srv.secret);
+  });
+});
