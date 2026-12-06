@@ -2,7 +2,7 @@
 // Reproduz as tabelas de docs/infrastructure-budget.md:  npm run budget
 // Arquivo único e sem dependências: roda direto no Node 26 (remoção de tipos nativa).
 //
-// Os números de franquia vêm da documentação oficial consultada em 2026-12-05
+// Os números de franquia vêm da documentação oficial consultada em 2026-12-05 e revisada em 2026-12-06
 // (ver docs/infrastructure-budget.md, seção "Fontes"). As premissas de uso são
 // ESTIMATIVAS a validar na prova de conceito multiplayer (P1.0), não medições.
 
@@ -41,34 +41,72 @@ export const ASSUMPTIONS = {
   roomCapacity: 30,
   /** Sessão média, em minutos. */
   sessionMin: 40,
-  /** Reconexões extras por usuário-hora (rede móvel, deploy, troca de aba). */
+  /** Reconexões extras por usuário-hora (rede móvel, troca de aba, suspensão do notebook). */
   reconnectsPerUserHour: 2,
+  /** Deploys por dia. Cada um derruba todas as conexões abertas naquele instante (sem hook). */
+  deploysPerDay: 2,
+  /** Tentativas de conexão que falham antes da admissão, por conexão bem-sucedida (backoff). Só custam Worker. */
+  failedAttemptsPerConnection: 0.5,
   /** Chamadas HTTP à API por sessão (sessão, perfil, amigos, configuração). */
   apiCallsPerSession: 6,
   /** Requisições do fluxo de login OAuth por login. */
   authRequestsPerLogin: 4,
   /** Fração das sessões que exigem novo login (sessão expirada). */
   loginShare: 0.25,
+  /** Sincronização de relógio: pedidos `time` no início de cada conexão e periódicos (ADR-0005). */
+  clockSyncMsgsPerConnection: 3,
+  clockSyncMsgsPerUserHour: 12,
+  /** Pedidos de resync (buraco de sequência, inconsistência) por usuário-hora. */
+  resyncPerUserHour: 0.2,
+  /** Moderação, por usuário-hora: bloqueios, denúncias e ações de moderador. */
+  blocksPerUserHour: 0.02,
+  reportsPerUserHour: 0.01,
+  modActionsPerUserHour: 0.005,
   /** Tempo cobrado por mensagem recebida: processamento + validação (s). Conservador. */
   secondsPerMsg: 0.010,
   /** Custo extra por destinatário no repasse (s). */
   secondsPerRecipient: 0.00005,
   /** Tempo cobrado por conexão (aceite, snapshot, presença), em s. */
   secondsPerConnection: 0.05,
+  /** Construtor ao acordar (reconstrução pelos anexos) + snapshot da nova época para a sala (s). */
+  secondsPerWake: 0.01,
+  /** Hibernação após 10 s sem eventos: no máximo uma acordada a cada 10 s por sala. */
+  idleSecondsBeforeHibernation: 10,
   /**
-   * Linhas gravadas no SQLite do DO por conexão. O chat recente fica no anexo do WebSocket
-   * (sobrevive à hibernação) e só vira linha quando a conexão fecha: 1 gravação + 1 exclusão
-   * ao fim da retenção, + 1 de margem (contadores de uso da sala).
+   * Linhas gravadas no SQLite do DO por conexão, antes de índices: o chat recente fica no anexo
+   * do WebSocket e só vira linha quando a conexão fecha (1 gravação, com o marco de deduplicação
+   * da ADR-0005) + 1 exclusão ao fim da retenção.
    */
-  doRowsPerConnection: 3,
+  doRowsPerConnection: 2,
+  /** Cada gravação toca em média a tabela + 1 índice (a exclusão também). */
+  doIndexFactor: 2,
   /** Comparação: chat gravado em blocos por alarme, no máximo um bloco a cada N segundos por sala. */
   chatFlushSeconds: 5,
-  /** D1 por sessão: leituras (sessão, perfil, amigos, bloqueios) e escritas (último acesso, contadores). */
+  /** D1 por sessão: leituras de perfil, amigos e bloqueios. */
   d1ReadsPerSession: 60,
-  /** último acesso, contador de uso, presença (entrada e saída), registro de acesso (gravação + exclusão ao fim da retenção). */
-  d1WritesPerSession: 6,
+  /** D1 por conexão (inclui reconexões): sessão, banimento e consumo do dia na admissão. */
+  d1ReadsPerConnection: 5,
+  /** D1 por conexão: usage_daily ao fechar (1) + presença na entrada e na saída (2). */
+  d1WritesPerConnection: 3,
+  /** D1 por sessão: último acesso (1) + registro de acesso (gravação + exclusão ao fim da retenção). */
+  d1WritesPerSession: 3,
   d1WritesPerLogin: 2,
+  /** Cada gravação no D1 toca em média a tabela + 1 índice. */
+  d1IndexFactor: 2,
 } as const;
+
+/** Premissas com valores livres (para variar nos testes e em análises de sensibilidade). */
+export type Assumptions = { readonly [K in keyof typeof ASSUMPTIONS]: number };
+
+/** O que o modelo NÃO cobre (documentado em docs/infrastructure-budget.md §2.3). */
+export const NOT_MODELED = [
+  'Tráfego hostil acima dos limites (negação de carteira)',
+  'Novas tentativas da plataforma ou do cliente após erros e respostas "overloaded"',
+  'Uso do painel administrativo e acessos diretos ao D1',
+  'Cron de reconciliação via GraphQL Analytics (opcional) e cron diário de expurgo',
+  'Ensaios de carga e testes E2E (staging, preferencialmente em conta separada)',
+  'Workers Logs e outros produtos fora das franquias listadas',
+] as const;
 
 export interface Scenario { users: number; hours: number; profile: Profile }
 
@@ -84,24 +122,39 @@ export interface Usage {
   d1RowsWritten: number;
 }
 
-export function estimate({ users, hours, profile }: Scenario, a = ASSUMPTIONS): Usage {
+export function estimate({ users, hours, profile }: Scenario, a: Assumptions = ASSUMPTIONS): Usage {
   const rooms = Math.ceil(users / a.roomCapacity);
   const perRoom = users / rooms;
   const userHours = users * hours;
   const sessions = (userHours * 60) / a.sessionMin;
-  const connections = sessions + userHours * a.reconnectsPerUserHour;
+  // reconexões: rede/aba + deploys (probabilidade de o deploy cair dentro das horas ativas)
+  const connections = sessions + userHours * a.reconnectsPerUserHour + users * a.deploysPerDay * Math.min(1, hours / 24);
   const logins = sessions * a.loginShare;
-  const incomingMsgs = userHours * 60 * profile.msgsPerMin;
+  const blocks = userHours * a.blocksPerUserHour;
+  const reports = userHours * a.reportsPerUserHour;
+  const modActions = userHours * a.modActionsPerUserHour;
+  const moderation = blocks + reports + modActions;
 
-  const workerRequests = connections + sessions * a.apiCallsPerSession + logins * a.authRequestsPerLogin;
-  const doRequests = connections + incomingMsgs / WS_RATIO;
-  const activeSeconds = incomingMsgs * (a.secondsPerMsg + a.secondsPerRecipient * (perRoom - 1)) + connections * a.secondsPerConnection;
+  const gameMsgs = userHours * 60 * profile.msgsPerMin;
+  const controlMsgs = connections * a.clockSyncMsgsPerConnection + userHours * (a.clockSyncMsgsPerUserHour + a.resyncPerUserHour);
+  const incomingMsgs = gameMsgs + controlMsgs;
+
+  const workerRequests = connections * (1 + a.failedAttemptsPerConnection) + sessions * a.apiCallsPerSession
+    + logins * a.authRequestsPerLogin + moderation; // cada operação de moderação é uma chamada à API
+  // cada operação de moderação notifica a sala por RPC (1 requisição de DO)
+  const doRequests = connections + incomingMsgs / WS_RATIO + moderation;
+  const wakes = Math.min(incomingMsgs + connections, rooms * hours * (3600 / a.idleSecondsBeforeHibernation));
+  const activeSeconds = incomingMsgs * (a.secondsPerMsg + a.secondsPerRecipient * (perRoom - 1))
+    + connections * a.secondsPerConnection + wakes * a.secondsPerWake + moderation * a.secondsPerMsg;
   const doGbSeconds = activeSeconds * GBS_PER_SECOND;
 
-  const doRowsWritten = connections * a.doRowsPerConnection;
+  const doRowsWritten = connections * a.doRowsPerConnection * a.doIndexFactor;
 
-  const d1RowsRead = sessions * a.d1ReadsPerSession;
-  const d1RowsWritten = sessions * a.d1WritesPerSession + logins * a.d1WritesPerLogin;
+  const d1RowsRead = sessions * a.d1ReadsPerSession + connections * a.d1ReadsPerConnection;
+  // bloqueio: 1 linha; denúncia: 1 + auditoria; ação de moderador: ação + auditoria
+  const d1Raw = sessions * a.d1WritesPerSession + connections * a.d1WritesPerConnection + logins * a.d1WritesPerLogin
+    + blocks + reports * 2 + modActions * 2;
+  const d1RowsWritten = d1Raw * a.d1IndexFactor;
   return { rooms, connections, incomingMsgs, workerRequests, doRequests, doGbSeconds, doRowsWritten, d1RowsRead, d1RowsWritten };
 }
 
@@ -118,13 +171,13 @@ export function shares(u: Usage): Record<string, number> {
 }
 
 /** Alternativa descartada: chat gravado em blocos por alarme (bloco + setAlarm + exclusão = 3 linhas). */
-export function chunkedChatRows({ users, hours, profile }: Scenario, a = ASSUMPTIONS): number {
+export function chunkedChatRows({ users, hours, profile }: Scenario, a: Assumptions = ASSUMPTIONS): number {
   const rooms = Math.ceil(users / a.roomCapacity);
   const chatMsgsPerRoomHour = (users / rooms) * 60 * profile.chatPerMin;
   return rooms * hours * Math.min(chatMsgsPerRoomHour, 3600 / a.chatFlushSeconds) * 3;
 }
 
-/** GB-s/dia de uma sala que nunca hiberna (timer, I/O pendente ou bug), por horas acordada. */
+/** GB-s/dia de uma sala NÃO elegível à hibernação (timer, I/O pendente, ws.accept(), conexão de saída), por horas nesse estado. */
 export const alwaysOnGbSeconds = (rooms: number, hours: number) => rooms * hours * 3600 * GBS_PER_SECOND;
 
 /** Maior concorrência sustentável por `hours` horas sem passar de `cap` de nenhuma franquia. */
@@ -161,8 +214,8 @@ export function report(): string {
   out.push('| Perfil | 2 h/dia | 6 h/dia | 12 h/dia | 24 h/dia | 6 h/dia a 50% |');
   out.push('|---|---:|---:|---:|---:|---:|');
   for (const p of PROFILES) out.push(`| ${p.name} | ${maxUsers(p, 2)} | ${maxUsers(p, 6)} | ${maxUsers(p, 12)} | ${maxUsers(p, 24)} | ${maxUsers(p, 6, 0.5)} |`);
-  out.push('\n#### Salas que nunca hibernam (pior caso de duração)\n');
-  out.push('| Salas acordadas | 6 h/dia | 12 h/dia | 24 h/dia |');
+  out.push('\n#### Salas não elegíveis à hibernação (pior caso de duração)\n');
+  out.push('| Salas nesse estado | 6 h/dia | 12 h/dia | 24 h/dia |');
   out.push('|---:|---:|---:|---:|');
   for (const r of [1, 2, 3]) out.push(`| ${r} | ${n(alwaysOnGbSeconds(r, 6))} GB-s (${pct(alwaysOnGbSeconds(r, 6) / FREE.doGbSeconds)}) | ${n(alwaysOnGbSeconds(r, 12))} GB-s (${pct(alwaysOnGbSeconds(r, 12) / FREE.doGbSeconds)}) | ${n(alwaysOnGbSeconds(r, 24))} GB-s (${pct(alwaysOnGbSeconds(r, 24) / FREE.doGbSeconds)}) |`);
   out.push('\n#### Alternativa descartada: chat gravado em blocos a cada 5 s (perfil Típico)\n');
@@ -172,14 +225,18 @@ export function report(): string {
     const r = chunkedChatRows({ users: u, hours: 12, profile: PROFILES[1] });
     out.push(`| ${u} | ${n(r)} | ${pct(r / FREE.doRowsWritten)} |`);
   }
-  // heartbeat como mensagem de aplicação, em vez de auto-resposta
+  // heartbeat como mensagem de aplicação, em vez de auto-resposta: custa requisições e um pouco de
+  // duração (o tratamento de cada mensagem). O objeto continua elegível à hibernação entre elas,
+  // e o estado ocioso elegível não é cobrado (docs oficiais, preços de Durable Objects).
   const hbPerMin = 2;
   out.push(`\n#### Heartbeat como mensagem de aplicação (${hbPerMin}/min por usuário) em vez de auto-resposta\n`);
-  out.push('| Simultâneos, 12 h/dia | Msgs extras/dia | DO req. extras | % da franquia |');
-  out.push('|---:|---:|---:|---:|');
+  out.push('| Simultâneos, 12 h/dia | Msgs extras/dia | DO req. extras | % req. | GB-s extras | % GB-s |');
+  out.push('|---:|---:|---:|---:|---:|---:|');
   for (const u of users) {
     const msgs = u * 12 * 60 * hbPerMin;
-    out.push(`| ${u} | ${n(msgs)} | ${n(msgs / WS_RATIO)} | ${pct(msgs / WS_RATIO / FREE.doRequests)} |`);
+    const rooms = Math.ceil(u / ASSUMPTIONS.roomCapacity);
+    const gbs = (msgs * (ASSUMPTIONS.secondsPerMsg) + Math.min(msgs, rooms * 12 * 360) * ASSUMPTIONS.secondsPerWake) * GBS_PER_SECOND;
+    out.push(`| ${u} | ${n(msgs)} | ${n(msgs / WS_RATIO)} | ${pct(msgs / WS_RATIO / FREE.doRequests)} | ${n(gbs)} | ${pct(gbs / FREE.doGbSeconds)} |`);
   }
   return out.join('\n');
 }

@@ -1,6 +1,6 @@
 # Orçamento de infraestrutura — custo operacional zero
 
-**P0.5 · Versão 1 · 2026-12-05**
+**P0.5 · Versão 1.1 · 2026-12-06** (revisão: [registro](p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura))
 
 Meta: operar a alpha fechada e o MVP **dentro das franquias gratuitas** da Cloudflare, sem cartão de crédito, sem plano pago e sem VPS. Este documento faz quatro coisas:
 - modela o consumo de cada franquia;
@@ -31,31 +31,67 @@ Consequências que orientam a arquitetura:
 
 1. **Mensagens recebidas são o recurso escasso.** 100.000 requisições de DO equivalem a **até 2 milhões de mensagens recebidas por dia**, menos as conexões. As mensagens enviadas são grátis. Por isso o servidor pode repassar à vontade, e o cliente deve enviar pouco.
 2. **A hibernação é obrigatória.** Uma sala que nunca hiberna gasta 10.800 GB-s em 24 h, ou 83% da franquia diária, sozinha. Isso vale mesmo sem nenhuma mensagem. O servidor não pode usar `setInterval`, `setTimeout` de lote nem *tick* contínuo ([ADR-0004](adr/0004-movimento-orientado-a-eventos.md)).
-3. **O heartbeat precisa ser uma auto-resposta.** Um `"ping"` respondido por `setWebSocketAutoResponse` não acorda o objeto e não é cobrado. O mesmo heartbeat como mensagem de aplicação custa até 7% da franquia de requisições com 100 usuários em 12 h, e ainda acorda a sala a cada 30 s.
+3. **O heartbeat deve ser uma auto-resposta.** Um `"ping"` respondido por `setWebSocketAutoResponse` não acorda o objeto e não é cobrado em duração. O mesmo heartbeat como mensagem de aplicação custa principalmente **requisições**: 7,2% da franquia com 100 usuários em 12 h. A duração extra é pequena (1,6%), porque só o tratamento de cada mensagem é cobrado; entre mensagens o objeto continua **elegível à hibernação**, e esse estado não é cobrado, "even before the runtime has hibernated them" (preços de Durable Objects, revisado em 2026-12-06). O heartbeat não serve para medir o relógio do servidor: ver a [ADR-0005](adr/0005-protocolo-versionado.md#relógio-heartbeat-rtt-e-sincronização).
 4. **Gravações são caras; leituras são baratas.** Posições, presença e chat recente ficam na memória e no **anexo do WebSocket**, que sobrevive à hibernação. O SQLite só recebe o que precisa durar.
 5. **O dia da franquia vira às 21h de Brasília, no horário nobre.** O pico brasileiro (19h–23h) fica dividido entre dois "dias" de franquia. Isso ajuda, porque metade do pico conta no dia seguinte. Mas também significa que uma franquia esgotada às 20h derruba o serviço na hora de maior uso, até as 21h.
 
 ## 2. Premissas do modelo
 
+### 2.1 Sessões, conexões e reconexões
+
 | Premissa | Valor | Por quê / como validar |
 |---|---|---|
 | Capacidade da sala | 30 | Legibilidade de A Resenha (154 tiles, 23 assentos). Medir na P1.0 |
 | Sessão média | 40 min | Medir na alpha |
-| Reconexões extras | 2 por usuário-hora | Rede móvel, troca de aba, deploy. Medir |
+| Reconexões extras | 2 por usuário-hora | Rede móvel, troca de aba, suspensão do notebook. Medir |
+| **Deploys** | 2 por dia | Cada deploy derruba **todas** as conexões abertas, sem *hook*. O modelo soma `usuários × deploys × (horas ativas / 24)` conexões |
+| **Tentativas que falham** antes da admissão | 0,5 por conexão | *Backoff* durante quedas e com a sala cheia. Custam requisição de **Worker**; não acordam o DO |
 | Chamadas HTTP por sessão | 6 | Sessão, perfil, amigos, bloqueios, configuração |
 | Logins | 25% das sessões; 4 requisições cada | Sessão de 30 dias; OAuth com redirecionamento e *callback* |
+
+**Tudo o que acontece "por conexão" se repete a cada reconexão:** admissão no D1, presença, `usage_daily`, gravação do chat ao fechar e *snapshot*. A versão 1 contava parte disso por sessão; a 1.1 conta por conexão.
+
+### 2.2 Mensagens, duração e gravações
+
+| Premissa | Valor | Por quê / como validar |
+|---|---|---|
 | Tempo cobrado por mensagem | **10 ms** + 0,05 ms por destinatário | Conservador. É o valor do exemplo oficial de hibernação. Medir: a validação de movimento é O(segmento) |
 | Tempo por conexão | 50 ms | Aceite, *snapshot*, presença |
-| Linhas gravadas no DO | 3 por conexão | O chat recente vai para o SQLite só quando a conexão fecha. Ver a alternativa descartada |
-| D1 | 60 linhas lidas e 6 gravadas por sessão, mais 2 por login | Sessão, perfil, amigos e bloqueios; último acesso, contador de uso, presença (entrada e saída) e registro de acesso |
+| **Tempo por acordada** | 10 ms; no máximo 1 acordada a cada 10 s por sala | Construtor (reconstrução pelos anexos) + *snapshot* da nova época ([ADR-0005](adr/0005-protocolo-versionado.md#época-sequência-e-classes-de-mensagem)). A documentação não diz se o construtor é cobrado; o modelo assume que sim |
+| **Mensagens de controle** | 3 pedidos `time` por conexão + 12 por usuário-hora; 0,2 `resync` por usuário-hora | Sincronização de relógio e recuperação de sequência ([ADR-0005](adr/0005-protocolo-versionado.md)) |
+| **Moderação** | Por usuário-hora: 0,02 bloqueio, 0,01 denúncia, 0,005 ação de moderador | Cada operação = 1 requisição de Worker (API) + 1 de DO (RPC à sala) + gravações no D1 (bloqueio 1; denúncia e ação 2, com auditoria) |
+| Linhas gravadas no DO | 2 por conexão, **× 2 de índice** | Chat recente gravado ao fechar a conexão (com o marco de deduplicação) e excluído ao fim da retenção |
+| D1, leituras | 60 por sessão + 5 por conexão | Perfil, amigos e bloqueios; admissão (sessão, banimento, consumo do dia com cache de 60 s) |
+| D1, gravações | 3 por sessão + 3 por conexão + 2 por login + moderação, **× 2 de índice** | Último acesso e registro de acesso; `usage_daily` e presença; sessão nova |
+
+**Índices:** a documentação do D1 diz que "Indexes will add an additional written row when writes include the indexed column", e o SQLite do DO segue as mesmas regras de linhas. O modelo multiplica as gravações por 2 (tabela + um índice em média). Consultas sem índice cobram **cada linha varrida**, não as devolvidas. Por isso toda consulta recorrente do esquema precisa de índice (revisão de esquema na P1.2).
+
+### 2.3 Custos modelados e não modelados
+
+| Custo | Situação |
+|---|---|
+| Conexões, reconexões, deploys, tentativas que falham | **Modelado** |
+| Mensagens de jogo, de relógio e de *resync* | **Modelado** |
+| Duração por mensagem, por conexão e por acordada (construtor + *snapshot* de época) | **Modelado** (estimativa) |
+| Gravações no DO e no D1, com fator de índice | **Modelado** (fator médio; a P1.2 calcula por tabela) |
+| Bloqueios, denúncias e ações de moderador | **Modelado** (taxas estimadas) |
+| Controle de franquia: `usage_daily` ao fechar, leitura na admissão | **Modelado** |
+| Tráfego hostil acima dos limites (negação de carteira) | **Não modelado**: mitigado pelos controles da [§8](#8-ameaças-ao-orçamento-negação-de-carteira) |
+| Novas tentativas após erros e respostas "overloaded" | **Não modelado** |
+| Painel administrativo e acessos diretos ao D1 | **Não modelado** (volume pequeno) |
+| *Cron* de reconciliação (48/dia, opcional) e *cron* diário de expurgo | **Não modelado**: requisições desprezíveis; as exclusões do expurgo já estão contadas como gravações |
+| Ensaios de carga e E2E | **Não modelado**: rodam em staging, de preferência numa conta separada |
+| Workers Logs e outros produtos | **Não modelado** |
+
+A lista também está no código (`NOT_MODELED`), para quem mudar o modelo ver o que fica de fora.
 
 **Perfis de interação** (mensagens recebidas por usuário por minuto, com a mistura de movimento, chat, emotes e interações):
 
 | Perfil | msg/min | Exemplo |
 |---|---:|---|
 | Calmo | 3 | Sentado conversando de vez em quando: 1 clique de caminhada, 0,5 chat, emote ocasional |
-| Típico | 10 | Explora por clique, conversa: 5 cliques ou amostras de teclado, 1,5 chat, 1 emote ou interação, sobra para *typing*/olhar |
-| Intenso | 40 | Anda de teclado boa parte do tempo (amostras a 2 Hz quando em movimento), conversa muito |
+| Típico | 10 | Explora por clique, conversa: 5 cliques ou mudanças de intenção de teclado, 1,5 chat, 1 emote ou interação, sobra para *typing*/olhar |
+| Intenso | 40 | Anda de teclado boa parte do tempo (mudanças de intenção + âncora a cada 1 s em linha reta, até ~2/s ao manobrar), conversa muito |
 
 ## 3. Cenários: 10, 20, 30, 50 e 100 simultâneos
 
@@ -66,73 +102,73 @@ Consequências que orientam a arquitetura:
 
 | Simultâneos | Horas/dia | Salas | Msgs recebidas | Workers req. | DO req. | DO GB-s | DO linhas grav. | D1 lidas | D1 grav. | Gargalo |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 10 | 2 | 1 | 3.600 | 0,3% | 0,3% | 0,0% | 0,2% | 0,0% | 0,2% | Workers req. 0,3% |
-| 10 | 6 | 1 | 10.800 | 0,8% | 0,8% | 0,1% | 0,6% | 0,1% | 0,6% | Workers req. 0,8% |
-| 10 | 12 | 1 | 21.600 | 1,7% | 1,5% | 0,2% | 1,3% | 0,2% | 1,2% | Workers req. 1,7% |
-| 20 | 2 | 1 | 7.200 | 0,6% | 0,5% | 0,1% | 0,4% | 0,1% | 0,4% | Workers req. 0,6% |
-| 20 | 6 | 1 | 21.600 | 1,7% | 1,5% | 0,2% | 1,3% | 0,2% | 1,2% | Workers req. 1,7% |
-| 20 | 12 | 1 | 43.200 | 3,4% | 3,0% | 0,5% | 2,5% | 0,4% | 2,3% | Workers req. 3,4% |
-| 30 | 2 | 1 | 10.800 | 0,8% | 0,8% | 0,1% | 0,6% | 0,1% | 0,6% | Workers req. 0,8% |
-| 30 | 6 | 1 | 32.400 | 2,5% | 2,3% | 0,4% | 1,9% | 0,3% | 1,8% | Workers req. 2,5% |
-| 30 | 12 | 1 | 64.800 | 5,0% | 4,5% | 0,8% | 3,8% | 0,6% | 3,5% | Workers req. 5,0% |
-| 50 | 2 | 2 | 18.000 | 1,4% | 1,3% | 0,2% | 1,1% | 0,2% | 1,0% | Workers req. 1,4% |
-| 50 | 6 | 2 | 54.000 | 4,2% | 3,8% | 0,6% | 3,1% | 0,5% | 2,9% | Workers req. 4,2% |
-| 50 | 12 | 2 | 108.000 | 8,4% | 7,5% | 1,3% | 6,3% | 1,1% | 5,9% | Workers req. 8,4% |
-| 100 | 2 | 4 | 36.000 | 2,8% | 2,5% | 0,4% | 2,1% | 0,4% | 1,9% | Workers req. 2,8% |
-| 100 | 6 | 4 | 108.000 | 8,4% | 7,5% | 1,3% | 6,3% | 1,1% | 5,9% | Workers req. 8,4% |
-| 100 | 12 | 4 | 216.000 | 17% | 15% | 2,5% | 13% | 2,2% | 12% | Workers req. 17% |
+| 10 | 2 | 1 | 4.059 | 0,3% | 0,3% | 0,1% | 0,3% | 0,0% | 0,6% | D1 linhas grav. 0,6% |
+| 10 | 6 | 1 | 12.177 | 1,0% | 0,8% | 0,2% | 0,9% | 0,1% | 1,9% | D1 linhas grav. 1,9% |
+| 10 | 12 | 1 | 24.354 | 1,9% | 1,7% | 0,3% | 1,7% | 0,3% | 3,9% | D1 linhas grav. 3,9% |
+| 20 | 2 | 1 | 8.118 | 0,6% | 0,6% | 0,1% | 0,6% | 0,1% | 1,3% | D1 linhas grav. 1,3% |
+| 20 | 6 | 1 | 24.354 | 1,9% | 1,7% | 0,3% | 1,7% | 0,3% | 3,9% | D1 linhas grav. 3,9% |
+| 20 | 12 | 1 | 48.708 | 3,8% | 3,3% | 0,6% | 3,4% | 0,5% | 7,7% | D1 linhas grav. 7,7% |
+| 30 | 2 | 1 | 12.177 | 1,0% | 0,8% | 0,2% | 0,9% | 0,1% | 1,9% | D1 linhas grav. 1,9% |
+| 30 | 6 | 1 | 36.531 | 2,9% | 2,5% | 0,5% | 2,6% | 0,4% | 5,8% | D1 linhas grav. 5,8% |
+| 30 | 12 | 1 | 73.062 | 5,7% | 5,0% | 0,9% | 5,2% | 0,8% | 12% | D1 linhas grav. 12% |
+| 50 | 2 | 2 | 20.295 | 1,6% | 1,4% | 0,2% | 1,4% | 0,2% | 3,2% | D1 linhas grav. 3,2% |
+| 50 | 6 | 2 | 60.885 | 4,8% | 4,1% | 0,7% | 4,3% | 0,6% | 9,6% | D1 linhas grav. 9,6% |
+| 50 | 12 | 2 | 121.770 | 9,5% | 8,3% | 1,5% | 8,6% | 1,3% | 19% | D1 linhas grav. 19% |
+| 100 | 2 | 4 | 40.590 | 3,2% | 2,8% | 0,5% | 2,9% | 0,4% | 6,4% | D1 linhas grav. 6,4% |
+| 100 | 6 | 4 | 121.770 | 9,5% | 8,3% | 1,5% | 8,6% | 1,3% | 19% | D1 linhas grav. 19% |
+| 100 | 12 | 4 | 243.540 | 19% | 17% | 3,0% | 17% | 2,6% | 39% | D1 linhas grav. 39% |
 
 #### Perfil Típico: 10 msg/min por usuário (1.5 de chat)
 
 | Simultâneos | Horas/dia | Salas | Msgs recebidas | Workers req. | DO req. | DO GB-s | DO linhas grav. | D1 lidas | D1 grav. | Gargalo |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 10 | 2 | 1 | 12.000 | 0,3% | 0,7% | 0,1% | 0,2% | 0,0% | 0,2% | DO req. 0,7% |
-| 10 | 6 | 1 | 36.000 | 0,8% | 2,0% | 0,4% | 0,6% | 0,1% | 0,6% | DO req. 2,0% |
-| 10 | 12 | 1 | 72.000 | 1,7% | 4,0% | 0,7% | 1,3% | 0,2% | 1,2% | DO req. 4,0% |
-| 20 | 2 | 1 | 24.000 | 0,6% | 1,3% | 0,3% | 0,4% | 0,1% | 0,4% | DO req. 1,3% |
-| 20 | 6 | 1 | 72.000 | 1,7% | 4,0% | 0,8% | 1,3% | 0,2% | 1,2% | DO req. 4,0% |
-| 20 | 12 | 1 | 144.000 | 3,4% | 8,0% | 1,6% | 2,5% | 0,4% | 2,3% | DO req. 8,0% |
-| 30 | 2 | 1 | 36.000 | 0,8% | 2,0% | 0,4% | 0,6% | 0,1% | 0,6% | DO req. 2,0% |
-| 30 | 6 | 1 | 108.000 | 2,5% | 6,0% | 1,2% | 1,9% | 0,3% | 1,8% | DO req. 6,0% |
-| 30 | 12 | 1 | 216.000 | 5,0% | 12% | 2,4% | 3,8% | 0,6% | 3,5% | DO req. 12% |
-| 50 | 2 | 2 | 60.000 | 1,4% | 3,4% | 0,7% | 1,1% | 0,2% | 1,0% | DO req. 3,4% |
-| 50 | 6 | 2 | 180.000 | 4,2% | 10% | 2,0% | 3,1% | 0,5% | 2,9% | DO req. 10% |
-| 50 | 12 | 2 | 360.000 | 8,4% | 20% | 4,0% | 6,3% | 1,1% | 5,9% | DO req. 20% |
-| 100 | 2 | 4 | 120.000 | 2,8% | 6,7% | 1,3% | 2,1% | 0,4% | 1,9% | DO req. 6,7% |
-| 100 | 6 | 4 | 360.000 | 8,4% | 20% | 4,0% | 6,3% | 1,1% | 5,9% | DO req. 20% |
-| 100 | 12 | 4 | 720.000 | 17% | 40% | 8,0% | 13% | 2,2% | 12% | DO req. 40% |
+| 10 | 2 | 1 | 12.459 | 0,3% | 0,7% | 0,1% | 0,3% | 0,0% | 0,6% | DO req. 0,7% |
+| 10 | 6 | 1 | 37.377 | 1,0% | 2,1% | 0,4% | 0,9% | 0,1% | 1,9% | DO req. 2,1% |
+| 10 | 12 | 1 | 74.754 | 1,9% | 4,2% | 0,8% | 1,7% | 0,3% | 3,9% | DO req. 4,2% |
+| 20 | 2 | 1 | 24.918 | 0,6% | 1,4% | 0,3% | 0,6% | 0,1% | 1,3% | DO req. 1,4% |
+| 20 | 6 | 1 | 74.754 | 1,9% | 4,2% | 0,8% | 1,7% | 0,3% | 3,9% | DO req. 4,2% |
+| 20 | 12 | 1 | 149.508 | 3,8% | 8,3% | 1,7% | 3,4% | 0,5% | 7,7% | DO req. 8,3% |
+| 30 | 2 | 1 | 37.377 | 1,0% | 2,1% | 0,4% | 0,9% | 0,1% | 1,9% | DO req. 2,1% |
+| 30 | 6 | 1 | 112.131 | 2,9% | 6,3% | 1,3% | 2,6% | 0,4% | 5,8% | DO req. 6,3% |
+| 30 | 12 | 1 | 224.262 | 5,7% | 13% | 2,6% | 5,2% | 0,8% | 12% | DO req. 13% |
+| 50 | 2 | 2 | 62.295 | 1,6% | 3,5% | 0,7% | 1,4% | 0,2% | 3,2% | DO req. 3,5% |
+| 50 | 6 | 2 | 186.885 | 4,8% | 10% | 2,1% | 4,3% | 0,6% | 9,6% | DO req. 10% |
+| 50 | 12 | 2 | 373.770 | 9,5% | 21% | 4,2% | 8,6% | 1,3% | 19% | DO req. 21% |
+| 100 | 2 | 4 | 124.590 | 3,2% | 7,0% | 1,4% | 2,9% | 0,4% | 6,4% | DO req. 7,0% |
+| 100 | 6 | 4 | 373.770 | 9,5% | 21% | 4,2% | 8,6% | 1,3% | 19% | DO req. 21% |
+| 100 | 12 | 4 | 747.540 | 19% | 42% | 8,4% | 17% | 2,6% | 39% | DO req. 42% |
 
 #### Perfil Intenso: 40 msg/min por usuário (3 de chat)
 
 | Simultâneos | Horas/dia | Salas | Msgs recebidas | Workers req. | DO req. | DO GB-s | DO linhas grav. | D1 lidas | D1 grav. | Gargalo |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 10 | 2 | 1 | 48.000 | 0,3% | 2,5% | 0,5% | 0,2% | 0,0% | 0,2% | DO req. 2,5% |
-| 10 | 6 | 1 | 144.000 | 0,8% | 7,4% | 1,5% | 0,6% | 0,1% | 0,6% | DO req. 7,4% |
-| 10 | 12 | 1 | 288.000 | 1,7% | 15% | 2,9% | 1,3% | 0,2% | 1,2% | DO req. 15% |
-| 20 | 2 | 1 | 96.000 | 0,6% | 4,9% | 1,0% | 0,4% | 0,1% | 0,4% | DO req. 4,9% |
-| 20 | 6 | 1 | 288.000 | 1,7% | 15% | 3,1% | 1,3% | 0,2% | 1,2% | DO req. 15% |
-| 20 | 12 | 1 | 576.000 | 3,4% | 30% | 6,1% | 2,5% | 0,4% | 2,3% | DO req. 30% |
-| 30 | 2 | 1 | 144.000 | 0,8% | 7,4% | 1,6% | 0,6% | 0,1% | 0,6% | DO req. 7,4% |
-| 30 | 6 | 1 | 432.000 | 2,5% | 22% | 4,8% | 1,9% | 0,3% | 1,8% | DO req. 22% |
-| 30 | 12 | 1 | 864.000 | 5,0% | 44% | 9,6% | 3,8% | 0,6% | 3,5% | DO req. 44% |
-| 50 | 2 | 2 | 240.000 | 1,4% | 12% | 2,6% | 1,1% | 0,2% | 1,0% | DO req. 12% |
-| 50 | 6 | 2 | 720.000 | 4,2% | 37% | 7,8% | 3,1% | 0,5% | 2,9% | DO req. 37% |
-| 50 | 12 | 2 | 1.440.000 | 8,4% | 74% | 16% | 6,3% | 1,1% | 5,9% | DO req. 74% |
-| 100 | 2 | 4 | 480.000 | 2,8% | 25% | 5,2% | 2,1% | 0,4% | 1,9% | DO req. 25% |
-| 100 | 6 | 4 | 1.440.000 | 8,4% | 74% | 16% | 6,3% | 1,1% | 5,9% | DO req. 74% |
-| 100 | 12 | 4 | 2.880.000 | 17% | 148% | 31% | 13% | 2,2% | 12% | DO req. 148% ❌ |
+| 10 | 2 | 1 | 48.459 | 0,3% | 2,5% | 0,5% | 0,3% | 0,0% | 0,6% | DO req. 2,5% |
+| 10 | 6 | 1 | 145.377 | 1,0% | 7,5% | 1,5% | 0,9% | 0,1% | 1,9% | DO req. 7,5% |
+| 10 | 12 | 1 | 290.754 | 1,9% | 15% | 3,0% | 1,7% | 0,3% | 3,9% | DO req. 15% |
+| 20 | 2 | 1 | 96.918 | 0,6% | 5,0% | 1,0% | 0,6% | 0,1% | 1,3% | DO req. 5,0% |
+| 20 | 6 | 1 | 290.754 | 1,9% | 15% | 3,1% | 1,7% | 0,3% | 3,9% | DO req. 15% |
+| 20 | 12 | 1 | 581.508 | 3,8% | 30% | 6,2% | 3,4% | 0,5% | 7,7% | DO req. 30% |
+| 30 | 2 | 1 | 145.377 | 1,0% | 7,5% | 1,6% | 0,9% | 0,1% | 1,9% | DO req. 7,5% |
+| 30 | 6 | 1 | 436.131 | 2,9% | 22% | 4,9% | 2,6% | 0,4% | 5,8% | DO req. 22% |
+| 30 | 12 | 1 | 872.262 | 5,7% | 45% | 9,7% | 5,2% | 0,8% | 12% | DO req. 45% |
+| 50 | 2 | 2 | 242.295 | 1,6% | 12% | 2,6% | 1,4% | 0,2% | 3,2% | DO req. 12% |
+| 50 | 6 | 2 | 726.885 | 4,8% | 37% | 7,9% | 4,3% | 0,6% | 9,6% | DO req. 37% |
+| 50 | 12 | 2 | 1.453.770 | 9,5% | 75% | 16% | 8,6% | 1,3% | 19% | DO req. 75% |
+| 100 | 2 | 4 | 484.590 | 3,2% | 25% | 5,3% | 2,9% | 0,4% | 6,4% | DO req. 25% |
+| 100 | 6 | 4 | 1.453.770 | 9,5% | 75% | 16% | 8,6% | 1,3% | 19% | DO req. 75% |
+| 100 | 12 | 4 | 2.907.540 | 19% | 150% | 32% | 17% | 2,6% | 39% | DO req. 150% ❌ |
 
 #### Concorrência máxima sustentável (100% de alguma franquia) e com folga de 50%
 
 | Perfil | 2 h/dia | 6 h/dia | 12 h/dia | 24 h/dia | 6 h/dia a 50% |
 |---|---:|---:|---:|---:|---:|
-| Calmo | 3571 | 1190 | 595 | 297 | 595 |
-| Típico | 1492 | 497 | 248 | 124 | 248 |
-| Intenso | 404 | 134 | 67 | 33 | 67 |
+| Calmo | 1557 | 519 | 259 | 129 | 259 |
+| Típico | 1438 | 479 | 239 | 119 | 239 |
+| Intenso | 400 | 133 | 66 | 33 | 66 |
 
-#### Salas que nunca hibernam (pior caso de duração)
+#### Salas não elegíveis à hibernação (pior caso de duração)
 
-| Salas acordadas | 6 h/dia | 12 h/dia | 24 h/dia |
+| Salas nesse estado | 6 h/dia | 12 h/dia | 24 h/dia |
 |---:|---:|---:|---:|
 | 1 | 2.700 GB-s (21%) | 5.400 GB-s (42%) | 10.800 GB-s (83%) |
 | 2 | 5.400 GB-s (42%) | 10.800 GB-s (83%) | 21.600 GB-s (166%) |
@@ -150,21 +186,22 @@ Consequências que orientam a arquitetura:
 
 #### Heartbeat como mensagem de aplicação (2/min por usuário) em vez de auto-resposta
 
-| Simultâneos, 12 h/dia | Msgs extras/dia | DO req. extras | % da franquia |
-|---:|---:|---:|---:|
-| 10 | 14.400 | 720 | 0,7% |
-| 20 | 28.800 | 1.440 | 1,4% |
-| 30 | 43.200 | 2.160 | 2,2% |
-| 50 | 72.000 | 3.600 | 3,6% |
-| 100 | 144.000 | 7.200 | 7,2% |
+| Simultâneos, 12 h/dia | Msgs extras/dia | DO req. extras | % req. | GB-s extras | % GB-s |
+|---:|---:|---:|---:|---:|---:|
+| 10 | 14.400 | 720 | 0,7% | 23 | 0,2% |
+| 20 | 28.800 | 1.440 | 1,4% | 41 | 0,3% |
+| 30 | 43.200 | 2.160 | 2,2% | 59 | 0,5% |
+| 50 | 72.000 | 3.600 | 3,6% | 101 | 0,8% |
+| 100 | 144.000 | 7.200 | 7,2% | 202 | 1,6% |
 <!-- tabelas:fim -->
 
 ### Leitura dos resultados
 
-- **No perfil Típico, a alpha cabe com folga.** Com 30 simultâneos por 12 h, o maior consumo é 12% das requisições de DO.
-- **O gargalo é a requisição de DO por mensagem recebida.** No perfil Intenso com 100 simultâneos por 12 h, o consumo chega a 148%. Então a frequência de envio do cliente é a alavanca principal: amostragem de teclado, coalescência de eventos e limites por usuário.
-- **Duração não é problema enquanto a sala hiberna.** O máximo é 31% no pior cenário de mensagens. Ela vira o problema assim que algo impedir a hibernação: duas salas acordadas o dia todo estouram a franquia (166%).
-- **No perfil Calmo, o gargalo passa a ser o Worker.** As conexões e chamadas HTTP pesam mais que as mensagens. Por isso a interface não deve fazer *polling*: presença de amigos e notificações vêm pelo WebSocket.
+- **No perfil Típico, a alpha cabe com folga.** Com 30 simultâneos por 12 h, o maior consumo é 13% (requisições de DO).
+- **O gargalo é a requisição de DO por mensagem recebida.** No perfil Intenso com 100 simultâneos por 12 h, o consumo chega a 150%. Então a frequência de envio do cliente é a alavanca principal: intenção de teclado em vez de amostras ([ADR-0004](adr/0004-movimento-orientado-a-eventos.md)), coalescência de eventos e limites por usuário.
+- **Duração não é problema enquanto a sala é elegível à hibernação.** O máximo é 32% no pior cenário de mensagens. Ela vira o problema quando algo torna a sala **não elegível** (timer, I/O pendente, `ws.accept()`): duas salas nesse estado o dia todo estouram a franquia (166%).
+- **No perfil Calmo, o gargalo passa a ser a gravação no D1.** Com o fator de índice e a contagem por conexão, chega a 39% com 100 simultâneos por 12 h. Reconexões custam caro em gravações (presença, `usage_daily`, chat ao fechar): reduzir reconexões e agrupar a presença são as alavancas. A interface também não deve fazer *polling*: presença de amigos e notificações vêm pelo WebSocket.
+- **As mensagens de controle** (relógio e *resync*) somam ~13 por usuário-hora, menos de 3% das mensagens no perfil Típico.
 - **A concorrência "máxima sustentável" da tabela é só um teto teórico das franquias.** Valores acima de ~100 esbarram antes em limites não modelados: CPU de uma sala (*single-thread*), *fan-out* de mensagens, banda do cliente e legibilidade. Só valem depois de um teste de carga ([estratégia de qualidade](quality-strategy.md#7-carga)).
 - **Picos:** a franquia é diária, não por segundo. Um pico de 100 pessoas por 30 min no perfil Intenso custa 120.000 mensagens, ou ~6% das requisições de DO. O risco de pico é de **CPU por sala e de experiência**, não de franquia. A ocupação por sala limita isso ([§5](#5-limites-iniciais)).
 
@@ -174,9 +211,9 @@ Consequências que orientam a arquitetura:
 |---|---|
 | Sala vazia, objeto inativo | 0 |
 | Sala com pessoas paradas e heartbeat por **auto-resposta** | ~0 de duração (o objeto hiberna 10 s após o último evento); 0 de requisições |
-| Sala com pessoas paradas e heartbeat como **mensagem de aplicação** a cada 30 s | Acorda a sala a cada poucos segundos. Com 30 pessoas são 86.400 mensagens/dia (4.320 requisições, ~4%) e duração quase contínua |
-| Sala **sem hibernar** por 24 h (timer, I/O pendente, `ws.accept()` comum, conexão de saída aberta) | **10.800 GB-s = 83% da franquia** |
-| Duas salas sem hibernar por 24 h | 166%: **estoura** |
+| Sala com pessoas paradas e heartbeat como **mensagem de aplicação** a cada 30 s | Com 30 pessoas em 24 h: 86.400 mensagens (4.320 requisições, ~4%). Duração: só o tratamento de cada mensagem, mais o construtor quando a sala tinha hibernado. Estimativa de ~120 GB-s (~1%). **Não é duração contínua:** entre mensagens a sala fica ociosa e elegível à hibernação, e esse estado não é cobrado. Mesmo assim é desperdício de requisições e de CPU, por isso a auto-resposta é a regra |
+| Sala **não elegível à hibernação** por 24 h (timer, I/O pendente, `waitUntil`, `ws.accept()` comum, conexão de saída aberta) | **10.800 GB-s = 83% da franquia**: a cobrança é contínua enquanto a sala estiver nesse estado |
+| Duas salas não elegíveis por 24 h | 166%: **estoura** |
 
 Regras derivadas, verificadas por teste a partir da P1.0:
 - O servidor de sala não agenda timers.
@@ -204,7 +241,7 @@ Valores de partida, a revisar com as medições da P1.0 e da alpha.
 
 | Tipo | Taxa | Rajada |
 |---|---|---|
-| Movimento (clique ou amostra de teclado) | 3/s | 6 |
+| Movimento (clique, mudança de intenção ou âncora de teclado) | 3/s | 6 |
 | Chat | 1 a cada 1,5 s; 20/min | 3 |
 | Emote | 1 a cada 2 s | 2 |
 | Interação com móvel | 2/s | 4 |
@@ -214,15 +251,17 @@ Valores de partida, a revisar com as medições da P1.0 e da alpha.
 
 **Uso diário**
 - Teto de **6.000 mensagens recebidas por conta por dia**, cerca de 10 h no perfil Típico.
-- Ao atingir o teto, a conta passa ao modo econômico: amostra de teclado a 1 Hz e chat com 1 mensagem a cada 3 s.
+- Ao atingir o teto, a conta passa ao modo econômico: âncora de teclado a cada 2 s e chat com 1 mensagem a cada 3 s.
 - Não há teto de tempo online: o produto é social, e o custo é das mensagens, não do tempo conectado.
 
 ## 6. Medição do consumo
 
 A Cloudflare não expõe um contador de franquia ao próprio Worker. A Vizin mantém o seu.
 
-1. **Cada sala conta** conexões e mensagens recebidas na memória e no anexo das conexões. Quando uma conexão fecha, a sala grava o acumulado numa linha `usage_daily(dia_utc, sala)` no D1. É 1 gravação por sessão, já incluída no modelo.
-2. **O Worker consulta** essa tabela na admissão (no *upgrade* do WebSocket), com cache de 60 s na memória do isolate. O custo são poucas linhas lidas.
+1. **Cada sala conta** conexões e mensagens recebidas na memória e no anexo das conexões. Quando uma conexão fecha, a sala grava o acumulado numa linha `usage_daily(dia_utc, sala)` no D1. É 1 gravação **por conexão** (× índice), já incluída no modelo.
+2. **O Worker consulta** essa tabela na admissão (no *upgrade* do WebSocket), com cache de 60 s na memória do isolate. O custo são poucas linhas lidas (modelado em "5 leituras por conexão"). A consulta usa o índice `(day_utc)`, para não varrer a tabela.
+
+**O controle de franquia também consome franquia.** No pior caso (Calmo, 100 simultâneos, 12 h), `usage_daily` e presença (gravações por conexão) respondem por dois terços das gravações no D1. Alternativa a avaliar na P1.3: gravar o acumulado só a cada N conexões fechadas ou na primeira conexão de cada hora. O custo é uma medição menos precisa.
 3. **Reconciliação (opcional, depende de aprovação):** um *cron trigger* a cada 30 min consulta a API GraphQL de Analytics da Cloudflare e grava o consumo oficial. Isso exige um token de API só de leitura, guardado como *secret*.
 
 O contador próprio subestima o consumo real: não vê *retries*, erros nem chamadas de administração. Por isso os limiares da §7 têm margem.
@@ -232,7 +271,7 @@ O contador próprio subestima o consumo real: não vê *retries*, erros nem cham
 | Modo | Gatilho (maior % entre as franquias, no dia UTC) | Comportamento |
 |---|---|---|
 | **Normal** | < 60% | — |
-| **Econômico** | 60–80% | Teclado amostrado a 1 Hz; indicador de digitação desligado; não abre novas instâncias de sala; aviso discreto para administradores |
+| **Econômico** | 60–80% | Âncora de teclado a cada 2 s; indicador de digitação desligado; não abre novas instâncias de sala; aviso discreto para administradores |
 | **Restrito** | 80–95% | Só readmite quem esteve conectado nas últimas 2 h. Novas entradas veem "A Resenha está cheia hoje", com o horário de reabertura (21h de Brasília) |
 | **Fechado** | ≥ 95%, ou erro de franquia do Cloudflare | Não admite conexões. Quem está conectado continua enquanto a plataforma permitir. A página estática segue no ar (Static Assets é ilimitado) e mostra o estado e o horário de reabertura |
 
@@ -261,11 +300,11 @@ No plano gratuito, um ataque que consome franquia vira negação de serviço. Mi
 
 | Risco | Efeito | Mitigação |
 |---|---|---|
-| Tempo por mensagem maior que 10 ms (validação, JSON, *fan-out*) | Mais duração | Medir na P1.0 com `performance.now()` e Analytics; a margem atual é grande (≤ 31%) |
+| Tempo por mensagem maior que 10 ms (validação, JSON, *fan-out*) | Mais duração | Medir na P1.0 com as métricas de CPU e de duração por invocação do Workers Observability/Analytics. Dentro do Worker e do DO, `Date.now()` e `performance.now()` só avançam após I/O (mitigação de *timing attacks*), então não servem para medir CPU. A margem atual é grande (≤ 32%) |
 | Algo impede a hibernação (biblioteca com timer, `waitUntil`, *fetch* pendente) | Duração explode | Teste em staging que verifica a hibernação; revisão de código proíbe timers no DO |
 | Mudanças de preço ou de franquia da Cloudflare | Modelo desatualizado | Revisar as fontes a cada fase; o modelo é parametrizado |
 | Limite de 10 ms de CPU por requisição no Worker Free | Falha em OAuth ou JWT | Usar WebCrypto (assíncrono, fora do orçamento de JS) e medir. O DO tem 30 s por evento |
-| Plataforma derruba as conexões em deploys | Rajada de reconexões | *Backoff* com *jitter*; o *snapshot* inteiro é barato |
+| Plataforma derruba as conexões em deploys | Rajada de reconexões; cada uma repete admissão, presença e gravação de chat | Modelado (2 deploys/dia). *Backoff* com *jitter*; deploys fora do horário nobre; o *snapshot* inteiro é barato |
 | Comportamento não documentado ao estourar a franquia de DO (conexões abertas?) | UX incerta | Testar em staging com uma conta de teste, de forma controlada |
 
 ## 10. Fontes

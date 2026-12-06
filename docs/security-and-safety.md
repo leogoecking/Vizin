@@ -1,6 +1,6 @@
 # Segurança e convivência
 
-**P0.5 · Versão 1 · 2026-12-05 · Situação: proposta, aguardando aprovação do proprietário**
+**P0.5 · Versão 1.1 · 2026-12-06 · Situação: proposta, aguardando aprovação do proprietário**
 
 Este documento define os controles de segurança, privacidade e moderação do MVP.
 
@@ -67,7 +67,7 @@ Ordem fixa para toda mensagem recebida pela sala:
 2. **Formato:**
    - JSON válido e objeto com `t` conhecido;
    - validador do tipo (`src/net/protocol.ts`): campos obrigatórios, nenhum campo extra, números finitos e dentro de faixas, strings normalizadas (NFC) com limite de tamanho;
-   - *nonce* em formato fixo.
+   - `cs` (sessão do cliente) e `q` (sequência) em formato fixo; `q` crescente por `cs` ([ADR-0005](adr/0005-protocolo-versionado.md#idempotência-e-garantias-de-reenvio)).
 3. **Estado:** `hello` antes de tudo; conta não silenciada para `chat`; não sentado para `move.*`, ou então levanta implicitamente.
 4. **Limite:** *token bucket* por tipo e total ([orçamento §5](infrastructure-budget.md#5-limites-iniciais)).
 5. **Regra:** movimento (§5), assento livre e avatar no tile de acesso, emote da lista fechada, interação existente na sala.
@@ -95,13 +95,17 @@ Ordem fixa para toda mensagem recebida pela sala:
 
 Detalhada na [ADR-0004](adr/0004-movimento-orientado-a-eventos.md):
 - **Clique:** o servidor calcula o caminho. O cliente não envia caminho.
-- **Teclado:**
-  - distância ≤ `3,2 × Δt × 1,25 + 0,3` tiles, com Δt pelo relógio do servidor e limitado a 1 s;
+- **Teclado (intenção com âncora):**
+  - **orçamento de deslocamento** por avatar: crédito de distância que cresce a `k·v = 1,1 × 3,2` tiles/s **pelo relógio do servidor**, com teto `Cmax = 0,75` tile. Cada âncora consome a distância do segmento validado;
+  - **garantia:** em qualquer intervalo `T`, a distância aceita é ≤ `0,75 + 3,52·T`, independentemente do número de mensagens. Enviar mais mensagens não dá mais velocidade, e ficar parado não acumula mais que `Cmax`;
   - tile andável;
-  - segmento sem atravessar bloqueios (amostragem de 0,1 tile, mesmo raio de colisão).
-- **Recusa:** devolve `move.reject` com a posição válida.
+  - segmento sem atravessar bloqueios (amostragem de 0,1 tile, mesmo raio de colisão);
+  - o relógio e o `t` do cliente nunca entram na validação.
+- **Excesso de distância sem atravessar nada:** **corte** até o ponto alcançável, com correção ao autor (`move.reject {cut: true}`). Não conta como suspeita, salvo se for sistemático.
+- **Recusa** (parede, tile inválido, salto): devolve `move.reject` com a posição válida.
   - Mais de 10 recusas por minuto → aviso.
   - Mais de 30 → desconexão e registro de suspeita.
+- Fórmula, parâmetros e testes negativos: [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#orçamento-de-deslocamento-validação-de-velocidade).
 - **A retomada de posição após reconexão** vem só da memória do servidor (§4 da [arquitetura](architecture.md#reconexão)).
 - **Assentos e interações:**
   - o avatar precisa estar no tile de acesso, com tolerância de 0,6 tile, igual a `actionAt`;

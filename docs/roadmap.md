@@ -1,6 +1,6 @@
 # Roadmap de implementação
 
-**P0.5 · Versão 1 · 2026-12-05 · Situação: proposta, aguardando aprovação do proprietário**
+**P0.5 · Versão 1.1 · 2026-12-06 · Situação: proposta, aguardando aprovação do proprietário**
 
 A fundação (P0.1–P0.5) está concluída com esta fase. Daqui em diante, cada fase:
 - é uma entrega incremental, com PR e CI aprovada;
@@ -41,18 +41,51 @@ flowchart TD
 
 **Escopo:**
 - `server/` com Wrangler, `RoomDO` com hibernação e auto-resposta de `ping`;
-- `src/net/protocol.ts` mínimo: `hello`, `welcome`, `move.to`, `move.at`, `move`, `join`, `leave`;
-- `src/core/motion.ts`: validação de segmento e avaliação sob demanda (N2);
+- `src/net/protocol.ts` mínimo: `hello`, `welcome`, `time`, `resync`, `snapshot`, `move.to`, `move.key`, `move`, `move.reject`, `join`, `leave`, com época e `rs` ([ADR-0005](adr/0005-protocolo-versionado.md));
+- `src/core/motion.ts`: avaliação sob demanda, validação de segmento e **orçamento de deslocamento** (N2), com testes de propriedade;
+- teclado por **intenção com âncora** e plano B por amostras, comparados pelos critérios de fluidez da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10);
+- reconexão mínima: retomada de posição pelo servidor e *snapshot* novo;
 - teste de arquitetura estendido (N3).
 - **Deploy manual em staging** (`*.workers.dev`), protegido por Cloudflare Access ou por um token de convite fixo. Ainda não há contas.
 - Cliente: um *flag* `?net=staging` conecta e mostra outros avatares. O modo offline continua o padrão.
 - **Bots de carga** (Node, WebSocket) parametrizados pelos perfis do orçamento.
 
-**Fora:** autenticação, D1, chat, polimento de interpolação.
+**Fora:** autenticação, D1, chat, idempotência de chat (só o contrato é testado com mensagens sintéticas), polimento visual.
 
 **Critérios de saída:**
 - [ ] Dois navegadores em redes diferentes se veem andar (clique e teclado).
-- [ ] Um teste em staging comprova a **hibernação** (sala ociosa sem duração cobrada no Analytics) e a reconstrução pelos anexos.
+- [ ] **Fluidez:** os critérios da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#critérios-de-validação-na-p10) atendidos com 50, 150 e 250 ms de latência e ±50 ms de *jitter*: sem paradas falsas, saltos ≤ 1/min, erro p95 ≤ 0,35 tile, convergência ≤ 300 ms. Se E reprovar, o plano B é medido e escolhido por esses números.
+- [ ] **Testes negativos de movimento** (automatizados, contra staging):
+  - [ ] teleporte, parede, quina e móvel → recusa sem difusão;
+  - [ ] velocidade 1,5× → corte;
+  - [ ] 20 mensagens/s com +0,3 tile cada → distância aceita em 10 s ≤ 35,95 tiles;
+  - [ ] rajada após ficar parado → ganho ≤ `Cmax`;
+  - [ ] `t` do cliente adulterado → sem efeito;
+  - [ ] mais de 30 recusas/min → desconexão.
+- [ ] **Testes negativos de reconexão:**
+  - [ ] `resume` com posição falsa → ignorado (*spawn* ou posição guardada pelo servidor);
+  - [ ] duas conexões da mesma identidade → a antiga fecha com 4002;
+  - [ ] `proto` fora do intervalo → 4001;
+  - [ ] mensagem antes do `hello` → recusa;
+  - [ ] `resync` acima do limite → recusa;
+  - [ ] queda de 20 s → reconexão automática com *snapshot* correto;
+  - [ ] deploy durante a sessão → todos os bots reconectam em < 60 s sem estado inconsistente.
+  - Marco `cs/lastQ` com mensagens sintéticas:
+    - [ ] mensagem repetida com `q ≤ lastQ` → descartada;
+    - [ ] marco ausente → `lastQ = null`.
+- [ ] **Testes de hibernação** (em staging; a hibernação não acontece no ambiente local):
+  - [ ] sala ociosa por 30 s fica sem duração cobrada no Analytics;
+  - [ ] a mensagem seguinte é processada com posições, movimento em curso e crédito de deslocamento intactos (reconstruídos dos anexos);
+  - [ ] a época nova gera `snapshot {rs: 0}` antes do primeiro evento de estado;
+  - [ ] *heartbeat* por auto-resposta não acorda a sala (sem invocação no Analytics);
+  - [ ] o código do DO não agenda timers (teste estático + verificação de duração).
+- [ ] **Acesso não autorizado ao staging:**
+  - [ ] *upgrade* sem token/Access → 401/403 no Worker, **sem acordar o DO** (requisições de DO inalteradas no Analytics);
+  - [ ] token inválido ou expirado → 401/403;
+  - [ ] `Origin` fora da lista → 403;
+  - [ ] cabeçalho `X-Vz-Identity` forjado pelo cliente → ignorado/sobrescrito;
+  - [ ] o DO não é alcançável por nenhuma rota pública;
+  - [ ] o token de staging não aparece no bundle do cliente nem nos logs.
 - [ ] Medições:
   - [ ] CPU e duração por mensagem;
   - [ ] tempo do construtor;
@@ -69,12 +102,12 @@ flowchart TD
 **Objetivo:** levar a sincronização do PoC à qualidade de produto.
 
 **Escopo:**
-- **Protocolo:** v1 completo para movimento e aparência; época, `rs` e *resync*; *nonces*; códigos de fechamento; *golden files*.
+- **Protocolo:** v1 completo para movimento e aparência; classes de mensagem, época, `rs` e *resync*; idempotência por `cs`/`q` com marco e caixa de saída; códigos de fechamento; *golden files*.
 - **Cliente:**
   - modo remoto do `World` (N1);
-  - interpolação de 150–200 ms;
-  - predição e *snap* em `move.reject`;
-  - estimativa de relógio.
+  - simulação dos remotos pela intenção ou caminho, com ~100 ms de atraso e mescla de correções (ou o plano B escolhido na P1.0);
+  - predição e correção suave em `move.reject` e em cortes;
+  - sincronização de relógio (`time`) separada do *heartbeat*.
 - **Conexão:** reconexão com *backoff* e retomada de posição; uma aba por conta.
 - **Aparência sincronizada:** `sanitizeLook` no servidor; a identidade ainda é provisória, por convite.
 - **Dívidas:** R1, R2, R3, R5 e D13; as ações da `RoomUI` passam pelo cliente de rede (N4, só o encaminhamento).

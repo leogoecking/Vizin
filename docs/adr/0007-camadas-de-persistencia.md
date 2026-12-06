@@ -1,15 +1,15 @@
 # ADR-0007 — Camadas de persistência: D1, SQLite do DO, anexo do WebSocket e memória
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Fase:** P0.5
+**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 (marco de idempotência, custos por conexão e índices) · **Fase:** P0.5
 
 ## Decisão
 
 | Camada | Duração | Conteúdo | Custo |
 |---|---|---|---|
 | **Memória do DO** | Até hibernar (~10 s sem eventos) | Índices derivados (ocupação de assentos, mapa de colisão da sala construído com `buildRoom`), cache de bloqueios | Zero; reconstruída no construtor |
-| **Anexo do WebSocket** (≤ 16 KB) | Enquanto a conexão existir; sobrevive à hibernação | Identidade verificada, nome, aparência, movimento, assento, *buckets* de limite, últimos *nonces*, **chat recente do próprio usuário** (até ~40 mensagens) | Zero em linhas; CPU de serialização |
-| **SQLite do DO** | Persistente, por sala | Chat da sala **ao fechar cada conexão** (retenção curta), silenciamentos e expulsões temporárias da sala, contadores de uso do dia | Linhas gravadas: ~3 por conexão |
-| **D1** | Persistente, global | Usuários, identidades, sessões (*hash*), aparência salva, amizades, bloqueios, denúncias com contexto, ações de moderação, auditoria, `usage_daily`, registros de acesso (se exigidos) | ~4 gravações por sessão |
+| **Anexo do WebSocket** (≤ 16 KB) | Enquanto a conexão existir; sobrevive à hibernação | Identidade verificada, nome, aparência, movimento (âncora, intenção ou caminho, `t0`), crédito de deslocamento, assento, *buckets* de limite, marco de idempotência `{cs, lastQ}`, **chat recente do próprio usuário** (até ~40 mensagens) | Zero em linhas; CPU de serialização |
+| **SQLite do DO** | Persistente, por sala | Chat da sala e marco de idempotência `{cs, lastQ}` **ao fechar cada conexão**, na mesma linha (chat: retenção de 72 h; marco: consultado por 5 min), silenciamentos e expulsões temporárias da sala | Linhas gravadas: 2 por conexão (gravação + exclusão), × índice |
+| **D1** | Persistente, global | Usuários, identidades, sessões (*hash*), aparência salva, amizades, bloqueios, denúncias com contexto, ações de moderação, auditoria, `usage_daily`, presença, registros de acesso (se exigidos) | 3 gravações por sessão + 3 por conexão, × índice ([orçamento §2.2](../infrastructure-budget.md#22-mensagens-duração-e-gravações)) |
 
 **Concorrência:**
 - **Dentro da sala:** o DO é *single-threaded*. Ler, validar e alterar o estado da sala acontece **sem `await` no meio**, sobre memória e anexos. Assim nenhum evento intercala.

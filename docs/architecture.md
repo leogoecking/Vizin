@@ -1,6 +1,6 @@
 # Arquitetura da Vizin — MVP multiplayer
 
-**P0.5 · Versão 1 · 2026-12-05 · Situação: proposta, aguardando aprovação do proprietário**
+**P0.5 · Versão 1.1 · 2026-12-06 · Situação: proposta, aguardando aprovação do proprietário** (revisão: [registro](p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura))
 
 Este documento define a arquitetura alvo do MVP. As decisões estão nas [ADRs](adr/README.md), os custos no [orçamento](infrastructure-budget.md), as proteções em [segurança](security-and-safety.md) e a ordem de construção no [roadmap](roadmap.md). **Nada aqui está implementado:** a P0.5 só planeja.
 
@@ -117,17 +117,19 @@ sequenceDiagram
   W->>R: fetch(upgrade) + X-Vz-Identity {userId, nome, papéis}
   R->>R: lotação? conexão anterior do mesmo usuário → close 4002
   R->>R: ctx.acceptWebSocket(ws, ["u:<id>"]) · serializeAttachment(estado inicial)
-  C->>R: hello {proto, build, catalog, resume?}
-  R-->>C: welcome {you, ep, rs, now, room, snapshot}
+  C->>R: hello {proto, build, catalog, cs, resume?}
+  R-->>C: welcome {you, ep, rs, now, lastQ, room, avatars, seats}
+  C->>R: time {c} ×3 (sincronização de relógio)
+  R-->>C: time {c, s}
   R-->>Outros: join {avatar}
   loop eventos
-    C->>R: move.to / move.at / chat / sit ...
+    C->>R: move.to / move.key / chat / sit ...
     R->>R: valida (protocolo → limites → regra) · atualiza anexo
-    R-->>Todos: evento {rs, ...}
+    R-->>Todos: estado {ep, rs, ...} ou efêmera (filtrada por bloqueio)
   end
   C--)R: "ping" a cada 25 s (auto-resposta "pong", sem acordar)
   C->>R: close
-  R->>R: grava chat recente do usuário (SQLite) · contadores
+  R->>R: grava chat recente + marco {cs, lastQ} (1 linha SQLite) · contadores
   R-->>Outros: leave {id}
 ```
 
@@ -136,22 +138,36 @@ sequenceDiagram
 - **Conexões mortas:** sem um *close* limpo, a plataforma entrega `webSocketClose`/`webSocketError` quando detecta. Além disso, a cada evento a sala verifica `getWebSocketAutoResponseTimestamp(ws)`. Sem `ping` há mais de 75 s, a conexão é encerrada e um `leave` é difundido.
 - **Presença global** ("amigo online em A Resenha"):
   - na conexão e na saída, a sala grava `presence(user_id, room, since)` no D1;
-  - são 2 gravações por sessão, já incluídas no modelo de orçamento;
+  - são 2 gravações **por conexão** (reconexões incluídas), já no modelo de orçamento;
   - a lista de amigos consulta essa tabela.
 
   Não há *push* entre salas no MVP: o cliente atualiza a lista ao abrir o painel e a cada 2 min com ele aberto.
 
-### Snapshot e sincronização incremental
-- **`welcome.snapshot`:** para cada avatar, `id, nome, look, p, d, movimento em curso {path, t0} | null, assento | null, emote?`.
-- **Depois do *snapshot*:** eventos com `rs` crescente. O servidor não guarda histórico: se o cliente perder um evento, pede `resync` e recebe um *snapshot* novo.
-- **Tamanho:** 30 avatares ≈ 9 KB. O envio é grátis, e é mais simples e robusto que *deltas*.
+### Snapshot, sequência e época
 
-### Ordenação e época
-- **Ordem:** o DO processa um evento por vez. A sequência `rs` é atribuída na difusão.
-- **Época:** quando o construtor roda (após hibernar ou ser despejado), `ep` muda e `rs` recomeça. O cliente vê `ep` nova, descarta a expectativa de sequência e aceita o próximo evento como base.
-  - **Hibernação:** o estado continua íntegro, porque está nos anexos. Só o contador muda.
-  - **Despejo** (sem conexões): não há ninguém para receber.
-- **Relógio:** os instantes de movimento (`t0`) são do servidor. O cliente converte usando o *offset* estimado ([ADR-0005](adr/0005-protocolo-versionado.md)).
+O contrato completo está na [ADR-0005](adr/0005-protocolo-versionado.md#época-sequência-e-classes-de-mensagem). Resumo:
+
+- **Classes de mensagem:**
+  - **estado** (`join`, `leave`, `move`, `look`, `sit`/`stand`/`interact`): vai para todos, com `ep` + `rs` consecutivo;
+  - **efêmera** (`chat`, `emote`, `typing`): sem `rs`, filtrada por bloqueio;
+  - **direcionada** (`welcome`, `snapshot`, `move.reject`, `ack`, `error`, `notice`, `time`): uma conexão, sem `rs`.
+
+  O filtro de bloqueio e as respostas individuais **nunca criam buracos de sequência**.
+- **Snapshot:** para cada avatar, `id, nome, look, p, d, movimento em curso {path | intenção, t0} | null, assento | null`. Ele leva o `rs` do último evento refletido; o próximo evento é `rs + 1`. Tamanho: 30 avatares ≈ 9 KB. O envio é grátis, e é mais simples e robusto que *deltas*.
+- **Buraco** (`rs > último + 1`) ou evento para um avatar desconhecido: o cliente envia `resync` (≤ 1 a cada 5 s) e recebe um `snapshot` direcionado. Não há histórico de eventos no servidor.
+- **Época:**
+  - `ep` muda quando o construtor roda (primeira vez, após hibernar, após despejo) e `rs` recomeça;
+  - o **primeiro evento de estado da época nova é precedido** por um `snapshot {ep, rs: 0}` para todas as conexões. O cliente nunca "adivinha" a base;
+  - uma acordada sem evento de estado não gera *snapshot*;
+  - na hibernação, o estado continua íntegro nos anexos; só o contador muda;
+  - no despejo sem conexões, não há quem receba.
+- **Ordem:** o DO processa um evento por vez, e o WebSocket preserva a ordem por conexão.
+
+### Relógio
+- **Heartbeat** (`"ping"`/`"pong"` por auto-resposta, a cada 25 s): mantém a conexão e detecta conexões mortas. **Não carrega horário.**
+- **RTT:** medido pelo cliente, com o próprio relógio, entre `"ping"` e `"pong"`.
+- **Sincronização:** `welcome.now` + 3 pedidos `time` no início e 1 a cada 5 min. Usa o *offset* da amostra de menor RTT, com ajuste gradual (≤ 10 ms/s) e refinamento passivo pelos `t0` dos eventos.
+- Os instantes de movimento (`t0`) são sempre do servidor ([ADR-0005](adr/0005-protocolo-versionado.md#relógio-heartbeat-rtt-e-sincronização)).
 
 ### Reconexão
 - **Backoff:** exponencial com *jitter*: 0,5 s, 1 s, 2 s, 4 s… até 30 s.
@@ -165,7 +181,17 @@ sequenceDiagram
   - senão, entra pelo *spawn*.
 
   O cliente nunca escolhe a posição de retomada, o que impede teletransporte por reconexão.
-- **Mensagens pendentes:** chat e ações com *nonce* são reenviados uma vez após `welcome`; o servidor descarta os repetidos. Movimento não é reenviado: o *snapshot* manda.
+- **Mensagens pendentes:** o cliente mantém uma caixa de saída das mensagens com efeito (`q`) sem confirmação.
+  - O `welcome.lastQ` diz até onde o servidor processou.
+  - Com `lastQ` conhecido, o cliente reenvia só `q > lastQ`.
+  - Com `lastQ = null` (marco expirado após 5 min, ou sala derrubada sem *hook*):
+    - o chat **não** é reenviado sozinho: aparece como "não enviada", com a opção de tentar de novo;
+    - `sit`, `stand` e `look`, idempotentes, são reenviados.
+  - Movimento nunca é reenviado: o *snapshot* manda.
+  - Garantias completas na [ADR-0005](adr/0005-protocolo-versionado.md#idempotência-e-garantias-de-reenvio).
+- **O marco `{cs, lastQ}`:**
+  - fica no anexo e é gravado ao fechar, na mesma linha do chat recente, sem gravação extra;
+  - se a reconexão chegar **antes** de a sala perceber que a conexão antiga morreu, a substituição (4002) copia o marco diretamente do anexo antigo.
 - **Várias abas:** a conexão nova substitui a antiga (4002). A aba antiga mostra "Vizin aberta em outra aba" e não reconecta sozinha.
 
 ### Recuperação após hibernação
@@ -174,9 +200,9 @@ sequenceDiagram
    - lê `ctx.getWebSockets()` e `deserializeAttachment()` de cada conexão;
    - reconstrói os índices (assentos ocupados, mapa de usuários);
    - gera uma `ep` nova;
-   - **não lê o SQLite** (lazy: só na denúncia e na moderação).
-2. O evento que acordou o objeto é processado normalmente.
-3. Por isso, todo estado que precisa sobreviver entre eventos **vive no anexo**. É atualizado a cada mudança, com no máximo 16 KB por conexão. O orçamento de bytes do anexo é testado.
+   - **não lê o SQLite** (lazy: só na denúncia, na moderação e na retomada com marco).
+2. O evento que acordou o objeto é processado normalmente. Se ele difundir um evento de estado, o `snapshot` da época nova sai antes.
+3. Por isso, todo estado que precisa sobreviver entre eventos **vive no anexo**: movimento, crédito de deslocamento, assento, *buckets*, marco de idempotência e chat recente. É atualizado a cada mudança, com no máximo 16 KB por conexão. O orçamento de bytes do anexo é testado.
 
 ### Concorrência
 - **Dentro de um evento,** validação e mutação acontecem sem `await`. Nada intercala.
@@ -194,9 +220,11 @@ Resumo da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md):
 | Entrada | Cliente | Servidor | Outros clientes |
 |---|---|---|---|
 | **Clique** | Envia `move.to`. Começa a andar na hora pelo caminho local, que é idêntico ao do servidor quando o estado coincide | Roda o A* da posição atual, que ele mesmo avalia; difunde `move{path, t0}` | Simulam o caminho desde `t0` |
-| **Teclado** | Prediz localmente. Envia `move.at` a 2 Hz em movimento, mais um na mudança de direção e outro ao parar | Valida velocidade e segmento. Aceita e difunde, ou devolve `move.reject{p}` ao autor | Interpolam com ~150–200 ms de atraso |
+| **Teclado** | Prediz localmente. Envia `move.key {d, p}` na mudança de direção, ao parar e a cada 1 s em linha reta (âncora) | Avalia a posição sob demanda; valida o segmento e o **orçamento de deslocamento**. Aceita, corta até o ponto alcançável ou recusa (`move.reject`) | Simulam a intenção a partir da âncora com o mesmo `moveWithCollision`, com ~100 ms de atraso para *jitter*; correções mescladas em 100–150 ms |
 
-**Por que não simular continuamente no servidor:** nenhum requisito do MVP precisa disso. Não há física, colisão entre avatares nem disputa por posição. O *tick* impediria a hibernação, ao custo de 83% da franquia de duração por sala por dia.
+**Orçamento de deslocamento:** crédito de distância que cresce a `1,1 × 3,2` tiles/s pelo relógio do servidor, com teto de 0,75 tile. Em qualquer intervalo `T`, a distância aceita é ≤ `0,75 + 3,52·T`, **independentemente da frequência de envio**. Fórmula, critérios de fluidez e testes negativos estão na [ADR-0004](adr/0004-movimento-orientado-a-eventos.md#orçamento-de-deslocamento-validação-de-velocidade).
+
+**Por que não simular continuamente no servidor:** nenhum requisito do MVP precisa disso. Não há física, colisão entre avatares nem disputa por posição. Um *tick* (timer) deixaria a sala não elegível à hibernação, com cobrança contínua: 83% da franquia de duração por sala por dia.
 
 ## 6. Dados (D1)
 
@@ -251,7 +279,7 @@ Todas as rotas exigem sessão, exceto as de autenticação. Métodos que alteram
 | Métrica | Alvo inicial | Como medir |
 |---|---|---|
 | Latência de repasse (cliente → sala → outro cliente), Brasil | p95 < 150 ms | Bots em staging com relógio sincronizado |
-| CPU por mensagem na sala | < 2 ms (o orçamento assume 10 ms de duração) | `performance.now()` no DO e Analytics |
+| CPU por mensagem na sala | < 2 ms (o orçamento assume 10 ms de duração) | Métricas de CPU e duração por invocação (Workers Observability/Analytics); no DO, o relógio não avança durante a execução |
 | Tempo do construtor (acordar) | < 5 ms | Log no staging |
 | Anexo por conexão | < 4 KB típico, < 16 KB máximo | Teste unitário com o pior caso |
 | *Snapshot* com 30 avatares | < 12 KB | Teste unitário |
