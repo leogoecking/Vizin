@@ -7,7 +7,7 @@ import { mint } from '../tools/net/mint-token.mjs';
 import { SUBPROTOCOL, TOKEN_PREFIX } from '../src/net/protocol';
 
 const SECRET = 'segredo-de-teste-com-mais-de-32-caracteres';
-const ORIGIN = 'https://vizin-staging.exemplo.workers.dev';
+const ORIGIN = 'https://colai.vizin.workers.dev';
 
 function env(over: Partial<Env> = {}) {
   const calls: Request[] = [];

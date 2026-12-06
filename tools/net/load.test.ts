@@ -3,7 +3,7 @@
 //   npm run net:load                                  # 10 bots × 15 min, local
 //   VZ_BOTS=30 VZ_MINUTES=15 npm run net:load         # 30 bots
 //   VZ_LAT=150 VZ_JITTER=50 npm run net:load          # latência injetada (ms, cada sentido)
-//   VZ_URL=wss://vizin-staging.<conta>.workers.dev/ws/room VZ_ORIGIN=https://vizin-staging.<conta>.workers.dev \
+//   VZ_URL=wss://colai.vizin.workers.dev/ws/room VZ_ORIGIN=https://colai.vizin.workers.dev \
 //     STAGING_ADMISSION_SECRET=... npm run net:load   # staging (segredo só no ambiente)
 //   Com 30 bots, a sala precisa de ROOM_CAPACITY=30 (local: automático; staging: --var ROOM_CAPACITY:30 no deploy).
 //

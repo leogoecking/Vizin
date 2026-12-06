@@ -31,7 +31,7 @@
   "env": {
     // Staging fechado: `npx wrangler deploy --env staging` (procedimento em docs/p1.0-multiplayer-poc.md).
     "staging": {
-      "name": "vizin-staging",
+      "name": "colai", // → https://colai.vizin.workers.dev
       "workers_dev": true,
       "preview_urls": false,
       "durable_objects": {

@@ -7,7 +7,7 @@ export interface AssetsFetcher { fetch(req: Request): Promise<Response> }
 export interface Env {
   ROOM: RoomNamespace;
   ASSETS: AssetsFetcher;
-  /** Origens permitidas, separadas por vírgula (ex.: "https://vizin-staging.<conta>.workers.dev"). */
+  /** Origens permitidas, separadas por vírgula (ex.: "https://outro.exemplo"; a origem do próprio Worker, https://colai.vizin.workers.dev, já é aceita). */
   ALLOWED_ORIGINS: string;
   /** Worker Secret (staging) ou .dev.vars (local). Nunca no código nem no wrangler.jsonc. */
   STAGING_ADMISSION_SECRET?: string;
