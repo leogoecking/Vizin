@@ -32,6 +32,8 @@ export interface Avatar {
    * desloca; quem o move escreve pos, dir e `moving`, e o mundo só cuida da animação.
    */
   external?: { moving: boolean };
+  /** Avatar de outro jogador (P1.1, N1): criado, movido e removido só pela camada de rede. */
+  remote?: boolean;
 }
 
 export const AVATAR_RADIUS = 0.25; // meia largura da caixa de colisão, em tiles
@@ -51,11 +53,42 @@ export class World {
     return a;
   }
 
+  // ---- avatares remotos (N1) ----
+  // A simulação (intenção/caminho com atraso e mescla de correções) vive em src/net/remote.ts;
+  // o mundo só guarda o estado desenhável e anima. Comandos locais (setIntent/moveTo) os recusam.
+
+  /** Cria (ou devolve) o avatar remoto `id`. Sem checagem de colisão: a posição é do servidor. */
+  upsertRemote(id: string, pos: Vec2, dir: Direction, look: AvatarLook): Avatar {
+    const cur = this.avatars.get(id);
+    if (cur) return cur;
+    const a: Avatar = { id, pos: { ...pos }, dir, state: 'idle', animTime: 0, intent: { x: 0, y: 0 }, path: [], look, external: { moving: false }, remote: true };
+    this.avatars.set(id, a);
+    return a;
+  }
+
+  /** Estado desenhado de um remoto neste quadro. */
+  setRemoteState(id: string, pos: Vec2, dir: Direction, moving: boolean): void {
+    const a = this.get(id);
+    a.pos = pos;
+    a.dir = dir;
+    a.external = { moving };
+  }
+
+  /** Aparência de um remoto mudou (já saneada). */
+  setLook(id: string, look: AvatarLook): void {
+    this.get(id).look = look;
+  }
+
+  removeAvatar(id: string): boolean {
+    return this.avatars.delete(id);
+  }
+
   // ---- comandos ----
 
   /** Teclado: "o último comando vence". Intenção não nula cancela o caminho do clique. */
   setIntent(id: string, v: Vec2): void {
     const a = this.get(id);
+    if (a.remote) return; // remoto: só a rede o move
     a.intent = { x: v.x, y: v.y };
     if (v.x !== 0 || v.y !== 0) a.path = [];
   }
@@ -63,6 +96,7 @@ export class World {
   /** Clique: calcula caminho e descarta a intenção do teclado. Retorna o caminho (ou null). */
   moveTo(id: string, tile: Vec2): Vec2[] | null {
     const a = this.get(id);
+    if (a.remote) return null; // remoto: só a rede o move
     const start = { x: Math.floor(a.pos.x), y: Math.floor(a.pos.y) };
     const path = findPathToNearest(this.map, start, tile);
     a.intent = { x: 0, y: 0 };

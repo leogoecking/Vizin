@@ -1,6 +1,6 @@
 // Adaptador em memória do RoomCore (testes e simulação). Imita o runtime: conexões com anexo,
 // close assíncrono que notifica a sala, marcos em "SQLite" (Map) e relógio injetado.
-import type { Attachment, Conn, Host, RoomCore } from './core';
+import type { Attachment, Conn, Host, ResumePoint, RoomCore } from './core';
 import { createRoom, lookTools } from './factory';
 
 export class MemoryConn implements Conn {
@@ -27,8 +27,10 @@ export class MemoryConn implements Conn {
 
 export class MemoryRoom {
   conns: MemoryConn[] = [];
-  marks = new Map<string, { lastQ: number; at: number }>();
+  marks = new Map<string, { lastQ: number; at: number; back: ResumePoint | null }>();
   core: RoomCore;
+  /** Linhas "gravadas" ao invalidar pontos de retomada (medição de custo). */
+  backClears = 0;
   /** Maior anexo visto (bytes JSON), para a medição. */
   maxAttachment = 0;
   constructor(public now: () => number, opts: { probes?: boolean; capacity?: number; seed?: number } = {}) {
@@ -44,8 +46,9 @@ export class MemoryRoom {
       now: () => this.now(),
       conns: () => this.conns.filter((c) => !c.closed),
       random: () => this.rand(),
-      saveMark: (user, cs, lastQ, at) => this.marks.set(`${user}|${cs}`, { lastQ, at }),
-      loadMark: (user, cs, since) => { const m = this.marks.get(`${user}|${cs}`); return m && m.at >= since ? m.lastQ : null; },
+      saveMark: (user, cs, lastQ, at, back) => this.marks.set(`${user}|${cs}`, { lastQ, at, back: back ? structuredClone(back) : null }),
+      clearBacks: (user) => { for (const [k, m] of this.marks) if (k.startsWith(`${user}|`) && m.back) { m.back = null; this.backClears++; } },
+      loadMark: (user, cs, since) => { const m = this.marks.get(`${user}|${cs}`); return m && m.at >= since ? { lastQ: m.lastQ, back: m.back } : null; },
       ...lookTools(),
     };
     return createRoom(host, { probes: opts.probes ?? true, capacity: opts.capacity });
@@ -71,6 +74,16 @@ export class MemoryRoom {
     if (c.closed) return;
     this.core.onMessage(c, text);
     this.maxAttachment = Math.max(this.maxAttachment, JSON.stringify(c.att).length);
+  }
+
+  /**
+   * Simula deploy/despejo sem *hook*: todas as conexões caem sem passar pelo `onClose` da sala
+   * (nada é gravado), a memória se perde; o "SQLite" (marcos) continua.
+   */
+  deploy(): void {
+    for (const c of this.conns) if (!c.closed) c.closed = { code: 1012, reason: 'deploy' };
+    this.conns = [];
+    this.core = this.build(this.opts, this.rand);
   }
 
   /** Cliente fechou (aba fechada, rede caiu). */

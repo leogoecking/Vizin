@@ -113,6 +113,8 @@ Detalhes e evidências em [p1.0-multiplayer-poc.md §5](p1.0-multiplayer-poc.md#
 | Agrupamento de comandos (revisão da movimentação, protocolo v2) | — | Mensagens/s por jogador **iguais** (±0,03) em 7 tipos de entrada; +2 a +55 B por mensagem agrupada (`move.key` 58 B; lote de 3 entradas 111 B; máximo de 8, 211 B) | SIMULAÇÃO | **Nenhum.** A franquia conta mensagens recebidas (20:1), não bytes; uma mensagem continua custando uma ficha do *bucket* `move` (3/s, rajada 6, inalterado). Difusão: igual em número de mensagens; a de um lote leva também os trechos intermediários (~60–90 B por trecho; saída de WebSocket não é cobrada) |
 | CPU de uma mensagem agrupada (pior caso: 8 entradas) | — | teclado p95 0,09 ms; 8 cliques (8 A*) p95 0,55 ms, máx. 1,3 ms (Node, só a lógica, sala com 30) | ESTIMATIVA | Abaixo de 10 ms por invocação com folga; duração cobrada continua na premissa conservadora de 10 ms/mensagem |
 
+| Troca de aparência (P1.1, revisada) | 6/min, rajada 2 (planejado) | `look` C→S 436 B e difusão 464 B por destinatário com a aparência das *golden files* (teto do validador: 1.200 B de aparência); 1 mensagem recebida por gravação. Teto do cliente oficial: 12/min (0,2/s, rajada 4); teto válido do servidor: 15/min (0,25/s, rajada 5). Saturação simulada por 10 min: 124 enviadas (12,4/min), 0 recusas | ESTIMATIVA + SIMULAÇÃO | **Desprezível no uso normal** (5 gravações por sessão: 59% → 59% das requisições de DO em 24 h com 25 jogadores). Saturação de todos por 24 h: 80% (oficial) e 86% (adulterado), dentro da franquia; a 1ª versão do PR passava dela (113% e 167%). Tabela em §3. Uso único do ponto de retomada: até 1 linha a mais por reconexão em ≤ 60 s (1,3% da franquia com 25 jogadores por 24 h) |
+
 O perfil de mensagens é o único número do `ASSUMPTIONS`/`PROFILES` alterado por medição. `secondsPerMsg`, `secondsPerWake` e `secondsPerConnection` **continuam premissas conservadoras** no encerramento da P1.0: o staging mostrou duração real muito abaixo delas, mas sem o recorte por rodada que permitiria substituí-las com segurança.
 
 **Encerramento da P1.0 (GO com ressalvas, [registro](p1.0-multiplayer-poc.md#7-recomendação-go-com-ressalvas)):**
@@ -241,6 +243,19 @@ O perfil de mensagens é o único número do `ASSUMPTIONS`/`PROFILES` alterado p
 | 30 | 43.200 | 2.160 | 2,2% | 59 | 0,5% |
 | 50 | 72.000 | 3.600 | 3,6% | 101 | 0,8% |
 | 100 | 144.000 | 7.200 | 7,2% | 202 | 1,6% |
+
+#### Troca de aparência (P1.1): 25 simultâneos, perfil medido (movimento) + trocas
+
+| Cenário | Trocas/min por jogador (antes → agora) | Msgs/min por jogador | DO req. 12 h | DO req. 24 h | DO GB-s 24 h | Máx. simultâneos 24 h (100%) |
+|---|---:|---:|---:|---:|---:|---:|
+| Sem trocas (base: perfil medido P1.0) | 0 | 31 | 29% | 59% | 12% | 42 |
+| Normal: 5 gravações por sessão de 40 min | 0,125 | 31,125 | 29% | 59% | 12% | 42 |
+| Editor em uso a sessão toda: 1 gravação/min | 1 | 32 | 30% | 60% | 13% | 41 |
+| Saturação do cliente oficial (todos gravando sem parar) | 30 → 12 | 43 | 40% | 80% (antes 113%) | 17% | 31 |
+| Teto do servidor (todos com cliente adulterado) | 60 → 15 | 46 | 43% | 86% (antes 167%) | 18% | 29 |
+
+Um único cliente adulterado no teto válido de `look` por 24 h: 1,1% das requisições de DO do dia (antes 4,3%).
+Uso único do ponto de retomada, 25 simultâneos por 24 h: até 1.250 linhas gravadas a mais (1,3% da franquia), contra 8.600 já modeladas.
 <!-- tabelas:fim -->
 
 ### Leitura dos resultados
@@ -293,9 +308,11 @@ Valores de partida, a revisar com as medições da P1.0 e da alpha.
 | Chat | 1 a cada 1,5 s; 20/min | 3 |
 | Emote | 1 a cada 2 s | 2 |
 | Interação com móvel | 2/s | 4 |
-| Troca de aparência | 6/min | 2 |
+| Troca de aparência | 6/min (planejado) · **15/min no servidor (P1.1)** | 2 (planejado) · **5** |
 | Total por conexão | 8/s | 16 |
 | Tamanho | 2 KB por mensagem; chat com até 200 caracteres | — |
+
+**Troca de aparência (P1.1, revisada antes do merge) — diverge do valor de partida, decisão do proprietário:** o servidor usa o *bucket* `look` de 0,25/s (15/min) com rajada 5 e o cliente oficial envia no máximo 0,2/s (12/min) com rajada 4, fundindo as trocas intermediárias (vence a última). Quatro gravações seguidas saem na hora, o que mantém o CA-11 (< 1 s) no uso real do editor; com 6/min e rajada 2, a terceira gravação seguida esperaria até 10 s. A 1ª versão do PR usava 1/s e 0,5/s, folga sem ganho para o CA-11 e que, na saturação, passava da franquia diária (tabela "Troca de aparência" na §3). Recusa por ficha (`rate_limited`) não trava o cliente: ele reenvia a mais nova com espera de 1, 2, 4 e 8 s e estaciona na 5ª falha seguida. Voltar a 6/min é trocar `LIMITS.look` e `LOOK_RATE`/`LOOK_BURST`; o teste do orçamento confere que o modelo usa os mesmos números do código.
 
 **Lado do cliente (hardening P1.0, pós-staging):** o cliente oficial envia movimento a no máximo **2,5/s, rajada 5**, abaixo do *bucket* acima, com 1 ficha reservada para parar e reancorar. Intenções intermediárias são consolidadas (vale a mais recente). Isso não muda o modelo de consumo: a taxa de movimento só cai em relação a um cliente sem controle, e o jogo normal (perfis Calmo, Típico e Intenso; ~75 msg/min no teclado contínuo) nunca chega ao limite. Os limites do servidor continuam os mesmos.
 

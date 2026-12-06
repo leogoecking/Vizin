@@ -14,11 +14,11 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 
 | # | Problema | Evidência no código | Impacto com rede | Classe | Fase |
 |---|---|---|---|---|---|
-| **R1** | Uma interação pendente não é cancelada explicitamente quando o destino muda | `RoomUI.pending` (`src/ui/room-ui.ts`) só é limpo ao chegar ou num novo clique em móvel. Clicar no chão ou andar pelo teclado mantém a pendência. A ação só não dispara por acaso: a checagem do tile de acesso ao parar | Viraria um pedido `sit`/`interact` enviado ao servidor fora de hora | **A** | P1.1 |
-| **R2** | Interações pendentes são processadas com o editor aberto | Em `RoomUI.update` o bloco `if (this.pending && …)` roda antes de qualquer checagem de `paused`. Se o avatar chegar ao destino com o editor aberto, `perform()` dispara (vira o avatar e mostra o *toast*) | Ação enviada sem a pessoa ver | **A** | P1.1 |
-| **R3** | HUD de depuração na experiência padrão | `src/main.ts` monta o `#hud` com fps, p95, zoom, luz e atalhos de depuração (L/N/K/B/P/H) sempre visíveis, via `innerHTML` | Polui a experiência; `innerHTML` é um caminho de XSS se algum dado de rede entrar | **A** | P1.1 (HUD de depuração só com `?debug=1`; HUD do jogador com `textContent`) |
+| **R1** | Uma interação pendente não é cancelada explicitamente quando o destino muda | `RoomUI.pending` (`src/ui/room-ui.ts`) só é limpo ao chegar ou num novo clique em móvel. Clicar no chão ou andar pelo teclado mantém a pendência. A ação só não dispara por acaso: a checagem do tile de acesso ao parar | Viraria um pedido `sit`/`interact` enviado ao servidor fora de hora | **A** | P1.1 — **Resolvida na P1.1** ([registro](p1.1-sincronizacao-avatares.md#3-interações-r1-r2-n1-n4)): `PendingInteraction` cancela ao clicar no chão, andar pelo teclado ou escolher outro móvel |
+| **R2** | Interações pendentes são processadas com o editor aberto | Em `RoomUI.update` o bloco `if (this.pending && …)` roda antes de qualquer checagem de `paused`. Se o avatar chegar ao destino com o editor aberto, `perform()` dispara (vira o avatar e mostra o *toast*) | Ação enviada sem a pessoa ver | **A** | P1.1 — **Resolvida na P1.1:** com a interface pausada (editor), a pendência é cancelada e nunca executa, nem depois de fechar |
+| **R3** | HUD de depuração na experiência padrão | `src/main.ts` monta o `#hud` com fps, p95, zoom, luz e atalhos de depuração (L/N/K/B/P/H) sempre visíveis, via `innerHTML` | Polui a experiência; `innerHTML` é um caminho de XSS se algum dado de rede entrar | **A** | P1.1 — **Resolvida na P1.1:** HUD técnico e atalhos só com `?debug=1`; HUD do jogador, avisos e erros montados com `textContent` (sem `innerHTML` de dados) |
 | **R4** | Legibilidade e zoom em telas menores | Zoom só inteiro (D10). Em 1280×720 A Resenha cai para 1× (D16) | Com chat, nomes e balões, 1× fica pequeno em notebooks | **M** | P1.8 (avaliar zoom 1,5× com *pixel snapping* nos avatares ou *layout* de interface compacto; medir com usuários da alpha) |
-| **R5** | Avatares de teste (NPCs) e parâmetros de depuração na URL padrão | `?npcs=`, `?scene=compare`, atalhos históricos | Confunde com jogadores reais | **A** | P1.1 (NPCs só em `?debug=1` ou na sala de teste) |
+| **R5** | Avatares de teste (NPCs) e parâmetros de depuração na URL padrão | `?npcs=`, `?scene=compare`, atalhos históricos | Confunde com jogadores reais | **A** | P1.1 — **Resolvida na P1.1:** NPCs só com `?debug=1` ou em `?room=test`; `scene`, `body`, `ambient` só com `?debug=1` |
 
 ## Dívidas das fases anteriores (D1–D22)
 
@@ -35,7 +35,7 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 | D10 | Zoom só inteiro | M | P1.8 | Ver R4 |
 | D11 | Modo legibilidade ilumina o avatar por inteiro | P | — | Avaliar com a arte final |
 | D12 | Troca de paleta em CPU: uma textura por combinação | P | P1.8 (medir) | 30 avatares ≈ 30–60 texturas. Migrar para LUT se a medição mostrar VRAM alta |
-| D13 | Camada de entrada (DOM) sem teste automatizado | **A** | P1.1 | O *harness* E2E multi-cliente passa a cobrir teclado e clique |
+| ~~D13~~ | Camada de entrada (DOM) sem teste automatizado | — | P1.1 | **Resolvida na P1.1:** `tests/input.test.ts` (12 testes do `InputController` com eventos sintéticos, no CI) e E2E com teclado e clique reais (`npm run net:e2e`) |
 | D14 | Arte final dos itens piloto | M | P1.9 | Polimento antes do público |
 | D15 | Cache de texturas do avatar sem limite | M | P1.8 | Com pessoas reais trocando de cor em sessões longas, cresce. Contagem de referências + `destroy()` |
 | D16 | Em 1280×720, A Resenha cai para 1× | M | P1.8 | Ver R4 |
@@ -50,17 +50,17 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 
 | # | Dívida | Classe | Fase |
 |---|---|---|---|
-| N1 | `World` sem modo de avatar remoto (interpolado) — lacuna L3. **Parcial na P1.0:** `Avatar.external` (posição vinda da rede, só animação local) | **A** | P1.1 |
+| N1 | `World` sem modo de avatar remoto (interpolado) — lacuna L3. **Parcial na P1.0:** `Avatar.external` (posição vinda da rede, só animação local). **Resolvida na P1.1:** `Avatar.remote`, `World.upsertRemote/setRemoteState/setLook/removeAvatar`; a lógica local (`setIntent`, `moveTo`) ignora remotos; `WorldSync` liga sessão e mundo | **A** | P1.1 |
 | N2 | Avaliação de movimento sob demanda, validação de segmento e orçamento de deslocamento (`src/core/motion.ts`) — lacuna L2. **Resolvida na P1.0** ([registro](p1.0-multiplayer-poc.md)) | **A** | P1.0 |
 | N3 | Teste de arquitetura estendido a `src/net` e `server/` — lacuna L8. **Resolvida na P1.0** (`tests/architecture.test.ts`) | **A** | P1.0 |
-| N4 | Ações da `RoomUI` passam a ser pedidos com confirmação do servidor — lacuna L4 | **A** | P1.5 (sentar), P1.1 (encaminhamento) |
+| N4 | Ações da `RoomUI` passam a ser pedidos com confirmação do servidor — lacuna L4. **Encaminhamento feito na P1.1:** `RoomUI` executa via `InteractionPort`; no multiplayer o porto é `Multiplayer.requestInteraction` (hoje aplica localmente e conta; a P1.5 troca por pedido ao servidor) | **A** | P1.5 (sentar), ~~P1.1 (encaminhamento)~~ |
 
 ## Resumo por fase
 
 | Fase | Dívidas |
 |---|---|
 | P1.0 | N2, N3 |
-| P1.1 | R1, R2, R3, R5, D13, N1, N4 (encaminhamento) |
+| P1.1 | ~~R1, R2, R3, R5, D13, N1, N4 (encaminhamento)~~ — resolvidas ([registro](p1.1-sincronizacao-avatares.md)) |
 | P1.2 | D22 |
 | P1.5 | D4, D18, N4 |
 | P1.6 | D3 |

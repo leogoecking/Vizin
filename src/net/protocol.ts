@@ -74,7 +74,12 @@ export type ClientMsg =
   | { t: 'resync' }
   | { t: 'move.to'; to: P2; /** posição de partida do cliente (validada como âncora) */ p?: P2; c?: number; a?: number; h?: HistEntry[] }
   | { t: 'move.key'; d: number; p: P2; c?: number; a?: number; h?: HistEntry[] }
-  | { t: 'probe'; q: number };
+  | { t: 'probe'; q: number }
+  /**
+   * P1.1: aparência nova (saneada no servidor com `sanitizeLook`). `q` = idempotência por `cs`
+   * (ADR-0005): `q ≤ lastQ` é duplicada e só é confirmada de novo, sem efeito.
+   */
+  | { t: 'look'; look: unknown; q: number };
 
 /**
  * Entrada anterior ainda não enviada (v2), da mais antiga para a mais nova: [há quantos ms antes
@@ -96,12 +101,18 @@ export type ServerMsg =
    */
   | { t: 'move'; ep: string; rs: number; id: string; dir: AvatarWire['dir']; m: MotionWire; h?: MotionWire[] }
   | { t: 'move.reject'; m: MotionWire; dir: AvatarWire['dir']; cut: boolean; reason?: string }
+  /** P1.1: aparência de um avatar mudou (estado, sequenciado; já saneada). */
+  | { t: 'look'; ep: string; rs: number; id: string; look: unknown }
   | { t: 'ack'; q: number }
   | { t: 'error'; code: string; q?: number; /** tipo da mensagem que causou o erro */ re?: string }
   | { t: 'notice'; code: string; text?: string };
 
-export type StateMsg = Extract<ServerMsg, { t: 'join' | 'leave' | 'move' }>;
-export const isStateMsg = (m: ServerMsg): m is StateMsg => m.t === 'join' || m.t === 'leave' || m.t === 'move';
+export type StateMsg = Extract<ServerMsg, { t: 'join' | 'leave' | 'move' | 'look' }>;
+export const isStateMsg = (m: ServerMsg): m is StateMsg => m.t === 'join' || m.t === 'leave' || m.t === 'move' || m.t === 'look';
+/** Tamanho máximo do JSON de uma aparência (a do catálogo atual tem ~300 B). */
+export const MAX_LOOK_JSON = 1200;
+/** Forma de aparência aceita no fio (objeto, JSON ≤ MAX_LOOK_JSON). O conteúdo é saneado no servidor. */
+export const lookFits = (look: unknown): boolean => isObj(look) && JSON.stringify(look).length <= MAX_LOOK_JSON;
 
 // ---- conversão de movimento ----
 
@@ -170,7 +181,7 @@ export function parseClient(text: string): Parsed<ClientMsg> {
       if (!onlyKeys(o, ['t', 'proto', 'build', 'catalog', 'cs', 'look', 'resume'])) return bad();
       if (!int(o.proto, 0, 1e6) || !str(o.build, 40) || !str(o.catalog, 40) || !str(o.cs, 32, CS)) return bad();
       if (o.resume !== undefined && typeof o.resume !== 'boolean') return bad();
-      if (o.look !== undefined && (!isObj(o.look) || JSON.stringify(o.look).length > 1200)) return bad();
+      if (o.look !== undefined && !lookFits(o.look)) return bad();
       return { ok: true, msg: o as ClientMsg };
     case 'time':
       if (!onlyKeys(o, ['t', 'c']) || !fin(o.c, 0, 1e14)) return bad();
@@ -186,6 +197,9 @@ export function parseClient(text: string): Parsed<ClientMsg> {
       return { ok: true, msg: o as ClientMsg };
     case 'probe':
       if (!onlyKeys(o, ['t', 'q']) || !int(o.q, 1, 2 ** 31)) return bad();
+      return { ok: true, msg: o as ClientMsg };
+    case 'look':
+      if (!onlyKeys(o, ['t', 'look', 'q']) || !int(o.q, 1, 2 ** 31) || !lookFits(o.look)) return bad();
       return { ok: true, msg: o as ClientMsg };
     default:
       return bad('unknown_type');
@@ -218,6 +232,7 @@ export function parseServer(text: string): Parsed<ServerMsg> {
     case 'leave': return ok(seq() && str(o.id, 64));
     case 'move': return ok(seq() && str(o.id, 64) && DIRS.has(o.dir as string) && motionOk(o.m) && (o.h === undefined || (Array.isArray(o.h) && o.h.length >= 1 && o.h.length <= MAX_BATCH - 1 && o.h.every(motionOk))));
     case 'move.reject': return ok(motionOk(o.m) && DIRS.has(o.dir as string) && typeof o.cut === 'boolean');
+    case 'look': return ok(seq() && str(o.id, 64) && isObj(o.look) && JSON.stringify(o.look).length <= MAX_LOOK_JSON);
     case 'ack': return ok(int(o.q, 0, 2 ** 31));
     case 'error': return ok(str(o.code, 40));
     case 'notice': return ok(str(o.code, 40));

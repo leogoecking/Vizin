@@ -6,8 +6,17 @@
 import { DurableObject } from 'cloudflare:workers';
 import { PING, PONG, SUBPROTOCOL, CLOSE } from '../../../src/net/protocol';
 import type { Env } from '../env';
-import { MARK_RETENTION_MS, type Attachment, type Conn, type Host, type RoomCore } from './core';
+import { MARK_RETENTION_MS, type Attachment, type Conn, type Host, type ResumePoint, type RoomCore } from './core';
 import { createRoom, lookTools, roomCapacity } from './factory';
+
+const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** Ponto de retomada gravado por nós mesmos; ainda assim, forma conferida (registro corrompido = spawn). */
+function parseBack(text: string): ResumePoint | null {
+  try {
+    const b = JSON.parse(text) as ResumePoint;
+    return fin(b?.p?.x) && fin(b.p.y) && fin(b.at) && fin(b.credit?.value) && fin(b.credit.at) ? b : null;
+  } catch { return null; }
+}
 
 export class RoomDO extends DurableObject<Env> {
   private readonly core: RoomCore;
@@ -25,18 +34,24 @@ export class RoomDO extends DurableObject<Env> {
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS marks (
       user TEXT NOT NULL, cs TEXT NOT NULL, last_q INTEGER NOT NULL, closed_at INTEGER NOT NULL,
       PRIMARY KEY (user, cs))`);
+    // P1.1: ponto de retomada no mesmo registro (sem escrita extra); migra tabelas da P1.0
+    if (!ctx.storage.sql.exec<{ name: string }>('PRAGMA table_info(marks)').toArray().some((c) => c.name === 'back')) {
+      ctx.storage.sql.exec('ALTER TABLE marks ADD COLUMN back TEXT');
+    }
     const host: Host = {
       now: () => Date.now(),
       conns: () => ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => this.conn(ws)),
       random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32,
-      saveMark: (user, cs, lastQ, at) => {
+      saveMark: (user, cs, lastQ, at, back) => {
         // 1 linha escrita por desconexão; limpeza das expiradas no mesmo comando de escrita
         ctx.storage.sql.exec('DELETE FROM marks WHERE closed_at < ?', at - MARK_RETENTION_MS);
-        ctx.storage.sql.exec('INSERT OR REPLACE INTO marks (user, cs, last_q, closed_at) VALUES (?, ?, ?, ?)', user, cs, lastQ, at);
+        ctx.storage.sql.exec('INSERT OR REPLACE INTO marks (user, cs, last_q, closed_at, back) VALUES (?, ?, ?, ?, ?)', user, cs, lastQ, at, back ? JSON.stringify(back) : null);
       },
+      // uso único do ponto de retomada; só grava se houver ponto (uma linha, na reconexão em ≤ 60 s)
+      clearBacks: (user) => { ctx.storage.sql.exec('UPDATE marks SET back = NULL WHERE user = ? AND back IS NOT NULL', user); },
       loadMark: (user, cs, since) => {
-        const row = ctx.storage.sql.exec<{ last_q: number }>('SELECT last_q FROM marks WHERE user = ? AND cs = ? AND closed_at >= ?', user, cs, since).toArray()[0];
-        return row ? row.last_q : null;
+        const row = ctx.storage.sql.exec<{ last_q: number; back: string | null }>('SELECT last_q, back FROM marks WHERE user = ? AND cs = ? AND closed_at >= ?', user, cs, since).toArray()[0];
+        return row ? { lastQ: row.last_q, back: row.back ? parseBack(row.back) : null } : null;
       },
       ...lookTools(),
       log: (event, data) => console.log(JSON.stringify({ event, ...data })),

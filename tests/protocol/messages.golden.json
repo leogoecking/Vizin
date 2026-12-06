@@ -1,0 +1,27 @@
+{
+  "C→S": {
+    "hello": "{\"t\":\"hello\",\"proto\":2,\"build\":\"b1\",\"catalog\":\"abcd1234\",\"cs\":\"csxxxxxxxxxxxxxx\",\"look\":{\"body\":\"urban\",\"skin\":\"#D9A07A\",\"hairColor\":\"#1E1612\",\"expression\":\"happy\",\"items\":{\"hair\":{\"id\":\"hair.short\",\"colors\":{}},\"top\":{\"id\":\"top.hoodie\",\"colors\":{\"primary\":\"#594237\",\"secondary\":\"#252B35\"}},\"bottom\":{\"id\":\"bottom.jeans\",\"colors\":{}},\"shoes\":{\"id\":\"shoes.sneakers\",\"colors\":{\"primary\":\"#3A3F4B\",\"secondary\":\"#252B35\"}},\"head\":{\"id\":\"head.cap\",\"colors\":{\"primary\":\"#B6EF99\",\"secondary\":\"#B6EF99\"}}}},\"resume\":false}",
+    "time": "{\"t\":\"time\",\"c\":1234.5}",
+    "resync": "{\"t\":\"resync\"}",
+    "move.to": "{\"t\":\"move.to\",\"to\":[5,8],\"p\":[3.5,8.5],\"c\":2000}",
+    "move.to (lote v2)": "{\"t\":\"move.to\",\"to\":[5,8],\"p\":[3.5,8.5],\"c\":2000,\"a\":20,\"h\":[[300,3.4,8.5,2],[120,3.45,8.5,6,9]]}",
+    "move.key": "{\"t\":\"move.key\",\"d\":2,\"p\":[3.5,8.5],\"c\":2000}",
+    "move.key (lote v2)": "{\"t\":\"move.key\",\"d\":0,\"p\":[3.6,8.5],\"c\":2000,\"h\":[[200,3.5,8.5,2]]}",
+    "probe": "{\"t\":\"probe\",\"q\":1}",
+    "look": "{\"t\":\"look\",\"look\":{\"body\":\"urban\",\"skin\":\"#D9A07A\",\"hairColor\":\"#1E1612\",\"expression\":\"happy\",\"items\":{\"hair\":{\"id\":\"hair.short\",\"colors\":{}},\"top\":{\"id\":\"top.hoodie\",\"colors\":{\"primary\":\"#594237\",\"secondary\":\"#252B35\"}},\"bottom\":{\"id\":\"bottom.jeans\",\"colors\":{}},\"shoes\":{\"id\":\"shoes.sneakers\",\"colors\":{\"primary\":\"#3A3F4B\",\"secondary\":\"#252B35\"}},\"head\":{\"id\":\"head.cap\",\"colors\":{\"primary\":\"#B6EF99\",\"secondary\":\"#B6EF99\"}}}},\"q\":2}"
+  },
+  "S→C": {
+    "welcome": "{\"t\":\"welcome\",\"you\":\"ana\",\"ep\":\"0a1b2c3d\",\"rs\":4,\"now\":5000,\"lastQ\":null,\"room\":{\"id\":\"a-resenha\",\"version\":1},\"avatars\":[{\"id\":\"ana\",\"name\":\"ana\",\"look\":{\"body\":\"urban\",\"skin\":\"#D9A07A\",\"hairColor\":\"#1E1612\",\"expression\":\"happy\",\"items\":{\"hair\":{\"id\":\"hair.short\",\"colors\":{}},\"top\":{\"id\":\"top.hoodie\",\"colors\":{\"primary\":\"#594237\",\"secondary\":\"#252B35\"}},\"bottom\":{\"id\":\"bottom.jeans\",\"colors\":{}},\"shoes\":{\"id\":\"shoes.sneakers\",\"colors\":{\"primary\":\"#3A3F4B\",\"secondary\":\"#252B35\"}},\"head\":{\"id\":\"head.cap\",\"colors\":{\"primary\":\"#B6EF99\",\"secondary\":\"#B6EF99\"}}}},\"dir\":\"SE\",\"m\":{\"k\":\"k\",\"p\":[3.5,8.5],\"t0\":1000,\"d\":2}}],\"cap\":25}",
+    "time": "{\"t\":\"time\",\"c\":1234.5,\"s\":99999}",
+    "snapshot": "{\"t\":\"snapshot\",\"ep\":\"0a1b2c3d\",\"rs\":0,\"avatars\":[{\"id\":\"ana\",\"name\":\"ana\",\"look\":{\"body\":\"urban\",\"skin\":\"#D9A07A\",\"hairColor\":\"#1E1612\",\"expression\":\"happy\",\"items\":{\"hair\":{\"id\":\"hair.short\",\"colors\":{}},\"top\":{\"id\":\"top.hoodie\",\"colors\":{\"primary\":\"#594237\",\"secondary\":\"#252B35\"}},\"bottom\":{\"id\":\"bottom.jeans\",\"colors\":{}},\"shoes\":{\"id\":\"shoes.sneakers\",\"colors\":{\"primary\":\"#3A3F4B\",\"secondary\":\"#252B35\"}},\"head\":{\"id\":\"head.cap\",\"colors\":{\"primary\":\"#B6EF99\",\"secondary\":\"#B6EF99\"}}}},\"dir\":\"SE\",\"m\":{\"k\":\"k\",\"p\":[3.5,8.5],\"t0\":1000,\"d\":2}}]}",
+    "join": "{\"t\":\"join\",\"ep\":\"0a1b2c3d\",\"rs\":5,\"avatar\":{\"id\":\"ana\",\"name\":\"ana\",\"look\":{\"body\":\"urban\",\"skin\":\"#D9A07A\",\"hairColor\":\"#1E1612\",\"expression\":\"happy\",\"items\":{\"hair\":{\"id\":\"hair.short\",\"colors\":{}},\"top\":{\"id\":\"top.hoodie\",\"colors\":{\"primary\":\"#594237\",\"secondary\":\"#252B35\"}},\"bottom\":{\"id\":\"bottom.jeans\",\"colors\":{}},\"shoes\":{\"id\":\"shoes.sneakers\",\"colors\":{\"primary\":\"#3A3F4B\",\"secondary\":\"#252B35\"}},\"head\":{\"id\":\"head.cap\",\"colors\":{\"primary\":\"#B6EF99\",\"secondary\":\"#B6EF99\"}}}},\"dir\":\"SE\",\"m\":{\"k\":\"k\",\"p\":[3.5,8.5],\"t0\":1000,\"d\":2}}}",
+    "leave": "{\"t\":\"leave\",\"ep\":\"0a1b2c3d\",\"rs\":6,\"id\":\"ana\"}",
+    "move": "{\"t\":\"move\",\"ep\":\"0a1b2c3d\",\"rs\":7,\"id\":\"ana\",\"dir\":\"SE\",\"m\":{\"k\":\"k\",\"p\":[3.5,8.5],\"t0\":1000,\"d\":2,\"ts\":990}}",
+    "move (lote v2)": "{\"t\":\"move\",\"ep\":\"0a1b2c3d\",\"rs\":8,\"id\":\"ana\",\"dir\":\"SE\",\"m\":{\"k\":\"i\",\"p\":[3.6,8.5],\"t0\":1100,\"ts\":1080,\"a\":40},\"h\":[{\"k\":\"k\",\"p\":[3.5,8.5],\"t0\":1000,\"d\":2,\"ts\":980}]}",
+    "move.reject": "{\"t\":\"move.reject\",\"m\":{\"k\":\"k\",\"p\":[3.5,8.5],\"t0\":1000,\"d\":2},\"dir\":\"SE\",\"cut\":true,\"reason\":\"credit\"}",
+    "look": "{\"t\":\"look\",\"ep\":\"0a1b2c3d\",\"rs\":9,\"id\":\"ana\",\"look\":{\"body\":\"urban\",\"skin\":\"#D9A07A\",\"hairColor\":\"#1E1612\",\"expression\":\"happy\",\"items\":{\"hair\":{\"id\":\"hair.short\",\"colors\":{}},\"top\":{\"id\":\"top.hoodie\",\"colors\":{\"primary\":\"#594237\",\"secondary\":\"#252B35\"}},\"bottom\":{\"id\":\"bottom.jeans\",\"colors\":{}},\"shoes\":{\"id\":\"shoes.sneakers\",\"colors\":{\"primary\":\"#3A3F4B\",\"secondary\":\"#252B35\"}},\"head\":{\"id\":\"head.cap\",\"colors\":{\"primary\":\"#B6EF99\",\"secondary\":\"#B6EF99\"}}}}}",
+    "ack": "{\"t\":\"ack\",\"q\":2}",
+    "error": "{\"t\":\"error\",\"code\":\"rate_limited\",\"re\":\"look\"}",
+    "notice": "{\"t\":\"notice\",\"code\":\"budget\"}"
+  }
+}

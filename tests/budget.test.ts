@@ -3,7 +3,9 @@
 // arquitetura precisam continuar valendo se alguém mudar uma premissa.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { alwaysOnGbSeconds, ASSUMPTIONS, estimate, FREE, NOT_MODELED, PROFILES, report, shares } from '../tools/budget/model';
+import { alwaysOnGbSeconds, ASSUMPTIONS, estimate, FREE, LOOK_LIMITS, lookScenarios, NOT_MODELED, PROFILES, report, shares, withLook } from '../tools/budget/model';
+import { LIMITS } from '../server/src/room/core';
+import { LOOK_BURST, LOOK_RATE } from '../src/net/session';
 
 const calm = PROFILES.find((p) => p.id === 'calmo')!;
 const typical = PROFILES.find((p) => p.id === 'tipico')!;
@@ -72,5 +74,20 @@ describe('orçamento de infraestrutura', () => {
   it('o documento lista o que o modelo não cobre', () => {
     expect(NOT_MODELED.length).toBeGreaterThan(0);
     expect(doc).toContain('Custos modelados e não modelados');
+  });
+
+  it('P1.1: os tetos de aparência do modelo são os do código (cliente ≤ servidor)', () => {
+    expect(LOOK_LIMITS.agora.clientPerMin).toBeCloseTo(LOOK_RATE * 60);
+    expect(LOOK_LIMITS.agora.serverPerMin).toBeCloseTo(LIMITS.look.rate * 60);
+    expect(LOOK_RATE).toBeLessThan(LIMITS.look.rate);
+    expect(LOOK_BURST).toBeLessThan(LIMITS.look.burst);
+  });
+
+  it('P1.1: troca de aparência normal não muda o consumo; até a saturação de 25 jogadores por 24 h cabe na franquia', () => {
+    const base = Math.max(...Object.values(shares(withLook(25, 24, 0))));
+    const [, normal, , client, server] = lookScenarios(LOOK_LIMITS.agora).map((sc) => Math.max(...Object.values(shares(withLook(25, 24, sc.perMin)))));
+    expect(normal - base).toBeLessThan(0.005);
+    expect(client).toBeLessThan(1);
+    expect(server).toBeLessThan(1);
   });
 });

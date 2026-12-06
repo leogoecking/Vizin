@@ -1,0 +1,84 @@
+{
+  "kind": "SIMULAÇÃO (tempo virtual; RoomCore real + NetSession + WorldSync; 8 trocas por enlace, 1 a cada 3 s; amostragem a 60 Hz)",
+  "links": {
+    "30±10 ms": {
+      "latencyMs": [
+        84,
+        51,
+        84,
+        84,
+        68,
+        68,
+        68,
+        68
+      ],
+      "maxMs": 84,
+      "stats": {
+        "sent": 8,
+        "acked": 8,
+        "coalesced": 0,
+        "resent": 0,
+        "maxAckMs": 71,
+        "limited": 0,
+        "timeouts": 0,
+        "rejected": 0,
+        "parked": 0
+      }
+    },
+    "100±30 ms": {
+      "latencyMs": [
+        201,
+        168,
+        234,
+        251,
+        184,
+        201,
+        184,
+        218
+      ],
+      "maxMs": 251,
+      "stats": {
+        "sent": 8,
+        "acked": 8,
+        "coalesced": 0,
+        "resent": 0,
+        "maxAckMs": 233,
+        "limited": 0,
+        "timeouts": 0,
+        "rejected": 0,
+        "parked": 0
+      }
+    },
+    "200±60 ms": {
+      "latencyMs": [
+        401,
+        318,
+        468,
+        484,
+        351,
+        384,
+        351,
+        434
+      ],
+      "maxMs": 484,
+      "stats": {
+        "sent": 8,
+        "acked": 8,
+        "coalesced": 0,
+        "resent": 0,
+        "maxAckMs": 467,
+        "limited": 0,
+        "timeouts": 0,
+        "rejected": 0,
+        "parked": 0
+      }
+    },
+    "saturação 10 min": {
+      "gravações": 1200,
+      "enviadas": 124,
+      "porMinuto": 12.4,
+      "fundidas": 1076,
+      "recusas": 0
+    }
+  }
+}

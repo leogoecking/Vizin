@@ -1,0 +1,15 @@
+{
+  "sem tipo": "bad_envelope",
+  "tipo desconhecido": "unknown_type",
+  "hello com campo extra": "bad_fields",
+  "hello com cs fora do formato": "bad_fields",
+  "move.key com direção 9": "bad_fields",
+  "move.key com posição infinita": "bad_fields",
+  "lote além da janela": "bad_fields",
+  "look sem q": "bad_fields",
+  "look não objeto": "bad_fields",
+  "look gigante": "bad_fields",
+  "probe q 0": "bad_fields",
+  "grande demais (> 2 KB)": "too_large",
+  "JSON quebrado": "bad_json"
+}

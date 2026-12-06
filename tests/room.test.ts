@@ -129,6 +129,30 @@ describe('duplicatas e reconexão', () => {
     expect(a3.last('welcome')!.avatars[0].m.p).toEqual(p0);
   });
 
+  it('CA-09 (P1.1): objeto hiberna durante a queda; a retomada vem do marco e o avatar volta ao mesmo ponto', () => {
+    const { room, advance } = setup();
+    const obs = new Client(room, 'obs'); obs.hello(); // sala segue viva, mas ociosa (o ping não acorda o objeto)
+    const a = new Client(room, 'ana'); a.hello();
+    const p0 = a.last('welcome')!.avatars.find((x) => x.id === 'ana')!.m.p;
+    a.send({ t: 'move.key', d: keyCode(1, 0), p: p0 });
+    advance(700);
+    a.send({ t: 'move.key', d: KEY_NONE, p: p0 });
+    advance(1000);
+    room.clientClose(a.conn);
+    const left = room.marks.get('ana|cs-ana-0001')!.back!.p;
+    expect(left.x).toBeGreaterThan(p0[0] + 1);
+    advance(5_000);
+    room.hibernate(); // memória de retomada perdida
+    advance(15_000);
+    const a2 = new Client(room, 'ana'); a2.hello({ resume: true });
+    expect(a2.last('welcome')!.avatars.find((x) => x.id === 'ana')!.m.p).toEqual([left.x, left.y]);
+    // outra página (cs nova) não herda o ponto: entra pelo spawn
+    room.clientClose(a2.conn);
+    room.hibernate();
+    const a3 = new Client(room, 'ana'); a3.hello({ resume: true, cs: 'cs-ana-outra-pag' });
+    expect(a3.last('welcome')!.avatars.find((x) => x.id === 'ana')!.m.p).toEqual(p0);
+  });
+
   it('o cliente nunca escolhe a posição de entrada', () => {
     const { room } = setup();
     const a = new Client(room, 'ana');
@@ -497,5 +521,92 @@ describe('testes negativos (segurança)', () => {
     // não existe campo de alvo no protocolo: tentar especificar outro id é campo extra
     a.send(JSON.stringify({ t: 'move.to', to: [6, 8], id: 'bia' }));
     expect(a.last('error')!.code).toBe('bad_fields');
+  });
+});
+
+// ---------- P1.1 (revisão): segurança do ponto de retomada gravado ----------
+describe('retomada: ponto gravado não pode ser reaproveitado', () => {
+  const SPAWN = (() => { const s = scene.spawn(); return [s.tile[0] + 0.5, s.tile[1] + 0.5]; })();
+  const posOf = (c: Client) => c.last('welcome')!.avatars.find((x) => x.id === c.id)!.m.p;
+  /** anda pelo teclado `ms` e para; devolve a posição autoritativa ao parar */
+  function walk(c: Client, advance: (ms: number) => void, d: number, ms: number): [number, number] {
+    const p = c.last('move')?.m.p ?? posOf(c);
+    c.send({ t: 'move.key', d, p: p as [number, number] });
+    advance(ms);
+    c.send({ t: 'move.key', d: KEY_NONE, p: p as [number, number] });
+    const m = c.last('move')!; // parada: movimento ocioso na posição autoritativa
+    expect(m.m.k).toBe('i');
+    return [m.m.p[0], m.m.p[1]];
+  }
+  /** Invariante do orçamento (ADR-0004): da última posição conhecida até a retomada, em T segundos. */
+  function withinBudget(from: number[], to: number[], seconds: number): boolean {
+    if (to[0] === SPAWN[0] && to[1] === SPAWN[1]) return true; // entrada pelo spawn: posição do servidor
+    return Math.hypot(to[0] - from[0], to[1] - from[1]) <= 0.75 + 3.52 * seconds + 1e-9;
+  }
+
+  it('várias páginas (cs) da mesma pessoa + hibernação: o ponto de uma página antiga não volta', () => {
+    const { room, advance } = setup();
+    new Client(room, 'obs').hello();
+    const a1 = new Client(room, 'ana'); a1.hello({ cs: 'cs-pagina-1' });
+    walk(a1, advance, keyCode(1, 0), 1200);
+    advance(500);
+    room.clientClose(a1.conn);
+    const x = room.marks.get('ana|cs-pagina-1')!.back!.p;
+    advance(100);
+    const a2 = new Client(room, 'ana'); a2.hello({ cs: 'cs-pagina-2', resume: true });
+    walk(a2, advance, keyCode(-1, 0), 1200);
+    advance(500);
+    room.clientClose(a2.conn);
+    const y = room.marks.get('ana|cs-pagina-2')!.back!.p;
+    expect(Math.hypot(x.x - y.x, x.y - y.y)).toBeGreaterThan(2); // pontos bem distintos
+    advance(100);
+    room.hibernate();
+    const a3 = new Client(room, 'ana'); a3.hello({ cs: 'cs-pagina-1', resume: true }); // página 1 forjada
+    const p = posOf(a3);
+    expect(p).not.toEqual([x.x, x.y]);
+    expect(withinBudget([y.x, y.y], p, 0.1)).toBe(true);
+  });
+
+  it('deploy sem hook depois de uma retomada: o mesmo ponto não serve duas vezes (nem o crédito)', () => {
+    const { room, advance } = setup();
+    new Client(room, 'obs').hello();
+    const a1 = new Client(room, 'ana'); a1.hello();
+    walk(a1, advance, keyCode(1, 0), 1200);
+    advance(500);
+    room.clientClose(a1.conn);
+    const x = room.marks.get('ana|cs-ana-0001')!.back!.p;
+    advance(100);
+    room.hibernate();
+    const a2 = new Client(room, 'ana'); a2.hello({ resume: true });
+    expect(posOf(a2)).toEqual([x.x, x.y]); // a retomada legítima continua funcionando
+    const y = walk(a2, advance, keyCode(-1, 0), 1200);
+    advance(500);
+    room.deploy(); // cai sem gravar nada: o servidor não sabe que ela está em y
+    advance(100);
+    const a3 = new Client(room, 'ana'); a3.hello({ resume: true });
+    const p = posOf(a3);
+    expect(p).not.toEqual([x.x, x.y]);
+    expect(withinBudget(y, p, 0.6)).toBe(true);
+  });
+
+  it('registros antigos, corrompidos ou impossíveis: entra pelo spawn, com crédito novo limitado', () => {
+    const wall = (() => { for (let y = 0; y < scene.map.height; y++) for (let x = 0; x < scene.map.width; x++) if (!scene.map.isWalkable(x, y)) return { x: x + 0.5, y: y + 0.5 }; throw new Error('sem parede'); })();
+    const cases: Array<[string, (now: number) => { lastQ: number; at: number; back: unknown }]> = [
+      ['linha da P1.0 (sem ponto)', (now) => ({ lastQ: 0, at: now - 1000, back: null })],
+      ['ponto com mais de 60 s', (now) => ({ lastQ: 0, at: now - 61_000, back: { p: { x: 3.5, y: 8.5 }, at: now - 61_000, credit: { value: 0.75, at: now - 61_000 } } })],
+      ['ponto no futuro', (now) => ({ lastQ: 0, at: now, back: { p: { x: 3.5, y: 8.5 }, at: now + 3_600_000, credit: { value: 0.75, at: now } } })],
+      ['ponto dentro de parede', (now) => ({ lastQ: 0, at: now - 1000, back: { p: wall, at: now - 1000, credit: { value: 0.75, at: now - 1000 } } })],
+      ['ponto fora do mapa', (now) => ({ lastQ: 0, at: now - 1000, back: { p: { x: -40, y: 900 }, at: now - 1000, credit: { value: 0.75, at: now - 1000 } } })],
+      ['crédito acima do teto', (now) => ({ lastQ: 0, at: now - 1000, back: { p: { x: 3.5, y: 8.5 }, at: now - 1000, credit: { value: 99, at: now - 1000 } } })],
+      ['crédito no futuro', (now) => ({ lastQ: 0, at: now - 1000, back: { p: { x: 3.5, y: 8.5 }, at: now - 1000, credit: { value: 0.75, at: now + 3_600_000 } } })],
+    ];
+    for (const [name, mk] of cases) {
+      const { room, now } = setup();
+      room.marks.set('ana|cs-ana-0001', mk(now()) as never);
+      const a = new Client(room, 'ana'); a.hello({ resume: true });
+      expect({ name, p: posOf(a) }).toEqual({ name, p: SPAWN });
+      expect(a.conn.att.credit!.value).toBeLessThanOrEqual(0.75);
+      expect(a.conn.att.credit!.at).toBeLessThanOrEqual(now());
+    }
   });
 });
