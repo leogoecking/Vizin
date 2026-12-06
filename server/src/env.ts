@@ -32,6 +32,9 @@ export interface Env {
   SIGNUP_DAILY_CAP?: string;
   /** Teto de cadastros por rede (IPv4 / IPv6 /64) por hora. Padrão 30 (CGNAT). */
   SIGNUP_NET_HOURLY_CAP?: string;
+  /** Aparência: salvamentos por conta por dia (padrão 50) e no total por dia (padrão 10.000). Atômicos no D1. */
+  LOOK_ACCOUNT_DAILY_CAP?: string;
+  LOOK_GLOBAL_DAILY_CAP?: string;
   /** Turnstile: chave pública (var) e secreta (Worker Secret). Sem as duas, a suspeita só adia o cadastro. */
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;

@@ -20,7 +20,8 @@ import { buildRoom, type RoomScene } from './world/room';
 import { furnitureCatalog, loadWorldAssets, rooms } from './render/world-assets';
 import { RoomUI } from './ui/room-ui';
 import { Multiplayer, takeToken, wsUrl } from './net/mp';
-import { getSession, saveLook as saveAccountLook, type Me } from './account/client';
+import { getSession, type Me } from './account/client';
+import { AccountLookSync, lookSyncLabel } from './account/look-sync';
 
 const params = new URLSearchParams(location.search);
 // Multiplayer (P1.0): só com ?net=staging (mesma origem) ou ?net=local (wrangler dev). Sem isso, offline.
@@ -136,6 +137,8 @@ const renderer: WorldRenderer = await PixiRenderer.create(document.getElementByI
 const netUrl = NET ? wsUrl(NET) : null;
 // P1.2a: no modo sessão (mesma origem), a identidade vem do cookie; sem sessão, a tela de entrada
 let account: Me | null = null;
+let lookSync: AccountLookSync | null = null;
+let meStatus: HTMLElement | null = null;
 let netToken: string | null = null;
 if (netUrl) {
   const auth = NET === 'staging' ? await authMode() : 'token';
@@ -146,11 +149,24 @@ if (netUrl) {
       const { showEntry } = await import('./account/entry');
       account = await showEntry({ state: s.state, look: player.look, fetch: (i, init) => fetch(i, init) });
     } else console.warn('[vizin] identidade indisponível agora; seguindo offline');
-    if (account?.look) {
-      // aparência da conta (saneada de novo no cliente) vale sobre a local
-      const saved = sanitizeLook(account.look).look;
-      player.look = saved;
-      persistedLook = saved;
+    if (account) {
+      // aparência na conta: só "salva" depois da confirmação do servidor (src/account/look-sync.ts)
+      lookSync = new AccountLookSync({
+        userId: account.user.id, serverRev: account.lookRev ?? 0, fetch: (i, init) => fetch(i, init), now: () => Date.now(),
+        setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (id) => clearTimeout(id as number), storage,
+        onStatus: (st) => { if (meStatus) meStatus.textContent = lookSyncLabel(st); },
+      });
+      // vale a mais nova: a alteração que não chegou à conta (guardada neste navegador) ou a da conta
+      const latest = lookSync.recovered() ?? account.look;
+      if (latest) {
+        const saved = sanitizeLook(latest).look;
+        player.look = saved;
+        persistedLook = saved;
+      }
+      if (lookSync.recovered()) void lookSync.flush();
+      addEventListener('pagehide', () => lookSync?.pagehide());
+      addEventListener('online', () => lookSync?.retryNow());
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lookSync?.retryNow(); });
     }
   } else netToken = takeToken();
 }
@@ -195,6 +211,12 @@ const meCanvas = document.createElement('canvas');
 meCanvas.setAttribute('aria-hidden', 'true');
 const meText = document.createElement('span');
 meText.append('Personalizar', h('small', 'Seu visual · C'));
+if (lookSync) {
+  meStatus = h('small', lookSyncLabel(lookSync.status), 'vz-me-account');
+  meStatus.setAttribute('role', 'status');
+  meStatus.setAttribute('aria-live', 'polite');
+  meText.append(meStatus);
+}
 meBtn.append(meCanvas, meText);
 const refreshMe = () => preview.drawPortrait(meCanvas, player.look);
 if (!LEGACY) {
@@ -203,13 +225,6 @@ if (!LEGACY) {
 }
 
 /** Aparência nova aplicada no jogo: vale localmente e, no multiplayer, para a sala. */
-/** Aparência na conta (D1): só ao salvar no editor, agrupada em 1,5 s (nunca por movimento). */
-let accountLookTimer: ReturnType<typeof setTimeout> | null = null;
-function queueAccountLook(look: Look) {
-  if (accountLookTimer) clearTimeout(accountLookTimer);
-  accountLookTimer = setTimeout(() => { accountLookTimer = null; void saveAccountLook((i, init) => fetch(i, init), look); }, 1500);
-}
-
 function applyLook(look: Look) {
   const changed = JSON.stringify(look) !== JSON.stringify(player.look);
   player.look = look;
@@ -230,11 +245,12 @@ function openEditor() {
     persisted: persistedLook,
     onSave: (look) => {
       applyLook(look); // aplicado: vale na sessão mesmo se o navegador bloquear o armazenamento
+      lookSync?.queue(look); // conta: enviada depois, confirmada pelo servidor (local-first)
       const r = saveLook(storage, look);
       if (!r.ok) return { ok: false, error: r.error ?? 'erro desconhecido' };
       persistedLook = look;
-      if (account) queueAccountLook(look);
-      return { ok: true };
+      // não afirma "salvo na conta" antes da confirmação: o estado da conta aparece no botão do visual
+      return lookSync ? { ok: true, text: 'Visual salvo neste navegador. Enviando para a conta…' } : { ok: true };
     },
     onClose: (look) => {
       applyLook(look);

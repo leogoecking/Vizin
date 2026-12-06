@@ -1,7 +1,10 @@
-// Proteção contra abuso na borda (P1.2a, ADR-0010). Em memória, por isolate do Worker: custa zero
+// Proteção contra abuso na borda (P1.2a, ADR-0010). Em memória, POR ISOLATE do Worker: custa zero
 // em D1 e em Durable Objects (o objetivo é que a proteção não consuma a franquia que protege).
-// É best-effort — cada isolate tem a própria contagem —, por isso os tetos que precisam valer de
-// verdade (cadastros por rede/hora e por dia) ficam também no D1 (signup_counters).
+// É best-effort e NÃO é garantia contra ataque distribuído: cada isolate (e cada localidade da
+// Cloudflare) tem a própria contagem, e um atacante com muitos IPs divide a carga entre chaves.
+// O que precisa valer de verdade fica no D1, atômico (store.ts): cadastros por dia e por
+// rede/hora, interruptor e cotas de aparência. O teto absoluto do resto é a franquia diária de
+// requisições do Worker (cada consulta ao D1 exige uma requisição) — ver o orçamento.
 //
 // Modelo:
 // - Token bucket por (ação, chave). Chaves: rede (IPv4 inteiro / IPv6 /64, já em HMAC) e sessão.
@@ -22,8 +25,10 @@ export interface Rule { rate: number; burst: number }
 export const RULES = {
   /** POST /api/session por rede (tentativas, válidas ou não): 10 em rajada, depois 1/min. */
   signupNet: { rate: 1 / 60, burst: 10 },
-  /** Consulta de sessão sem cookie válido em cache (GET /api/session, upgrade) por rede. */
+  /** Qualquer consulta de sessão ao D1 (GET/DELETE /api/session, PUT /api/look) por rede. */
   lookupNet: { rate: 2, burst: 120 },
+  /** GET /api/session por sessão (cookie): recarregar a página algumas vezes é normal. */
+  lookupSession: { rate: 1, burst: 30 },
   /** Upgrade do WebSocket por sessão: 10/min (segurança §9). */
   connectSession: { rate: 10 / 60, burst: 10 },
   /** Upgrade por rede (CGNAT: largo). */
@@ -43,6 +48,8 @@ export const SUSPECT_THRESHOLD = 5;
 export const SUSPECT_DECAY_MS = 10 * 60_000;
 /** Teto de chaves em memória por mapa (memória do isolate limitada; mais antigas saem primeiro). */
 export const MAX_KEYS = 5000;
+/** Cache negativo: hash de cookie que o D1 não reconheceu (ou revogado) não volta ao D1 por 5 min. */
+export const MISS_TTL_MS = 5 * 60_000;
 
 interface Bucket { tokens: number; at: number }
 interface Strikes { n: number; at: number; until: number }
@@ -53,6 +60,7 @@ export class Guard {
   private readonly buckets = new Map<string, Bucket>();
   private readonly strikes = new Map<string, Strikes>();
   private readonly suspect = new Map<string, { pts: number; at: number }>();
+  private readonly misses = new Map<string, number>();
   /** Contadores para medição e testes (sem dados pessoais). */
   readonly stats = { allowed: 0, limited: 0, blocked: 0, strikes: 0 };
 
@@ -101,6 +109,17 @@ export class Guard {
     if (!v) return false;
     const halves = Math.floor((now - v.at) / SUSPECT_DECAY_MS);
     return (halves > 0 ? v.pts >> Math.min(halves, 30) : v.pts) >= SUSPECT_THRESHOLD;
+  }
+
+  /** Sessão desconhecida, expirada ou revogada: evita reconsultar o D1 com o mesmo cookie. */
+  markMiss(idHash: string, now: number): void {
+    this.misses.delete(idHash); this.misses.set(idHash, now + MISS_TTL_MS); this.cap(this.misses);
+  }
+  isMiss(idHash: string, now: number): boolean {
+    const until = this.misses.get(idHash);
+    if (until === undefined) return false;
+    if (until <= now) { this.misses.delete(idHash); return false; }
+    return true;
   }
 
   /** Desafio resolvido: zera a suspeita da rede. */

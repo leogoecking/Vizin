@@ -40,7 +40,8 @@ function ws(cookie: string | null, protocols: string[] = [SUBPROTOCOL]) {
   return st;
 }
 
-beforeAll(async () => { srv = await startDevServer(PORT, { auth: { signup: true, dailyCap: 1000, netHourlyCap: 1000 } }); }, 120_000);
+// teto por rede/hora baixo (5) para provar a atomicidade no D1 real; cada teste usa redes próprias
+beforeAll(async () => { srv = await startDevServer(PORT, { auth: { signup: true, dailyCap: 1000, netHourlyCap: 5 } }); }, 120_000);
 afterAll(async () => { await srv?.stop(); });
 
 describe('identidade com D1 local (wrangler dev)', () => {
@@ -112,4 +113,40 @@ describe('identidade com D1 local (wrangler dev)', () => {
     expect(sql("DELETE FROM flags WHERE key = 'signup_paused'").status).toBe(0);
     expect((await post(signupBody('Depois_Int'))).status).toBe(201);
   });
+
+  const d1 = (q: string) => {
+    const r = spawnSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--env=', '--persist-to', srv.persistDir, '--json', '--command', q],
+      { encoding: 'utf8', env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' } });
+    if (r.status !== 0) throw new Error(r.stderr);
+    return (JSON.parse(r.stdout) as Array<{ results: Array<Record<string, unknown>> }>)[0].results;
+  };
+
+  it('teto por rede/hora atômico no D1 real: 8 cadastros simultâneos de nicknames diferentes na mesma rede criam exatamente 5', async () => {
+    const netIp = '192.0.2.200';
+    const all = await Promise.all(Array.from({ length: 8 }, (_, i) => post(signupBody(`Teto_${i}`), { 'CF-Connecting-IP': netIp })));
+    const codes = all.map((r) => r.status);
+    expect(codes.filter((c) => c === 201)).toHaveLength(5);
+    expect(codes.filter((c) => c === 429)).toHaveLength(3);
+    expect(d1("SELECT COUNT(*) AS n FROM users WHERE nickname_norm LIKE 'teto_%'")[0].n).toBe(5);
+  });
+
+  it('aparência no D1 real: revisão antiga não sobrescreve; o contador global só conta gravações efetivas (changes())', async () => {
+    ip = newNet();
+    const cookie = cookieOf(await post(signupBody('Visual_Int')));
+    const put = async (rev: number, expression: string) => (await fetch(`${base()}/api/look`, {
+      method: 'PUT', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', Cookie: cookie, 'CF-Connecting-IP': ip },
+      body: JSON.stringify({ look: { body: 'urban', expression }, rev }),
+    })).json();
+    const counter = () => Number(d1("SELECT COALESCE(SUM(n), 0) AS n FROM counters WHERE win LIKE 'l:%'")[0].n);
+    const c0 = counter();
+    expect(await put(100, 'happy')).toMatchObject({ applied: true, rev: 100 });
+    expect(await put(100, 'happy')).toMatchObject({ applied: false, rev: 100 }); // reenvio
+    expect(await put(50, 'neutral')).toMatchObject({ applied: false, rev: 100 }); // atrasada
+    expect(await put(200, 'neutral')).toMatchObject({ applied: true, rev: 200 });
+    expect(counter() - c0).toBe(2);
+    const back = await (await me(cookie)).json();
+    expect(back).toMatchObject({ lookRev: 200 });
+    expect(back.look.expression).toBe('neutral');
+  });
 });
+

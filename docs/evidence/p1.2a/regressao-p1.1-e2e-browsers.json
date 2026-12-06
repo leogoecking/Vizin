@@ -1,7 +1,7 @@
 {
   "kind": "LOCAL (wrangler dev/workerd + 2 Chromium headless via agent-browser; mesma máquina)",
-  "startedAt": "2026-12-06T20:41:35.946Z",
-  "connectMs": 1448,
+  "startedAt": "2026-12-06T21:45:52.626Z",
+  "connectMs": 1462,
   "ux": {
     "multiplayerAvatars": [
       "player",
@@ -37,20 +37,20 @@
     "sent": 5,
     "applied": 5,
     "latencyMs": [
-      174,
-      182,
-      77,
-      207,
-      20
+      36,
+      95,
+      211,
+      140,
+      67
     ],
-    "maxMs": 207,
+    "maxMs": 211,
     "finalEqual": true,
     "lookStats": {
       "sent": 5,
       "acked": 5,
       "coalesced": 0,
       "resent": 0,
-      "maxAckMs": 529.9000000059605,
+      "maxAckMs": 567.5999999940395,
       "limited": 0,
       "timeouts": 0,
       "rejected": 0,
@@ -122,7 +122,7 @@
   },
   "ca09": {
     "statusDuringDrop": "reconnecting",
-    "reconnectAfterNetworkBackMs": 17933,
+    "reconnectAfterNetworkBackMs": 23984,
     "before": "0,1",
     "after": "0,1",
     "seenByBia": "0,1",
@@ -133,7 +133,7 @@
   "frames": {
     "ana": {
       "fps": 4,
-      "p95": 283
+      "p95": 300
     },
     "bia": {
       "fps": 4,
@@ -141,5 +141,5 @@
     }
   },
   "roomWakes": 3,
-  "finishedAt": "2026-12-06T20:43:43.416Z"
+  "finishedAt": "2026-12-06T21:48:04.539Z"
 }

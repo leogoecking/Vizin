@@ -158,7 +158,8 @@ export function restore(s: EditorState): EditorState {
 }
 
 /** Resultado de gravar a aparência no armazenamento local. */
-export type PersistResult = { ok: true } | { ok: false; error: string };
+/** `text`: mensagem de sucesso específica (ex.: "salvo neste navegador; enviando para a conta"). */
+export type PersistResult = { ok: true; text?: string } | { ok: false; error: string };
 
 /**
  * Salvar = aplicar o rascunho ao jogador e tentar gravá-lo. Se a gravação falhar,
@@ -169,7 +170,7 @@ export type PersistResult = { ok: true } | { ok: false; error: string };
 export function commitSave(s: EditorState, persist: (look: Look) => PersistResult): EditorState {
   if (validateLook(s.draft).length) return { ...s, message: { kind: 'error', text: 'Esse visual tem uma combinação inválida.' } };
   const r = persist(s.draft);
-  if (r.ok) return { ...s, applied: s.draft, persisted: s.draft, message: { kind: 'ok', text: 'Visual salvo!' } };
+  if (r.ok) return { ...s, applied: s.draft, persisted: s.draft, message: { kind: 'ok', text: r.text ?? 'Visual salvo!' } };
   return {
     ...s, applied: s.draft,
     message: { kind: 'warn', text: `Visual aplicado nesta sessão, mas não foi guardado no navegador (${r.error}). Ele some ao recarregar a página.` },

@@ -14,7 +14,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 }
 
-interface TurnstileApi { render(el: HTMLElement, o: { sitekey: string; callback: (t: string) => void; 'error-callback'?: () => void; theme?: string; language?: string }): string }
+interface TurnstileApi { render(el: HTMLElement, o: { sitekey: string; action?: string; callback: (t: string) => void; 'error-callback'?: () => void; theme?: string; language?: string }): string }
 
 let turnstileLoad: Promise<TurnstileApi> | null = null;
 function loadTurnstile(): Promise<TurnstileApi> {
@@ -121,7 +121,7 @@ export function showEntry(opts: { state: SignupState; look: unknown; fetch: Fetc
         try {
           const ts = await loadTurnstile();
           ts.render(challenge, {
-            sitekey: r.siteKey, theme: 'dark', language: 'pt-BR',
+            sitekey: r.siteKey, theme: 'dark', language: 'pt-BR', action: 'signup', // conferida no servidor
             callback: (t) => { turnstileToken = t; err.textContent = ''; refresh(); },
             'error-callback': () => { err.textContent = 'Não foi possível carregar a verificação. Tente de novo.'; },
           });

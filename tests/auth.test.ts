@@ -141,7 +141,7 @@ describe('cadastro e sessão', () => {
     expect(u).toMatchObject({ nickname: 'Léo_Silva', nickname_norm: 'leo_silva', terms_version: TERMS_VERSION, adult_declared_at: T0 });
     // nada derivado do IP fica na conta
     expect(JSON.stringify(u)).not.toContain('203.0.113.7');
-    expect(JSON.stringify(r.db.db.prepare('SELECT * FROM signup_counters').all())).not.toContain('203.0.113');
+    expect(JSON.stringify(r.db.db.prepare('SELECT * FROM counters').all())).not.toContain('203.0.113');
   });
 
   it('o mesmo navegador recupera identidade e aparência; aparência saneada no servidor', async () => {
@@ -259,17 +259,19 @@ describe('cadastro e sessão', () => {
     expect((await r.call(wsReq({ cookie }))).status).toBe(401);
   });
 
-  it('aparência: PUT saneado, sem gravação quando nada mudou, limitado por sessão', async () => {
+  it('aparência: PUT saneado com revisão; revisão antiga não grava; limitado por sessão', async () => {
     const r = rig();
     const { cookie } = await signup(r, 'ana');
-    const put = (look: unknown) => r.call(req('/api/look', { method: 'PUT', cookie, body: { look } }));
-    expect((await put({ body: 'b' })).status).toBe(200);
+    const put = (look: unknown, rev: number) => r.call(req('/api/look', { method: 'PUT', cookie, body: { look, rev } }));
+    expect(await (await put({ body: 'urban' }, 10)).json()).toMatchObject({ applied: true, rev: 10 });
     const at = (r.db.db.prepare('SELECT updated_at AS u FROM looks').get() as { u: number }).u;
     r.clock.t += 1000;
-    await put({ body: 'b' });
-    expect((r.db.db.prepare('SELECT updated_at AS u FROM looks').get() as { u: number }).u).toBe(at); // igual: nenhuma gravação
+    expect(await (await put({ body: 'urban' }, 10)).json()).toMatchObject({ applied: false, rev: 10 }); // mesma revisão: nada
+    expect((r.db.db.prepare('SELECT updated_at AS u FROM looks').get() as { u: number }).u).toBe(at);
+    expect((await put({}, 0)).status).toBe(400); // revisão obrigatória, inteira e positiva
+    expect((await put({}, 1.5)).status).toBe(400);
     let limited = 0;
-    for (let i = 0; i < 12; i++) if ((await put({ body: i % 2 ? 'a' : 'b' })).status === 429) limited++;
+    for (let i = 0; i < 12; i++) if ((await put({ body: 'urban' }, 100 + i)).status === 429) limited++;
     expect(limited).toBeGreaterThan(0);
     expect((await r.call(req('/api/look', { method: 'PUT', body: { look: {} } }))).status).toBe(401);
   });
@@ -354,7 +356,7 @@ describe('proteção contra abuso no cadastro', () => {
     r.clock.t += 24 * 3600_000;
     expect((await signup(r, 'ana5')).res.status).toBe(201);
     // janelas encerradas são apagadas pelo próprio cadastro: sobram os 2 últimos dias e a hora atual
-    expect(r.db.db.prepare('SELECT win FROM signup_counters ORDER BY win').all().map((x) => (x as { win: string }).win)).toEqual(['d:20261206', 'd:20261207', 'h:2026120713']);
+    expect(r.db.db.prepare('SELECT win FROM counters ORDER BY win').all().map((x) => (x as { win: string }).win)).toEqual(['d:20261206', 'd:20261207', 'h:2026120713']);
   });
 
   it('rajada de tentativas por rede: 429 com Retry-After e bloqueio proporcional, que expira sozinho', async () => {
@@ -378,8 +380,8 @@ describe('proteção contra abuso no cadastro', () => {
     expect(wait.res.status).toBe(429);
     expect(wait.json).toMatchObject({ error: 'try_later' });
 
-    let verdict = false;
-    const ts = rig({ TURNSTILE_SITE_KEY: '1x00000000000000000000AA', TURNSTILE_SECRET: 'segredo-ts' }, { fetch: async () => Response.json({ success: verdict }) });
+    let verdict = false, host = 'colai.vizin.workers.dev', action = 'signup';
+    const ts = rig({ TURNSTILE_SITE_KEY: '1x00000000000000000000AA', TURNSTILE_SECRET: 'segredo-ts' }, { fetch: async () => Response.json({ success: verdict, hostname: host, action }) });
     await signup(ts, 'ana');
     for (let i = 0; i < 5; i++) await signup(ts, 'ana');
     const ch = await signup(ts, 'outro_nick');
@@ -392,6 +394,13 @@ describe('proteção contra abuso no cadastro', () => {
     expect(ts.fetches[0].body).toContain('secret=segredo-ts');
     expect(ts.fetches[0].body).not.toContain('remoteip'); // minimização: o IP não vai ao desafio
     verdict = true;
+    // token válido, mas emitido para outro site ou para outro formulário: recusado
+    ts.clock.t += 3 * 60_000; // reabastece a rajada de tentativas da rede (a suspeita só cai em 10 min)
+    host = 'outro.exemplo';
+    expect((await signup(ts, 'outro_nick', { body: signupBody('outro_nick', { turnstile: 'XXXX.DUMMY.TOKEN.XXXX' }) })).res.status).toBe(403);
+    host = 'colai.vizin.workers.dev'; action = 'login';
+    expect((await signup(ts, 'outro_nick', { body: signupBody('outro_nick', { turnstile: 'XXXX.DUMMY.TOKEN.XXXX' }) })).res.status).toBe(403);
+    action = 'signup';
     const pass = await signup(ts, 'outro_nick', { body: signupBody('outro_nick', { turnstile: 'XXXX.DUMMY.TOKEN.XXXX' }) });
     expect(pass.res.status).toBe(201);
     // a suspeita é por rede: outra rede não é desafiada
@@ -407,11 +416,11 @@ describe('proteção contra abuso no cadastro', () => {
     expect((await r.call(req('/api/session', { cookie }))).status).toBe(200);
   });
 
-  it('consultas com cookie inválido são limitadas por rede antes do D1 (franquia de leituras)', async () => {
+  it('consultas com cookies aleatórios são limitadas por rede antes do D1 (franquia de leituras)', async () => {
     const r = rig();
-    const bad = '__Host-vz_session=' + 'B'.repeat(43);
+    const bad = (i: number) => '__Host-vz_session=' + (i.toString(36) + 'B'.repeat(43)).slice(0, 43);
     let limited = 0;
-    for (let i = 0; i < RULES.lookupNet.burst + 10; i++) if ((await r.call(req('/api/session', { cookie: bad }))).status === 429) limited++;
+    for (let i = 0; i < RULES.lookupNet.burst + 10; i++) if ((await r.call(req('/api/session', { cookie: bad(i) }))).status === 429) limited++;
     expect(limited).toBe(10);
     expect(r.db.queries).toBe(RULES.lookupNet.burst);
   });

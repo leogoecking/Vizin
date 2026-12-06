@@ -2,7 +2,7 @@
 // sessão é HttpOnly — o JavaScript nunca o lê; o navegador o envia sozinho na mesma origem.
 import { NICK_MESSAGES, type NickError } from './nickname';
 
-export interface Me { user: { id: string; nickname: string }; look: unknown; expiresAt: number }
+export interface Me { user: { id: string; nickname: string }; look: unknown; lookRev?: number; expiresAt: number }
 export interface SignupState { signup: boolean; terms: string; turnstile?: string }
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -61,17 +61,4 @@ export async function signup(f: Fetch, body: { nickname: string; terms: string; 
     return { kind: 'error', field: 'nickname', message: NICK_MESSAGES[reason] ?? NICK_MESSAGES.chars };
   }
   return { kind: 'error', message: MESSAGES[b.error ?? ''] ?? 'Não foi possível entrar agora. Tente de novo em instantes.' };
-}
-
-/** Grava a aparência na conta (o servidor saneia e não grava se nada mudou). */
-export async function saveLook(f: Fetch, look: unknown): Promise<boolean> {
-  try {
-    const r = await f('/api/look', {
-      method: 'PUT', credentials: 'same-origin', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ look }),
-    });
-    return r.ok;
-  } catch {
-    return false;
-  }
 }

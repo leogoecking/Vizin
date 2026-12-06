@@ -200,7 +200,7 @@ Princípios aplicados:
 | Camada | Controle |
 |---|---|
 | Borda | Regra de *rate limiting* do Cloudflare por IP em `/api/auth/*` e `/ws/*`, **se disponível no plano gratuito** (verificar na P1.8) |
-| Worker | Limite em memória por rede (IPv4 / IPv6 /64, em HMAC) e por sessão (best-effort, por isolate) em cadastro, consulta de sessão, conexões (10/min por sessão) e aparência. Bloqueio proporcional e suspeita → Turnstile. Tetos no D1: 200 cadastros/dia e 30 por rede/hora ([P1.2a §5](p1.2a-identidade-acesso.md#5-proteção-contra-abuso)) |
+| Worker | Limite em memória por rede (IPv4 / IPv6 /64, em HMAC) e por sessão, **antes de qualquer consulta ao D1**, com cache negativo de cookies desconhecidos (best-effort, por isolate; não é garantia contra ataque distribuído). Bloqueio proporcional e suspeita → Turnstile com `hostname`/`action`. **Garantias globais atômicas no D1:** 200 cadastros/dia, 30 por rede/hora, interruptor e cotas de aparência ([P1.2a §5](p1.2a-identidade-acesso.md#5-proteção-contra-abuso)) |
 | Admissão | Sessão válida + `Origin` + lista de permissão (alpha) + modo de orçamento **antes** de acordar o DO |
 | Sala | *Token buckets* por tipo ([orçamento §5](infrastructure-budget.md#5-limites-iniciais)); pontos de suspeita; modo lento automático com mais de 30 msg/min na sala |
 | Cliente (cortesia, não proteção) | O cliente oficial limita o próprio movimento abaixo do *bucket* da sala (2,5/s, rajada 5) e consolida intenções, para que jogadores legítimos nunca recebam `rate_limited` ([P1.0 §8](p1.0-multiplayer-poc.md#8-hardening-pós-staging-movimentação-repetitiva)). Os limites da sala não mudam e continuam valendo para clientes modificados |

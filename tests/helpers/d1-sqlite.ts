@@ -14,6 +14,8 @@ export class SqliteD1 implements D1Like {
   queries = 0;
   /** Atraso artificial por comando (simula I/O e intercala pedidos concorrentes). */
   delay = 0;
+  /** Gancho antes de cada batch (reproduz mudanças entre a checagem e a gravação). */
+  beforeBatch: (() => void) | null = null;
   constructor() {
     this.db.exec('PRAGMA foreign_keys = ON');
     for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith('.sql')).sort()) this.db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
@@ -33,6 +35,7 @@ export class SqliteD1 implements D1Like {
   }
   async batch(stmts: D1Stmt[]): Promise<unknown[]> {
     await this.tick();
+    this.beforeBatch?.();
     this.db.exec('BEGIN');
     try {
       const out = stmts.map((s) => (s as unknown as { exec(): unknown }).exec());

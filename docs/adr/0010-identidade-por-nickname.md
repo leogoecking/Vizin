@@ -27,7 +27,7 @@ Sem provedor externo, a identidade deixa de ter âncora fora da Vizin. Ela passa
    - conta suspensa (`users.status`) não autentica.
 3. **Recuperação automática no mesmo navegador:**
    - `GET /api/session` devolve a identidade e a aparência salva;
-   - a aparência só é gravada no D1 ao salvar no editor (`PUT /api/look`, saneada no servidor e sem gravação se nada mudou). Nada do tempo real grava no D1.
+   - a aparência só é gravada no D1 ao salvar no editor (`PUT /api/look`, saneada no servidor). Vence a revisão maior, então uma versão antiga nunca sobrescreve a mais nova. O cliente só diz "salvo na conta" depois da confirmação e guarda a alteração no navegador até lá. Nada do tempo real grava no D1.
 4. **Vinculação futura:**
    - a tabela `identities (provider, subject) → user_id` existe e fica vazia;
    - vincular o Google acrescenta uma linha e **preserva o `users.id`**. Amizades, aparência e moderação continuam ligadas ao mesmo id;
@@ -38,10 +38,10 @@ Sem provedor externo, a identidade deixa de ter âncora fora da Vizin. Ela passa
    - sem D1 ou sem `AUTH_SECRET`, a resposta é 503 (falha fechada).
 6. **Cadastro público desabilitado por padrão** (`SIGNUP_ENABLED` ≠ `"1"`), até a homologação e a aprovação das condições de abertura. Há também um interruptor de emergência sem deploy: a linha `flags.signup_paused = '1'` no D1.
 7. **Proteção sem custo pago,** descrita em detalhe na [P1.2a §5](../p1.2a-identidade-acesso.md#5-proteção-contra-abuso):
-   - *token buckets* em memória por rede e por sessão;
+   - **garantias globais, atômicas no D1** (na mesma transação da gravação): interruptor, 200 cadastros/dia, 30 por rede/hora, 50 salvamentos de aparência por conta/dia e 10.000 no total/dia;
+   - *token buckets* em memória por rede e por sessão, aplicados **antes** de qualquer consulta ao D1, com cache negativo de cookies desconhecidos. São best-effort por isolate, não garantia contra ataque distribuído;
    - bloqueio temporário proporcional;
-   - suspeita por falhas de cadastro → Turnstile, se configurado;
-   - tetos globais no D1, de 200 cadastros/dia e 30 por rede/hora.
+   - suspeita por falhas de cadastro → Turnstile, se configurado, com conferência de `hostname` e `action`.
 
 ## Alternativas
 

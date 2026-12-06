@@ -2,7 +2,8 @@
 // + D1 local (`wrangler dev`, AUTH_MODE=session, cadastro aberto só neste servidor de teste).
 // Cobre: tela de entrada (botão travado até nickname válido + 18+ + termos), cadastro, entrada na
 // sala, retomada da identidade e da aparência no mesmo navegador após recarregar, nickname
-// duplicado com mensagem, dois jogadores se vendo e cookie HttpOnly invisível ao JavaScript.
+// duplicado com mensagem, dois jogadores se vendo, cookie HttpOnly invisível ao JavaScript e a
+// aparência na conta ("salvo na conta" só após confirmação; falha de rede + recarregar recupera).
 // Evidência: docs/evidence/p1.2a/e2e-entry.json + capturas.
 //
 //   npm run net:e2e-entry    (precisa do agent-browser; VZ_AGENT_BROWSER troca o comando)
@@ -76,14 +77,44 @@ describe.skipIf(process.env.VZ_E2E === '0')('E2E: entrada por nickname', () => {
       report.cookieHiddenFromJs = !js<string>(ANA, 'document.cookie').includes('vz_session');
       expect(report.cookieHiddenFromJs).toBe(true);
 
-      // aparência salva na conta (o editor usa o mesmo PUT) e retomada após recarregar
-      const saved = js<{ ok: boolean; look: { body: string } }>(ANA, `(async () => { const look = JSON.parse(JSON.stringify(__vizin.player.look)); look.expression = look.expression === 'happy' ? 'neutral' : 'happy'; const r = await fetch('/api/look', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ look }) }); return JSON.stringify(await r.json()); })()`);
-      expect(saved.ok).toBe(true);
+      // aparência pelo editor: "salvo neste navegador" na hora; "salvo na conta" só após o 200
+      const acct = (s: string) => js<string>(s, `document.querySelector('.vz-me-account')?.textContent ?? ''`);
+      const look = (s: string) => js<Record<string, unknown>>(s, 'JSON.stringify(__vizin.player.look)'); // js() já devolve o objeto
+      expect(acct(ANA)).toBe('Salvo na conta');
+      ab(ANA, ['find', 'role', 'button', 'click', '--name', 'Personalizar']);
+      ab(ANA, ['find', 'role', 'radio', 'click', '--name', 'Cacau']);
+      ab(ANA, ['find', 'role', 'button', 'click', '--name', 'Salvar']);
+      const editorMsg = js<string>(ANA, `document.querySelector('.vz-msg')?.textContent ?? ''`);
+      const right = acct(ANA);
+      await until('salvo na conta', () => acct(ANA) === 'Salvo na conta', 10_000);
+      const lookA = look(ANA);
+      const revA = js<number>(ANA, `(async () => (await (await fetch('/api/session')).json()).lookRev)()`);
+      // falha temporária: a rede para de alcançar /api/look; a alteração fica guardada e a interface diz isso
+      js(ANA, `(() => { window.__realFetch = window.fetch; window.fetch = (u, i) => String(u).includes('/api/look') ? Promise.reject(new TypeError('offline')) : window.__realFetch(u, i); return 'ok'; })()`);
+      ab(ANA, ['find', 'role', 'radio', 'click', '--name', 'Mel']);
+      ab(ANA, ['find', 'role', 'button', 'click', '--name', 'Salvar']);
+      await until('aviso de falha', () => acct(ANA).startsWith('Sem conexão'), 10_000);
+      const failLabel = acct(ANA);
+      const lookB = look(ANA);
+      const pendingStored = js<boolean>(ANA, `Object.keys(localStorage).some((k) => k.startsWith('vizin.account.look.pending:'))`);
+      ab(ANA, ['screenshot', `${OUT}/look-sync-offline.png`]);
+      // fecha/recarrega a página sem ter salvo na conta: na volta, a alteração é recuperada e enviada
       ab(ANA, ['reload']);
       await until('Ana de volta, sem tela de entrada', () => online(ANA, 0));
+      await until('pendente enviada após recarregar', () => acct(ANA) === 'Salvo na conta', 15_000);
+      const server = js<{ look: unknown; lookRev: number }>(ANA, `(async () => JSON.stringify(await (await fetch('/api/session')).json()))()`);
       const back = js<{ entry: boolean; you: string; look: string }>(ANA, `JSON.stringify({ entry: !!document.querySelector('.vz-entry'), you: __vizin.mp.session.self?.id, look: JSON.stringify(__vizin.player.look) })`);
-      report.resume = { entryShown: back.entry, sameId: back.you === anaId, sameLook: back.look === JSON.stringify(saved.look) };
+      const same = (a: unknown, b: unknown) => { try { expect(a).toEqual(b); return true; } catch { return false; } };
+      report.lookSync = {
+        editorMessage: editorMsg, accountLabelRightAfterSave: right, offlineLabel: failLabel, pendingStoredWhileOffline: pendingStored,
+        changedA: !same(lookA, lookB), recoveredAfterReload: same(JSON.parse(back.look), lookB),
+        serverHasLatest: same(server.look, lookB), serverRevIncreased: server.lookRev > revA,
+      };
+      expect(editorMsg).toContain('neste navegador');
+      expect(right).not.toBe('Salvo na conta');
+      report.resume = { entryShown: back.entry, sameId: back.you === anaId, sameLook: same(JSON.parse(back.look), lookB) };
       expect(report.resume).toEqual({ entryShown: false, sameId: true, sameLook: true });
+      expect(report.lookSync).toMatchObject({ pendingStoredWhileOffline: true, changedA: true, recoveredAfterReload: true, serverHasLatest: true, serverRevIncreased: true });
 
       // Bia: nickname já em uso (forma canônica) e depois outro
       ab(BIA, ['open', url]);

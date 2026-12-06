@@ -259,22 +259,25 @@ Uso único do ponto de retomada, 25 simultâneos por 24 h: até 1.250 linhas gra
 
 #### Identidade (P1.2a): consumo do D1 e da proteção — custo real do código
 
+Uso legítimo (ESTIMATIVA: 10% de contas novas por sessão, 2 salvamentos de aparência por sessão, 1% de logout).
+
 | Simultâneos | Horas/dia | Sessões | D1 lidas | % | D1 grav. | % | Workers req. extras | % | DO req. extras |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 25 | 6 | 225 | 2.465 | 0,0% | 857 | 0,9% | 1.237 | 1,2% | 2 |
-| 25 | 12 | 450 | 5.014 | 0,1% | 1.715 | 1,7% | 2.475 | 2,5% | 5 |
-| 25 | 24 | 900 | 10.365 | 0,2% | 3.429 | 3,4% | 4.949 | 4,9% | 9 |
-| 50 | 12 | 900 | 10.365 | 0,2% | 3.429 | 3,4% | 4.949 | 4,9% | 9 |
-| 100 | 12 | 1.800 | 22.080 | 0,4% | 6.858 | 6,9% | 9.898 | 9,9% | 18 |
+| 25 | 6 | 225 | 4.805 | 0,1% | 1.307 | 1,3% | 1.237 | 1,2% | 2 |
+| 25 | 12 | 450 | 9.694 | 0,2% | 2.615 | 2,6% | 2.475 | 2,5% | 5 |
+| 25 | 24 | 900 | 19.725 | 0,4% | 5.229 | 5,2% | 4.949 | 4,9% | 9 |
+| 50 | 12 | 900 | 19.725 | 0,4% | 5.229 | 5,2% | 4.949 | 4,9% | 9 |
+| 100 | 12 | 1.800 | 40.800 | 0,8% | 10.458 | 10% | 9.898 | 9,9% | 18 |
 
-| Abuso (limites do código) | D1 lidas/dia | D1 grav./dia | Observação |
-|---|---:|---:|---|
-| Cadastro em massa (teto global 200/dia; 30/h por rede) | 4.533 (0,1%) | 1.600 (1,6%) | Tentativas recusadas antes do D1 custam só requisições do Worker |
-| Cookies inventados, 1 rede, 24 h (2/s por isolate) | 172.800 (3,5%) | 0 | O teto real é a franquia de requisições do Worker (100 mil/dia), que esgota antes |
-| Aparência sem parar, 1 sessão, 24 h (1/min, rajada 5) | 0 | 1.445 (1,4%) | Só grava se mudou; o cliente oficial grava apenas ao salvar no editor |
-| Movimento, chat e presença | 0 | 0 | Nada do jogo em tempo real grava no D1 |
+| Abuso | Natureza do limite | D1 lidas/dia (máx.) | D1 grav./dia (máx.) | Observação |
+|---|---|---:|---:|---|
+| Cadastro em massa, qualquer número de IPs | **Garantia global** (D1, atômico): 200/dia e 30/h por rede | 5.333 (0,1%) | 1.600 (1,6%) | Recusa por cota: 0 gravações e 3 linhas lidas por tentativa que chega ao D1 |
+| Aparência sem parar, qualquer número de contas | **Garantia global** (D1, atômico): 10.000 salvamentos/dia; 50 por conta | 50.000 (1,0%) | 20.000 (20%) | Uma conta sozinha: 100 gravações (0,1%). Recusa por cota: 0 gravações |
+| Cookies inventados, 1 rede, 24 h | **Por isolate** (memória): 2/s por rede + cache negativo | 172.800 (3,5%) por isolate | 0 | Best-effort: muitos IPs ou isolates somam |
+| Cookies inventados, distribuído | **Teto da plataforma**: 1 requisição de Worker por consulta | 300.000 (6,0%) | 0 | A franquia de requisições do Worker (100 mil/dia) esgota antes do D1 — vira negação de serviço do Worker, não do D1 (ADR-0009) |
+| Movimento, chat e presença | — | 0 | 0 | Nada do jogo em tempo real grava no D1 |
 
-Os limites em memória (token buckets, bloqueios e suspeita) custam zero em D1 e em DO; o Turnstile é gratuito e só é chamado com suspeita (1 subrequisição por tentativa desafiada).
+Pior caso somado das garantias globais (cadastro + aparência, ataque contínuo): 21.600 gravações/dia (22% da franquia), além das renovações de sessões legítimas (≤ 1 por sessão por dia). Os limites em memória custam zero em D1 e DO; o Turnstile é gratuito e só é chamado com suspeita (1 subrequisição por tentativa desafiada).
 <!-- tabelas:fim -->
 
 ### Leitura dos resultados
@@ -381,7 +384,7 @@ No plano gratuito, um ataque que consome franquia vira negação de serviço. Mi
 - **Limites por conta e por IP** em memória no Worker e na sala.
 - **Regra de *rate limiting* do Cloudflare** na zona, se o plano gratuito oferecer: **verificar na P1.8**.
 - **Lista de permissão na alpha:** contas fora dela nem chegam à sala. *(P1.2a: substituída pelo cadastro fechado por padrão, com teto global de 200 cadastros/dia, 30 por rede/hora e interruptor `flags.signup_paused`.)*
-- **P1.2a, custo da própria proteção:** os limites em memória custam 0 em D1 e DO, e os piores casos de abuso dentro dos limites do código estão na tabela "Identidade (P1.2a)" (§3). Nenhum deles passa de 3,5% de uma franquia do D1. O consumo de requisições do Worker por *flood* continua sendo o teto real (mitigação de borda a verificar na P1.8).
+- **P1.2a, custo da própria proteção** (tabela "Identidade (P1.2a)", §3): as **garantias globais** (tetos atômicos no D1) limitam cadastro e aparência a 22% das gravações do dia no pior caso contínuo, com qualquer número de IPs ou contas. Os limites **por isolate** (memória) custam 0 e cortam consultas antes do D1, mas não seguram ataque distribuído. Para leituras, o teto real é a franquia de requisições do Worker (cada consulta exige uma): no máximo ~6% das leituras do D1, e a inundação vira negação de serviço do Worker (mitigação de borda a verificar na P1.8).
 
 ## 9. Riscos
 

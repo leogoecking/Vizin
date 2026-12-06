@@ -259,23 +259,34 @@ function lookReport(out: string[]): void {
 /**
  * Identidade (P1.2a, ADR-0010): custo real do código em server/src/auth (linhas por operação,
  * conferidas em tests/budget.test.ts contra os limites do código) e o custo da própria proteção.
+ * Três naturezas de número, que o relatório separa:
+ *  - GARANTIA GLOBAL: tetos conferidos na mesma transação do D1 (valem entre isolates e sob concorrência);
+ *  - POR ISOLATE: limites em memória (best-effort; não seguram ataque distribuído);
+ *  - ESTIMATIVA: uso legítimo modelado (premissas de sessão, salvamentos, contas novas).
  */
 export const IDENTITY = {
-  /** cadastro: users 2 (linha + UNIQUE), sessions 2 (linha + índice user), looks 1, contadores 2, exclusão futura da janela 1 */
+  /** cadastro aceito: users 2 (linha + UNIQUE), sessions 2 (linha + índice user), looks 1, contadores 2, exclusão futura da janela 1 */
   signupWrites: 8,
-  /** cadastro: flag 1 + contadores 2 (a varredura da limpeza soma as linhas de janela vivas, ver abaixo) */
-  signupReadsBase: 3,
+  /** cadastro: subconsultas da transação (interruptor 1, contadores 2, existência do usuário 4) — a limpeza soma as janelas vivas */
+  signupReadsBase: 7,
+  /** cadastro recusado por cota: 0 gravações; a consulta que explica a recusa lê ≤ 3 linhas */
+  signupRefusedReads: 3,
   /** consulta de sessão (GET /api/session no carregamento e a admissão de cada conexão): sessão + usuário + aparência */
   readsPerLookup: 3,
   /** renovação deslizante: no máximo 1 gravação por sessão por dia (colunas sem índice) */
   renewWritesPerDay: 1,
-  /** aparência: 1 gravação por salvamento no editor que mudou algo (PK sem índice extra) */
-  lookWrites: 1,
+  /** aparência aplicada: looks 1 (PK sem índice extra) + contador global do dia 1 */
+  lookWrites: 2,
+  /** aparência: lê o contador global e a linha da conta */
+  lookReads: 2,
   /** logout: 1 gravação + 1 requisição de DO (a sala fecha as conexões) */
   logoutWrites: 1,
-  /** tetos do código (api.ts / guard.ts) */
+  /** tetos globais do código (api.ts), atômicos no D1 */
   dailyCap: 200,
   netHourlyCap: 30,
+  lookAccountDaily: 50,
+  lookGlobalDaily: 10_000,
+  /** limites por isolate (guard.ts) */
   lookupNetPerSec: 2,
   lookSessionBurst: 5,
   lookSessionPerSec: 1 / 60,
@@ -283,23 +294,29 @@ export const IDENTITY = {
 
 export interface IdentityUsage { d1RowsRead: number; d1RowsWritten: number; doRequests: number; workerRequests: number }
 
-/** Uso diário da identidade com `users` simultâneos por `hours`, `newShare` de contas novas por sessão e `saves` salvamentos de aparência por sessão. */
+/** Uso diário legítimo (ESTIMATIVA) com `users` simultâneos por `hours`, `newShare` de contas novas por sessão e `saves` salvamentos de aparência por sessão. */
 export function identityUsage(users: number, hours: number, opt: { newShare?: number; saves?: number; logoutShare?: number } = {}, a: Assumptions = ASSUMPTIONS): IdentityUsage {
   const { newShare = 0.1, saves = 2, logoutShare = 0.01 } = opt;
   const sessions = (users * hours * 60) / a.sessionMin;
   const connections = sessions + users * hours * a.reconnectsPerUserHour + users * a.deploysPerDay * Math.min(1, hours / 24);
   const signups = Math.min(IDENTITY.dailyCap, sessions * newShare);
   const liveWindows = Math.min(signups, IDENTITY.dailyCap) / 12 + 3; // janelas de rede das últimas 2 h + 2 dias globais
-  const d1RowsRead = sessions * IDENTITY.readsPerLookup + connections * IDENTITY.readsPerLookup + signups * (IDENTITY.signupReadsBase + liveWindows);
+  const lookSaves = Math.min(IDENTITY.lookGlobalDaily, sessions * saves);
+  const d1RowsRead = sessions * IDENTITY.readsPerLookup + connections * IDENTITY.readsPerLookup + signups * (IDENTITY.signupReadsBase + liveWindows)
+    + lookSaves * (IDENTITY.readsPerLookup + IDENTITY.lookReads);
   const accounts = sessions; // teto: cada sessão de uma conta distinta renova 1×/dia
-  const d1RowsWritten = signups * IDENTITY.signupWrites + accounts * IDENTITY.renewWritesPerDay + sessions * saves * IDENTITY.lookWrites
+  const d1RowsWritten = signups * IDENTITY.signupWrites + accounts * IDENTITY.renewWritesPerDay + lookSaves * IDENTITY.lookWrites
     + sessions * logoutShare * IDENTITY.logoutWrites;
   const workerRequests = sessions * (1 + saves) + connections + signups + sessions * logoutShare;
   return { d1RowsRead, d1RowsWritten, doRequests: sessions * logoutShare, workerRequests };
 }
 
+/** Teto absoluto (plataforma): cada consulta ao D1 exige 1 requisição de Worker, que tem franquia diária. */
+export const lookupCeilingReads = () => FREE.workerRequests * IDENTITY.readsPerLookup;
+
 function identityReport(out: string[]): void {
   out.push('\n#### Identidade (P1.2a): consumo do D1 e da proteção — custo real do código\n');
+  out.push('Uso legítimo (ESTIMATIVA: 10% de contas novas por sessão, 2 salvamentos de aparência por sessão, 1% de logout).\n');
   out.push('| Simultâneos | Horas/dia | Sessões | D1 lidas | % | D1 grav. | % | Workers req. extras | % | DO req. extras |');
   out.push('|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   for (const [u, h] of [[25, 6], [25, 12], [25, 24], [50, 12], [100, 12]] as const) {
@@ -307,17 +324,21 @@ function identityReport(out: string[]): void {
     const i = identityUsage(u, h);
     out.push(`| ${u} | ${h} | ${n(sessions)} | ${n(i.d1RowsRead)} | ${pct(i.d1RowsRead / FREE.d1RowsRead)} | ${n(i.d1RowsWritten)} | ${pct(i.d1RowsWritten / FREE.d1RowsWritten)} | ${n(i.workerRequests)} | ${pct(i.workerRequests / FREE.workerRequests)} | ${n(i.doRequests)} |`);
   }
-  // pior caso de abuso, por rede e por isolate, respeitando os limites do código
-  const signupWorst = IDENTITY.dailyCap * IDENTITY.signupWrites;
-  const lookupWorst = IDENTITY.lookupNetPerSec * 86400 * 1; // cookie inventado: o índice não acha nada (≈ 1 linha lida)
-  const lookSpam = (IDENTITY.lookSessionBurst + 86400 * IDENTITY.lookSessionPerSec) * IDENTITY.lookWrites; // 24 h, uma sessão
-  out.push('\n| Abuso (limites do código) | D1 lidas/dia | D1 grav./dia | Observação |');
-  out.push('|---|---:|---:|---|');
-  out.push(`| Cadastro em massa (teto global ${IDENTITY.dailyCap}/dia; ${IDENTITY.netHourlyCap}/h por rede) | ${n(IDENTITY.dailyCap * (IDENTITY.signupReadsBase + IDENTITY.dailyCap / 12 + 3))} (${pct((IDENTITY.dailyCap * (IDENTITY.signupReadsBase + IDENTITY.dailyCap / 12 + 3)) / FREE.d1RowsRead)}) | ${n(signupWorst)} (${pct(signupWorst / FREE.d1RowsWritten)}) | Tentativas recusadas antes do D1 custam só requisições do Worker |`);
-  out.push(`| Cookies inventados, 1 rede, 24 h (${IDENTITY.lookupNetPerSec}/s por isolate) | ${n(lookupWorst)} (${pct(lookupWorst / FREE.d1RowsRead)}) | 0 | O teto real é a franquia de requisições do Worker (100 mil/dia), que esgota antes |`);
-  out.push(`| Aparência sem parar, 1 sessão, 24 h (1/min, rajada ${IDENTITY.lookSessionBurst}) | 0 | ${n(lookSpam)} (${pct(lookSpam / FREE.d1RowsWritten)}) | Só grava se mudou; o cliente oficial grava apenas ao salvar no editor |`);
-  out.push('| Movimento, chat e presença | 0 | 0 | Nada do jogo em tempo real grava no D1 |');
-  out.push('\nOs limites em memória (token buckets, bloqueios e suspeita) custam zero em D1 e em DO; o Turnstile é gratuito e só é chamado com suspeita (1 subrequisição por tentativa desafiada).');
+  const signupR = IDENTITY.dailyCap * (IDENTITY.signupReadsBase + IDENTITY.dailyCap / 12 + 3);
+  const signupW = IDENTITY.dailyCap * IDENTITY.signupWrites;
+  const lookW = IDENTITY.lookGlobalDaily * IDENTITY.lookWrites;
+  const lookR = IDENTITY.lookGlobalDaily * (IDENTITY.readsPerLookup + IDENTITY.lookReads);
+  const acctW = IDENTITY.lookAccountDaily * IDENTITY.lookWrites;
+  const ceil = lookupCeilingReads();
+  const isoR = IDENTITY.lookupNetPerSec * 86400;
+  out.push('\n| Abuso | Natureza do limite | D1 lidas/dia (máx.) | D1 grav./dia (máx.) | Observação |');
+  out.push('|---|---|---:|---:|---|');
+  out.push(`| Cadastro em massa, qualquer número de IPs | **Garantia global** (D1, atômico): ${IDENTITY.dailyCap}/dia e ${IDENTITY.netHourlyCap}/h por rede | ${n(signupR)} (${pct(signupR / FREE.d1RowsRead)}) | ${n(signupW)} (${pct(signupW / FREE.d1RowsWritten)}) | Recusa por cota: 0 gravações e ${IDENTITY.signupRefusedReads} linhas lidas por tentativa que chega ao D1 |`);
+  out.push(`| Aparência sem parar, qualquer número de contas | **Garantia global** (D1, atômico): ${n(IDENTITY.lookGlobalDaily)} salvamentos/dia; ${IDENTITY.lookAccountDaily} por conta | ${n(lookR)} (${pct(lookR / FREE.d1RowsRead)}) | ${n(lookW)} (${pct(lookW / FREE.d1RowsWritten)}) | Uma conta sozinha: ${n(acctW)} gravações (${pct(acctW / FREE.d1RowsWritten)}). Recusa por cota: 0 gravações |`);
+  out.push(`| Cookies inventados, 1 rede, 24 h | **Por isolate** (memória): ${IDENTITY.lookupNetPerSec}/s por rede + cache negativo | ${n(isoR)} (${pct(isoR / FREE.d1RowsRead)}) por isolate | 0 | Best-effort: muitos IPs ou isolates somam |`);
+  out.push(`| Cookies inventados, distribuído | **Teto da plataforma**: 1 requisição de Worker por consulta | ${n(ceil)} (${pct(ceil / FREE.d1RowsRead)}) | 0 | A franquia de requisições do Worker (100 mil/dia) esgota antes do D1 — vira negação de serviço do Worker, não do D1 (ADR-0009) |`);
+  out.push('| Movimento, chat e presença | — | 0 | 0 | Nada do jogo em tempo real grava no D1 |');
+  out.push(`\nPior caso somado das garantias globais (cadastro + aparência, ataque contínuo): ${n(signupW + lookW)} gravações/dia (${pct((signupW + lookW) / FREE.d1RowsWritten)} da franquia), além das renovações de sessões legítimas (≤ 1 por sessão por dia). Os limites em memória custam zero em D1 e DO; o Turnstile é gratuito e só é chamado com suspeita (1 subrequisição por tentativa desafiada).`);
 }
 
 export function report(): string {

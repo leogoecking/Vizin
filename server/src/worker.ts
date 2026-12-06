@@ -9,9 +9,9 @@
 import { CONTENT_HASH, MP_ROOM_ID } from '../../src/net/content';
 import { PROTO, SUBPROTOCOL, TOKEN_PREFIX } from '../../src/net/protocol';
 import { tokenFromProtocols, verifyToken, type Identity } from './admission';
-import { authApi, authReady, defaultDeps, resolveSession, sessionMode, type AuthDeps } from './auth/api';
+import { authApi, authReady, defaultDeps, gate, lookupSession, sessionMode, type AuthDeps } from './auth/api';
 import { Guard } from './auth/guard';
-import { netKey, sessionTokenFrom } from './auth/primitives';
+import { netKey } from './auth/primitives';
 import type { Env } from './env';
 import { json, originAllowed } from './http';
 
@@ -29,11 +29,12 @@ async function admitSession(req: Request, env: Env, deps: AuthDeps, token: strin
   const net = await netKey(env.AUTH_SECRET!, req.headers.get('CF-Connecting-IP'));
   const vn = deps.guard.take('connectNet', `net:${net}`, now);
   if (!vn.ok) return { ok: false, res: json({ error: 'rate_limited' }, 429, { 'retry-after': String(Math.ceil(vn.retryAfterMs / 1000)) }) };
-  if (!sessionTokenFrom(req.headers.get('Cookie'))) return { ok: false, res: json({ error: 'unauthorized' }, 401) }; // sem D1
-  const s = await resolveSession(req, env, deps, { renew: false });
+  // limite por sessão (hash do cookie) antes do D1; a rede já foi limitada acima (connectNet)
+  const g = await gate(req, deps, net, 'connectSession', null);
+  if (g.kind === 'limited') return { ok: false, res: g.res };
+  if (g.kind === 'none') return { ok: false, res: json({ error: 'unauthorized' }, 401) }; // sem D1
+  const s = await lookupSession(env, deps, g, { renew: false });
   if (!s) return { ok: false, res: json({ error: 'unauthorized' }, 401) };
-  const vs = deps.guard.take('connectSession', `s:${s.idHash}`, now);
-  if (!vs.ok) return { ok: false, res: json({ error: 'rate_limited' }, 429, { 'retry-after': String(Math.ceil(vs.retryAfterMs / 1000)) }) };
   return { ok: true, who: { id: s.user.userId, name: s.user.nickname } };
 }
 

@@ -37,17 +37,25 @@ CREATE TABLE sessions (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX sessions_user ON sessions (user_id);
 
--- Aparência salva (JSON saneado por sanitizeLook no servidor). Última gravação vence.
+-- Aparência salva (JSON saneado por sanitizeLook no servidor). Vence a revisão maior (`rev`, dada
+-- pelo cliente e crescente): uma gravação atrasada nunca sobrescreve uma mais nova. `day`/`n`:
+-- salvamentos da conta no dia (UTC), teto por conta aplicado na mesma instrução da gravação.
 CREATE TABLE looks (
   user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
   look       TEXT NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  rev        INTEGER NOT NULL DEFAULT 0,
+  day        TEXT NOT NULL DEFAULT '',
+  n          INTEGER NOT NULL DEFAULT 0
 ) STRICT, WITHOUT ROWID;
 
--- Contadores de cadastro por janela: global ('*') e por rede (HMAC truncado do IP; IPv6 por /64).
--- Só contagem, sem ligação com a conta criada; janelas antigas são apagadas no próprio cadastro.
-CREATE TABLE signup_counters (
-  win TEXT NOT NULL,                              -- 'd:AAAAMMDD' (global) ou 'h:AAAAMMDDHH' (rede)
+-- Cotas por janela, conferidas e incrementadas na mesma transação da gravação que limitam:
+--   'd:AAAAMMDD'   net='*'   cadastros do dia (global)
+--   'h:AAAAMMDDHH' net=<rede> cadastros da rede na hora (HMAC truncado do IP; IPv6 por /64)
+--   'l:AAAAMMDD'   net='*'   salvamentos de aparência do dia (global)
+-- Só contagem, sem ligação com a conta; janelas encerradas são apagadas no próprio cadastro.
+CREATE TABLE counters (
+  win TEXT NOT NULL,
   net TEXT NOT NULL,
   n   INTEGER NOT NULL,
   PRIMARY KEY (win, net)
