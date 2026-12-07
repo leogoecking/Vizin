@@ -1,6 +1,6 @@
 // Adaptador em memória do RoomCore (testes e simulação). Imita o runtime: conexões com anexo,
 // close assíncrono que notifica a sala, marcos em "SQLite" (Map) e relógio injetado.
-import { CHAT_RETENTION_MS, type Attachment, type ChatRecord, type Conn, type Host, type ResumePoint, type RoomCore } from './core';
+import { CHAT_RETENTION_MS, type Attachment, type ChatGuard, type ChatRecord, type Conn, type Host, type ResumePoint, type RoomCore } from './core';
 import { createRoom, lookTools } from './factory';
 
 export class MemoryConn implements Conn {
@@ -27,7 +27,9 @@ export class MemoryConn implements Conn {
 
 export class MemoryRoom {
   conns: MemoryConn[] = [];
-  marks = new Map<string, { lastQ: number; at: number; back: ResumePoint | null; chat: ChatRecord | null }>();
+  marks = new Map<string, { lastQ: number; at: number; back: ResumePoint | null; chat: ChatRecord | null; guard?: ChatGuard | null }>();
+  /** Linhas "gravadas" (medição de custo: cada marco = 1; limpar o chat de outra linha = 1 cada). */
+  rowsWritten = 0;
   core: RoomCore;
   /** Linhas "gravadas" ao invalidar pontos de retomada (medição de custo). */
   backClears = 0;
@@ -48,13 +50,18 @@ export class MemoryRoom {
       now: () => this.now(),
       conns: () => this.conns.filter((c) => !c.closed),
       random: () => this.rand(),
-      saveMark: (user, cs, lastQ, at, back, chat) => {
+      saveMark: (user, cs, lastQ, at, back, chat, guard) => {
         for (const [k, m] of this.marks) if (m.at < at - CHAT_RETENTION_MS || (!m.chat && m.at < at - 5 * 60_000)) this.marks.delete(k);
-        this.marks.set(`${user}|${cs}`, { lastQ, at, back: back ? structuredClone(back) : null, chat: chat ? structuredClone(chat) : null });
+        if (chat) for (const [k, m] of this.marks) if (k.startsWith(`${user}|`) && k !== `${user}|${cs}` && m.chat) { m.chat = null; this.rowsWritten++; }
+        this.marks.set(`${user}|${cs}`, { lastQ, at, back: back ? structuredClone(back) : null, chat: chat ? structuredClone(chat) : null, guard: guard ? structuredClone(guard) : null });
+        this.rowsWritten++;
       },
       loadChat: (since) => [...this.marks].filter(([, m]) => m.chat && m.at >= since).map(([k, m]) => ({ user: k.split('|')[0], ...m.chat! })),
       clearBacks: (user) => { for (const [k, m] of this.marks) if (k.startsWith(`${user}|`) && m.back) { m.back = null; this.backClears++; } },
-      loadMark: (user, cs, since) => { const m = this.marks.get(`${user}|${cs}`); return m && m.at >= since ? { lastQ: m.lastQ, back: m.back } : null; },
+      loadMarks: (user) => [...this.marks].filter(([k]) => k.startsWith(`${user}|`)).map(([k, m]) => ({
+        cs: k.slice(user.length + 1), lastQ: m.lastQ, at: m.at, back: m.back ? structuredClone(m.back) : null,
+        chat: m.chat ? structuredClone(m.chat) : null, guard: m.guard ? structuredClone(m.guard) : null,
+      })),
       ...lookTools(),
       log: (event, data) => { this.logs.push(JSON.stringify({ event, ...data })); },
     };

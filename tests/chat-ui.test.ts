@@ -32,6 +32,19 @@ describe('ChatModel', () => {
     expect(failureText('rate_limited')).not.toContain('flood'); // o aviso nunca repete o conteúdo
   });
 
+  it('três desfechos distintos: enviada, recusada e indeterminada (nunca "enviada" sem prova)', () => {
+    const m = new ChatModel();
+    m.addOwn(1, 'ana', 'Ana', 'a', 1);
+    m.addOwn(2, 'ana', 'Ana', 'b', 2);
+    m.addOwn(3, 'ana', 'Ana', 'c', 3);
+    m.status(1, 'sent');
+    m.status(2, 'failed', 'chat_stale');
+    m.status(3, 'unknown', 'unconfirmed');
+    expect(m.entries.map((e) => `${e.state}:${e.code ?? ''}`)).toEqual(['sent:', 'failed:chat_stale', 'unknown:unconfirmed']);
+    expect(failureText('chat_stale')).toBe('Não enviada (a sala recusou).');
+    expect(failureText('unconfirmed')).toBe('Entrega não confirmada (a conexão caiu).');
+  });
+
   it('silenciar esconde as mensagens da pessoa só para mim; desfazer as mostra de novo; as próprias nunca somem', () => {
     const m = new ChatModel();
     m.receive(msg('1', 'bia', 'oi'));

@@ -41,6 +41,13 @@ export interface Attachment {
   chat?: ChatLine[];
   /** P1.3a: instante da última mensagem aceita (modo lento). */
   chatAt?: number;
+  /**
+   * P1.3a: `q` das mensagens de chat ACEITAS nesta `cs` (as mais novas, até CHAT_QS) e a partir de
+   * qual `q` a lista é completa (`chatQf`). `lastQ` sozinho não prova entrega: uma recusa seguida de
+   * outra operação com `q` maior também o avança.
+   */
+  chatQs?: number[];
+  chatQf?: number;
   lastMsgAt: number;
   buckets: Record<string, BucketState>;
   /** Recusas de movimento na janela atual (suspeita). */
@@ -66,17 +73,29 @@ export type ChatLine = [number, string];
 export interface ChatRecord { name: string; lines: ChatLine[] }
 /** Mensagem do contexto de denúncia (P1.4 vai consumir; nenhuma rota a expõe nesta fase). */
 export interface ChatContextLine { user: string; name: string; ts: number; text: string }
-export interface Mark { lastQ: number; back: ResumePoint | null }
+/**
+ * P1.3a: estado de abuso e de entrega do chat que sobrevive à conexão (gravado na mesma linha do
+ * marco): fichas e última aceita (por identidade: reconectar não recarrega) e as `q` aceitas (por `cs`).
+ */
+export interface ChatGuard { b?: { chat?: BucketState; chatMin?: BucketState }; at?: number; qs?: number[]; qf?: number }
+/** Linha gravada de uma conexão encerrada desta identidade (uma por `cs`). */
+export interface MarkRow { cs: string; lastQ: number; at: number; back: ResumePoint | null; chat: ChatRecord | null; guard: ChatGuard | null }
 
 export interface Host {
   now(): number;
   conns(): Conn[];
   random(): number;
-  /** Marco da conexão encerrada: idempotência (lastQ) e ponto de retomada (P1.1: sobrevive à hibernação). */
-  saveMark(user: string, cs: string, lastQ: number, at: number, back: ResumePoint | null, chat?: ChatRecord | null): void;
+  /**
+   * Marco da conexão encerrada: idempotência (lastQ), ponto de retomada (P1.1: sobrevive à
+   * hibernação) e, na P1.3a, o chat recente e o `ChatGuard`. Uma linha por (user, cs). Com `chat`,
+   * as outras linhas desta identidade perdem o chat (já foi absorvido por esta conexão no `hello`):
+   * no máximo uma linha com chat por identidade, sem duplicar nem crescer sem limite.
+   */
+  saveMark(user: string, cs: string, lastQ: number, at: number, back: ResumePoint | null, chat?: ChatRecord | null, guard?: ChatGuard | null): void;
   /** P1.3a: chat das conexões encerradas desde `since` (retenção de CHAT_RETENTION_MS no armazenamento). */
   loadChat?(since: number): Array<{ user: string } & ChatRecord>;
-  loadMark(user: string, cs: string, since: number): Mark | null;
+  /** Todas as linhas guardadas desta identidade (poucas: marcos de 5 min + no máximo uma com chat). */
+  loadMarks(user: string): MarkRow[];
   /** Uso único: apaga os pontos de retomada guardados desta identidade (qualquer `cs`). */
   clearBacks(user: string): void;
   sanitizeLook(raw: unknown): unknown;
@@ -124,6 +143,8 @@ export const DEAD_AFTER_MS = 75_000;
 export const RESUME_MS = 60_000;
 export const MARK_RETENTION_MS = 5 * 60_000;
 export const REJECTS_KICK = 30;
+/** `q` de chat aceitas lembradas por conexão/página (confirmação de entrega após reconexão). */
+export const CHAT_QS = 16;
 
 const randomEp = (r: () => number) => Math.floor(r() * 2 ** 32).toString(16).padStart(8, '0');
 
@@ -277,10 +298,33 @@ export class RoomCore {
       return;
     }
     // marco de idempotência: anexo antigo (mesma cs) ou SQLite (até 5 min após o close)
+    const rows = this.host.loadMarks(a.id);
     let lastQ: number | null = null;
-    let mark: Mark | null = null;
-    if (inherited && inherited.cs === msg.cs) lastQ = inherited.lastQ ?? 0;
-    else { mark = this.host.loadMark(a.id, msg.cs, now - MARK_RETENTION_MS); lastQ = mark ? mark.lastQ : null; }
+    let mark: MarkRow | null = null;
+    let qs: number[] = [];
+    let qf = 1;
+    if (inherited && inherited.cs === msg.cs) {
+      lastQ = inherited.lastQ ?? 0;
+      qs = inherited.chatQs ?? [];
+      qf = inherited.chatQf ?? lastQ + 1; // anexo anterior à P1.3a rev.: nada provado até lastQ
+    } else {
+      mark = rows.find((r) => r.cs === msg.cs && r.at >= now - MARK_RETENTION_MS) ?? null;
+      lastQ = mark ? mark.lastQ : null;
+      if (mark) { qs = mark.guard?.qs ?? []; qf = mark.guard?.qf ?? mark.lastQ + 1; }
+    }
+    // abuso (P1.3a): fichas de chat e a última aceita seguem a IDENTIDADE, não a conexão — da conexão
+    // substituída ou da linha gravada mais recente (qualquer página). Reconectar não recarrega nada.
+    const latest = rows.reduce<MarkRow | null>((x, r) => (!x || r.at > x.at ? r : x), null);
+    const guard: ChatGuard | null = inherited
+      ? { b: { chat: inherited.buckets.chat, chatMin: inherited.buckets.chatMin }, at: inherited.chatAt }
+      : latest?.guard ?? null;
+    const buckets = { ...a.buckets };
+    if (guard?.b?.chat) buckets.chat = { ...guard.b.chat };
+    if (guard?.b?.chatMin) buckets.chatMin = { ...guard.b.chatMin };
+    // contexto de denúncia (ADR-0007): esta conexão absorve o chat guardado da identidade (anexo
+    // substituído + linhas gravadas), sem repetir e limitado por CHAT_KEEP; ao fechar, grava tudo
+    // na sua linha e limpa o das outras.
+    const chat = mergeChat([...(inherited?.chat ?? []), ...rows.flatMap((r) => r.chat?.lines ?? [])], now);
 
     // posição: herdada > retomada (memória, 60 s) > spawn
     // crédito: herdado junto com a posição (reconectar nunca recarrega a folga de correção; a
@@ -316,10 +360,14 @@ export class RoomCore {
     const look = msg.look !== undefined ? this.host.sanitizeLook(msg.look) : (inherited?.look ?? this.host.defaultLook());
     const next: Attachment = {
       ...a, hello: true, look, dir, m: motionToWire(m), credit, cs: msg.cs, lastQ: lastQ ?? 0,
+      buckets, chatQs: qs, chatQf: qf,
+      ...(guard?.at !== undefined ? { chatAt: guard.at } : {}), ...(chat.length ? { chat } : {}),
     };
     c.setAtt(next);
     this.sendTo(c, {
       t: 'welcome', you: a.id, ep: this.ep, rs: this.rs, now, lastQ,
+      // P1.3a: com marco, quais `q` de chat foram aceitas (e desde qual `q` a lista é completa)
+      ...(lastQ !== null ? { chat: { qs, from: qf } } : {}),
       room: { id: this.opt.roomId, version: this.opt.roomVersion }, avatars: this.snapshotAvatars(), cap: this.opt.capacity,
     });
     this.broadcastState((ep, rs) => ({ t: 'join', ep, rs, avatar: this.wire(next) }));
@@ -463,8 +511,12 @@ export class RoomCore {
       c.setAtt(a);
       this.sendTo(c, { t: 'error', code, re: 'chat', q: msg.q, ...extra });
     };
-    // já processada (reenvio após reconexão ou repetição): sem efeito, o autor dá como entregue
-    if (msg.q <= (a.lastQ ?? 0)) return refuse('duplicate');
+    // `q` já processada (reenvio após reconexão ou repetição): sem efeito. Só é `duplicate`
+    // (= entregue) se foi ACEITA; recusada antes → `chat_stale`; fora da janela lembrada → `chat_unknown`
+    if (msg.q <= (a.lastQ ?? 0)) {
+      if (a.chatQs?.includes(msg.q)) return refuse('duplicate');
+      return refuse(msg.q >= (a.chatQf ?? (a.lastQ ?? 0) + 1) ? 'chat_stale' : 'chat_unknown');
+    }
     if (!take(a.buckets, 'chat', LIMITS.chat, now) || !take(a.buckets, 'chatMin', LIMITS.chatMin, now)) {
       refuse('rate_limited');
       this.host.log?.('rate_limited', { user: a.id, kind: 'chat' });
@@ -481,7 +533,12 @@ export class RoomCore {
     if (now < this.slowUntil && a.chatAt !== undefined && now - a.chatAt < SLOW.gapMs) {
       return refuse('slow_mode', { wait: Math.ceil(SLOW.gapMs - (now - a.chatAt)) });
     }
-    const next: Attachment = { ...a, lastQ: msg.q, chatAt: now, chat: keepChat([...(a.chat ?? []), [now, clean.text]]) };
+    const qs = [...(a.chatQs ?? []), msg.q];
+    const cut = qs.length > CHAT_QS ? qs.splice(0, qs.length - CHAT_QS) : [];
+    const next: Attachment = {
+      ...a, lastQ: msg.q, chatAt: now, chat: keepChat([...(a.chat ?? []), [now, clean.text]]), chatQs: qs,
+      chatQf: cut.length ? cut[cut.length - 1] + 1 : (a.chatQf ?? 1),
+    };
     c.setAtt(next);
     this.counters.chat++;
     this.chatTimes.push(now);
@@ -514,8 +571,11 @@ export class RoomCore {
     for (const r of this.host.loadChat?.(since) ?? []) {
       for (const [ts, text] of r.lines) if (ts >= since) out.push({ user: r.user, name: r.name, ts, text });
     }
-    out.sort((x, y) => x.ts - y.ts);
-    return out.slice(-limit);
+    // a conexão aberta absorveu as linhas gravadas da mesma identidade: a mesma linha não conta 2×
+    const seen = new Set<string>();
+    const uniq = out.filter((l) => { const k = `${l.user}|${l.ts}|${l.text}`; if (seen.has(k)) return false; seen.add(k); return true; });
+    uniq.sort((x, y) => x.ts - y.ts);
+    return uniq.slice(-limit);
   }
 
   /** Mensagem sintética com efeito (contrato de idempotência cs/q). */
@@ -572,7 +632,14 @@ export class RoomCore {
       back = { p, at: now, credit: this.chargeQuantization(a.credit ?? newCredit(a.connectedAt), ex, p, now) };
       this.lastPos.set(a.id, back);
     }
-    if (a.cs) this.host.saveMark(a.id, a.cs, a.lastQ ?? 0, now, back, a.chat?.length ? { name: a.name, lines: a.chat } : null);
+    if (a.cs) {
+      const lines = mergeChat(a.chat ?? [], now);
+      const guard: ChatGuard = {
+        b: { ...(a.buckets.chat ? { chat: a.buckets.chat } : {}), ...(a.buckets.chatMin ? { chatMin: a.buckets.chatMin } : {}) },
+        ...(a.chatAt !== undefined ? { at: a.chatAt } : {}), qs: a.chatQs ?? [], qf: a.chatQf ?? (a.lastQ ?? 0) + 1,
+      };
+      this.host.saveMark(a.id, a.cs, a.lastQ ?? 0, now, back, lines.length ? { name: a.name, lines } : null, guard);
+    }
     c.setAtt({ ...a, hello: false });
     this.host.log?.('leave', { user: a.id, in: a.stats.in, cuts: a.stats.cuts, rejects: a.stats.rejects, ms: now - a.connectedAt });
     // ainda há outra conexão viva da mesma identidade? (não deveria: substituição marca replaced)
@@ -590,6 +657,18 @@ export class RoomCore {
       }
     }
   }
+}
+
+/** Junta linhas de chat (ordem do servidor), sem repetir, sem expiradas (72 h) e dentro de CHAT_KEEP. */
+export function mergeChat(lines: ChatLine[], now: number): ChatLine[] {
+  const seen = new Set<string>();
+  const fresh = lines.filter((l) => {
+    const k = `${l[0]}|${l[1]}`;
+    if (l[0] < now - CHAT_RETENTION_MS || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return keepChat(fresh.sort((x, y) => x[0] - y[0]));
 }
 
 /** Mantém as linhas mais novas dentro de CHAT_KEEP (quantidade e unidades de texto). */

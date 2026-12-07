@@ -1,6 +1,6 @@
 {
   "kind": "LOCAL (wrangler dev/workerd + D1 local + 2 Chromium headless via agent-browser; mesma máquina)",
-  "startedAt": "2026-12-07T04:09:11.065Z",
+  "startedAt": "2026-12-07T10:38:43.976Z",
   "keyboard": {
     "focusedByEnter": true,
     "typed": "wasd dddd oi Bia 👋🏽",
@@ -17,7 +17,7 @@
   "bubbles": {
     "onBia": [
       {
-        "id": "net:u_zqpjk4lrqumnqfjusbpjco3gya",
+        "id": "net:u_kiswmj5n7bzg6ogxwa7f6c4pne",
         "text": "wasd dddd oi Bia 👋🏽",
         "x": 624,
         "y": 437
@@ -54,7 +54,7 @@
       "pwn": null
     },
     "bubbleOnAna": {
-      "id": "net:u_uh64zvdozcktmtsdwsisrnmkkm",
+      "id": "net:u_fp2rxhi3qvwrpod3zx4exrz2am",
       "text": "<script>window.__pwn=2</script> **negrito** https://exemplo.com",
       "x": 368,
       "y": 373
@@ -68,8 +68,8 @@
         "y": 6.5
       },
       "to": {
-        "x": 9.736,
-        "y": 4.757
+        "x": 9.75,
+        "y": 4.415
       }
     }
   },
@@ -139,5 +139,5 @@
     }
   },
   "ok": true,
-  "finishedAt": "2026-12-07T04:10:28.234Z"
+  "finishedAt": "2026-12-07T10:40:08.340Z"
 }

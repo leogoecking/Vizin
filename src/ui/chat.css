@@ -31,6 +31,8 @@
 .vz-chat-msg.failed .vz-chat-text { text-decoration: line-through; text-decoration-color: rgb(240 113 103 / 0.7); }
 .vz-chat-state { margin-left: 6px; color: rgb(244 233 215 / 0.5); font-size: 11px; }
 .vz-chat-msg.failed .vz-chat-state { color: #f2a99f; }
+.vz-chat-msg.unknown { opacity: 0.8; }
+.vz-chat-msg.unknown .vz-chat-state { color: #e8c48a; }
 .vz-chat-empty { color: rgb(244 233 215 / 0.5); padding: 4px 0; }
 .vz-chat-mute, .vz-chat-retry, .vz-chat-unmute {
   margin-left: 6px; padding: 0 6px; border-radius: 6px; cursor: pointer;

@@ -1,10 +1,23 @@
 # ADR-0007 — Camadas de persistência: D1, SQLite do DO, anexo do WebSocket e memória
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 (marco de idempotência, custos por conexão e índices) · **Revisão 1.2:** 2026-12-06 (P1.2a: primeiras tabelas do D1) · **Revisão 1.3:** 2026-12-07 (P1.3a: chat) · **Fase:** P0.5
+**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 (marco de idempotência, custos por conexão e índices) · **Revisão 1.2:** 2026-12-06 (P1.2a: primeiras tabelas do D1) · **Revisão 1.3:** 2026-12-07 (P1.3a: chat) · **Revisão 1.4:** 2026-12-07 (P1.3a: revisão pré-merge) · **Fase:** P0.5
 
 > **P1.2a:** a migration `server/migrations/0001_identidade.sql` criou `users`, `identities`, `sessions` e `looks`, além de `counters` (cotas por janela conferidas na mesma transação: cadastros por dia e por rede/hora, com a rede em HMAC, e salvamentos de aparência por dia) e `flags` (interruptores sem deploy). A aparência vai ao D1 só quando a pessoa salva no editor; nada do tempo real grava no D1. O custo real por operação está no [orçamento](../infrastructure-budget.md), seção Identidade (P1.2a).
 >
 > **P1.3a ([registro](../p1.3a-chat-publico.md)):** o chat recente do próprio usuário fica no anexo com teto de **20 mensagens / 2.400 unidades UTF-16** (não ~40: com emojis compostos, 40 × 200 grafemas poderia passar dos 16 KB). Ao fechar a conexão, vai na coluna `chat` da **mesma linha** do marco em `marks` (sem gravação extra). A retenção de 72 h é aplicada **sem alarme**: cada gravação de marco apaga antes os marcos vencidos (5 min sem chat, 72 h com chat). Uma sala sem novas conexões guarda as linhas antigas até a próxima gravação — aceito, porque a sala é a única leitora e o custo é zero. Nada vai ao D1 por mensagem. `recentChat()` reúne anexos + SQLite (15 min, até 50) para o contexto de denúncia da P1.4.
+>
+> **Revisão 1.4 (pré-merge da P1.3a):**
+> - **Contexto preservado.** Na rev. 1.3, o `INSERT OR REPLACE` do marco de mesma `cs` trocava o chat gravado pelo da conexão nova, e a conexão substituída (4002) não gravava nada. Agora cada conexão **absorve no `hello`** o chat guardado da identidade: o anexo substituído mais as linhas gravadas de qualquer página, sem repetir (instante + texto), sem expiradas e dentro do teto do anexo. Ao fechar, grava tudo na sua linha e limpa o chat das outras linhas da identidade (`UPDATE … WHERE chat IS NOT NULL`: só escreve se houver outra linha com chat, ou seja, numa troca de página).
+>   - Fica **no máximo uma linha com chat por identidade**, com no máximo 20 mensagens / 2.400 unidades: sem duplicação e sem crescimento ilimitado.
+>   - `recentChat()` deduplica enquanto a conexão aberta e a linha gravada têm as mesmas mensagens.
+> - **Limites seguem a identidade.** As fichas `chat`/`chatMin` e a última aceita (modo lento individual) passam de uma conexão para a seguinte: da conexão substituída ou da linha gravada mais recente da identidade, em qualquer página. Vão na coluna `guard` da mesma linha, junto das `q` aceitas (ADR-0005 rev. 1.5). Reconectar, trocar de página ou abrir outra aba não recarrega nada, mesmo com hibernação no meio (anexo ou SQLite).
+> - **Custo.** Nenhuma gravação nova por mensagem; uma leitura por `hello` (já havia uma, agora traz todas as linhas da identidade: marcos de 5 min e no máximo uma com chat); mais **1 linha** gravada só quando alguém que tem chat guardado fecha uma conexão de **outra página**.
+> - **Retenção efetiva (expurgo preguiçoso, sem alarme):**
+>   1. Mensagens com mais de 72 h nunca são absorvidas nem regravadas.
+>   2. Uma linha com chat é apagada na primeira gravação de marco da sala depois de 72 h do fechamento que a gravou.
+>   3. Uma mensagem regravada perto das 72 h pode, portanto, ficar fisicamente até **~144 h**, mais o tempo até a próxima desconexão na sala (uma sala sem nenhuma desconexão não apaga nada).
+>   4. A leitura do contexto filtra por janela (15 min por padrão; nunca mais de 72 h).
+>   5. Deploy sem *hook* perde o que estava só nos anexos (chat ainda não gravado e fichas): limitação conhecida.
 
 ## Decisão
 

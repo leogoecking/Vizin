@@ -2,12 +2,13 @@
 // limitador de cortesia e decisão de teclado. A vista (src/ui/chat.ts) só desenha isto com
 // textContent; os testes (tests/chat-ui.test.ts) exercitam as regras sem navegador.
 import { CHAT_LIMITS, CHAT_SLOW } from '../net/chat-text';
-import type { ChatMessage } from '../net/session';
+import type { ChatMessage, ChatState } from '../net/session';
 
 /** Histórico das últimas 50 mensagens da sessão (PRD RF-30). */
 export const HISTORY_MAX = 50;
 
-export type EntryState = 'sending' | 'sent' | 'failed';
+/** `unknown`: sem prova de entrega nem de recusa (nunca mostrada como enviada). */
+export type EntryState = ChatState;
 export interface ChatEntry {
   /** Chave estável para a vista: id do servidor ou "l<local>" para as próprias ainda sem eco. */
   key: string;
@@ -33,6 +34,9 @@ export function failureText(code: string | undefined, waitMs?: number): string {
     case 'chat_too_long': return 'Mensagem longa demais (até 200 caracteres).';
     case 'chat_empty': return 'Mensagem vazia.';
     case 'not_sent': return 'Não enviada (a conexão caiu).';
+    case 'chat_stale': return 'Não enviada (a sala recusou).';
+    case 'chat_unknown':
+    case 'unconfirmed': return 'Entrega não confirmada (a conexão caiu).';
     case 'offline': return 'Sem conexão agora.';
     default: return 'Não enviada.';
   }
@@ -72,7 +76,7 @@ export class ChatModel {
     const e = this.entries.find((x) => x.local === local);
     if (!e) return null;
     e.state = state;
-    e.code = state === 'failed' ? code : undefined;
+    e.code = state === 'failed' || state === 'unknown' ? code : undefined;
     this.version++;
     return e;
   }

@@ -92,6 +92,7 @@ const LOOK_MAX_FAILS = 5;
 const CHAT_QUEUE_MAX = 5;
 const CHAT_SEEN_MAX = 300;
 
+export type ChatState = 'sending' | 'sent' | 'failed' | 'unknown';
 /** Mensagem de chat recebida (autor, nickname e horário do servidor). */
 export interface ChatMessage { id: string; from: string; name: string; text: string; ts: number; self: boolean }
 
@@ -112,11 +113,15 @@ export type SessionEvent =
   /** P1.3a: mensagem de chat difundida (já deduplicada por `id`). */
   | { kind: 'chat'; msg: ChatMessage; /** eco da própria: o id local devolvido por `chat()` */ local?: number }
   /**
-   * P1.3a: situação de uma mensagem própria (`local` = id devolvido por `chat()`): `sent` só com o
-   * eco do servidor (ou o marco provando que chegou); `failed` com o código (`not_sent` = a conexão
-   * caiu sem marco: no máximo uma vez, a pessoa decide se reenvia).
+   * P1.3a: situação de uma mensagem própria (`local` = id devolvido por `chat()`):
+   * - `sent`: só com prova — o eco do servidor, `duplicate` (a sala diz que ACEITOU essa `q`) ou a
+   *   `q` na lista de aceitas do `welcome`. `lastQ ≥ q` sozinho NÃO prova (uma recusa seguida de outra
+   *   operação com `q` maior também o avança);
+   * - `failed` com o código: recusada (inclusive `chat_stale` = recusada antes, resposta perdida);
+   * - `unknown` (`unconfirmed`): sem prova nem de entrega nem de recusa (sala perdeu o marco num
+   *   deploy, ou `q` fora da janela lembrada). Nunca reenviada sozinha: a pessoa decide.
    */
-  | { kind: 'chat_status'; local: number; state: 'sending' | 'sent' | 'failed'; code?: string; wait?: number }
+  | { kind: 'chat_status'; local: number; state: ChatState; code?: string; wait?: number }
   | { kind: 'reject'; cut: boolean; reason?: string }
   | { kind: 'error'; code: string; re?: string };
 
@@ -180,7 +185,7 @@ export class NetSession {
   private readonly chatSent = new Map<number, { local: number; text: string }>();
   private chatQueue: Array<{ local: number; text: string }> = [];
   private readonly chatSeen = new Set<string>();
-  readonly chatStats = { sent: 0, echoed: 0, resent: 0, failed: 0, duplicatesIgnored: 0, received: 0 };
+  readonly chatStats = { sent: 0, echoed: 0, resent: 0, failed: 0, unknown: 0, duplicatesIgnored: 0, received: 0 };
 
   constructor(private readonly opt: SessionOptions) {
     this.clock = new ClockSync(opt.now);
@@ -477,24 +482,34 @@ export class NetSession {
     const p = q === undefined ? undefined : this.chatSent.get(q);
     if (!p) return;
     this.chatSent.delete(q!);
-    // duplicata = o servidor já processou essa `q` antes (o eco se perdeu numa queda): chegou
+    // duplicata = a sala já ACEITOU essa `q` (o eco se perdeu numa queda): chegou
     if (code === 'duplicate') { this.onEvent({ kind: 'chat_status', local: p.local, state: 'sent' }); return; }
+    if (code === 'chat_unknown') return this.chatUnknown(p.local);
     this.chatStats.failed++;
     this.onEvent({ kind: 'chat_status', local: p.local, state: 'failed', code, ...(wait !== undefined ? { wait } : {}) });
   }
 
+  private chatUnknown(local: number): void {
+    this.chatStats.unknown++;
+    this.onEvent({ kind: 'chat_status', local, state: 'unknown', code: 'unconfirmed' });
+  }
+
   /**
-   * Reconexão (ADR-0005): com marco, `q ≤ lastQ` chegou e `q > lastQ` é reenviada com a MESMA `q`
-   * (exatamente uma vez); sem marco, nada é reenviado sozinho (no máximo uma vez): fica "não enviada".
-   * Depois saem as que esperavam a conexão.
+   * Reconexão (ADR-0005): `q > lastQ` não foi processada e é reenviada com a MESMA `q` (exatamente
+   * uma vez). `q ≤ lastQ` foi processada, mas só é "enviada" se estiver entre as aceitas do `welcome`;
+   * fora delas e dentro da janela completa, foi recusada (`chat_stale`); fora da janela ou sem a
+   * lista, indeterminada. Sem marco (`lastQ` nulo), nada é reenviado sozinho (no máximo uma vez):
+   * indeterminada. Depois saem as que esperavam a conexão.
    */
-  private resumeChat(lastQ: number | null): void {
+  private resumeChat(lastQ: number | null, chat?: { qs: number[]; from: number }): void {
     const pending = [...this.chatSent].sort((x, y) => x[0] - y[0]);
     this.chatSent.clear();
     for (const [q, p] of pending) {
-      if (lastQ === null) { this.chatStats.failed++; this.onEvent({ kind: 'chat_status', local: p.local, state: 'failed', code: 'not_sent' }); }
-      else if (q <= lastQ) this.onEvent({ kind: 'chat_status', local: p.local, state: 'sent' });
-      else { this.chatStats.resent++; this.sendChat(p.local, p.text, q); }
+      if (lastQ === null) this.chatUnknown(p.local);
+      else if (q > lastQ) { this.chatStats.resent++; this.sendChat(p.local, p.text, q); }
+      else if (chat?.qs.includes(q)) this.onEvent({ kind: 'chat_status', local: p.local, state: 'sent' });
+      else if (chat && q >= chat.from) { this.chatStats.failed++; this.onEvent({ kind: 'chat_status', local: p.local, state: 'failed', code: 'chat_stale' }); }
+      else this.chatUnknown(p.local);
     }
     const queued = this.chatQueue;
     this.chatQueue = [];
@@ -659,7 +674,7 @@ export class NetSession {
     for (const a of m.avatars) if (a.id !== m.you) this.upsert(a, now, false);
     this.ready = true;
     this.onEvent({ kind: 'welcome', you: m.you, ep: m.ep, resumedQ: m.lastQ });
-    this.resumeChat(m.lastQ); // antes da aparência: as `q` reenviadas são menores que as novas
+    this.resumeChat(m.lastQ, m.chat); // antes da aparência: as `q` reenviadas são menores que as novas
     this.flushLook(now);
     // ainda segurando uma tecla desde antes da queda: retoma a partir da posição do servidor
     if (this.heldKey !== KEY_NONE) this.key(this.heldKey);

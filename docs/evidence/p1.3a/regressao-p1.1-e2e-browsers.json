@@ -1,7 +1,7 @@
 {
   "kind": "LOCAL (wrangler dev/workerd + 2 Chromium headless via agent-browser; mesma máquina)",
-  "startedAt": "2026-12-07T04:05:36.894Z",
-  "connectMs": 1361,
+  "startedAt": "2026-12-07T10:41:42.962Z",
+  "connectMs": 1426,
   "ux": {
     "multiplayerAvatars": [
       "player",
@@ -37,20 +37,20 @@
     "sent": 5,
     "applied": 5,
     "latencyMs": [
-      104,
-      147,
-      241,
-      251,
-      184
+      125,
+      223,
+      85,
+      138,
+      136
     ],
-    "maxMs": 251,
+    "maxMs": 223,
     "finalEqual": true,
     "lookStats": {
       "sent": 5,
       "acked": 5,
       "coalesced": 0,
       "resent": 0,
-      "maxAckMs": 518.8000000119209,
+      "maxAckMs": 508.2000000178814,
       "limited": 0,
       "timeouts": 0,
       "rejected": 0,
@@ -95,7 +95,7 @@
     "furniture": "fliper-1",
     "afterClick": "Jogar (em breve)",
     "afterKeyboard": {
-      "here": "Sentar (em breve)",
+      "here": null,
       "zone": "Lounge",
       "hover": "fliper-1",
       "pending": null,
@@ -108,7 +108,7 @@
     },
     "afterEditor": {
       "here": null,
-      "zone": "Entrada",
+      "zone": "Café",
       "hover": null,
       "pending": null,
       "cancels": {
@@ -122,7 +122,7 @@
   },
   "ca09": {
     "statusDuringDrop": "reconnecting",
-    "reconnectAfterNetworkBackMs": 2118,
+    "reconnectAfterNetworkBackMs": 14170,
     "before": "0,1",
     "after": "0,1",
     "seenByBia": "0,1",
@@ -133,13 +133,13 @@
   "frames": {
     "ana": {
       "fps": 4,
-      "p95": 283
+      "p95": 267
     },
     "bia": {
       "fps": 4,
-      "p95": 267
+      "p95": 283
     }
   },
   "roomWakes": 3,
-  "finishedAt": "2026-12-07T04:07:20.036Z"
+  "finishedAt": "2026-12-07T10:43:41.769Z"
 }

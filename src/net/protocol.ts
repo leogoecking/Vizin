@@ -96,7 +96,16 @@ export type HistEntry = [number, number, number, number] | [number, number, numb
 
 // Servidor → cliente
 export type ServerMsg =
-  | { t: 'welcome'; you: string; ep: string; rs: number; now: number; lastQ: number | null; room: { id: string; version: number }; avatars: AvatarWire[]; cap: number }
+  | {
+    t: 'welcome'; you: string; ep: string; rs: number; now: number; lastQ: number | null;
+    /**
+     * P1.3a (aditivo, ADR-0005 rev. 1.5): com marco, as `q` de chat ACEITAS nesta `cs` (`qs`, até 16)
+     * e desde qual `q` a lista é completa (`from`). `q ≤ lastQ` fora de `qs` e ≥ `from` foi recusada;
+     * abaixo de `from`, indeterminada. Ausente = nada provado além de `lastQ`.
+     */
+    chat?: { qs: number[]; from: number };
+    room: { id: string; version: number }; avatars: AvatarWire[]; cap: number;
+  }
   | { t: 'time'; c: number; s: number }
   | { t: 'snapshot'; ep: string; rs: number; avatars: AvatarWire[] }
   | { t: 'join'; ep: string; rs: number; avatar: AvatarWire }
@@ -243,7 +252,8 @@ export function parseServer(text: string): Parsed<ServerMsg> {
   const ok = (cond: boolean): Parsed<ServerMsg> => (cond ? { ok: true, msg: o as ServerMsg } : { ok: false, error: `bad_${o.t}` });
   const seq = (): boolean => str(o.ep, 32) && int(o.rs, 0, 2 ** 53);
   switch (o.t) {
-    case 'welcome': return ok(str(o.you, 64) && seq() && fin(o.now, 0, 1e14) && (o.lastQ === null || int(o.lastQ, 0, 2 ** 31)) && isObj(o.room) && Array.isArray(o.avatars) && o.avatars.every(avatarOk) && int(o.cap, 1, 1000));
+    case 'welcome': return ok(str(o.you, 64) && seq() && fin(o.now, 0, 1e14) && (o.lastQ === null || int(o.lastQ, 0, 2 ** 31)) && isObj(o.room) && Array.isArray(o.avatars) && o.avatars.every(avatarOk) && int(o.cap, 1, 1000)
+      && (o.chat === undefined || (isObj(o.chat) && Array.isArray(o.chat.qs) && o.chat.qs.length <= 64 && o.chat.qs.every((q) => int(q, 1, 2 ** 31)) && int(o.chat.from, 1, 2 ** 31))));
     case 'time': return ok(fin(o.c, 0, 1e14) && fin(o.s, 0, 1e14));
     case 'snapshot': return ok(seq() && Array.isArray(o.avatars) && o.avatars.every(avatarOk));
     case 'join': return ok(seq() && avatarOk(o.avatar));

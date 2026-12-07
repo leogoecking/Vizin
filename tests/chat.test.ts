@@ -99,7 +99,8 @@ describe('sala: chat autoritativo', () => {
     ana.send({ t: 'chat', text: 'uma vez', q: 5 });
     ana.send({ t: 'chat', text: 'antiga', q: 3 });
     expect(bia.of('chat').map((m) => m.text)).toEqual(['uma vez']);
-    expect(ana.of('error').map((e) => [e.code, e.q])).toEqual([['duplicate', 5], ['duplicate', 3]]);
+    // 5 foi aceita (duplicate = entregue); 3 nunca foi aceita como chat: `chat_stale`, nunca "entregue"
+    expect(ana.of('error').map((e) => [e.code, e.q])).toEqual([['duplicate', 5], ['chat_stale', 3]]);
     r.t += 2000;
     ana.send({ t: 'chat', text: ' ​ ', q: 6 });
     r.t += 2000;
@@ -304,7 +305,7 @@ describe('sessão do cliente: eco, erros e reconexão (ADR-0005)', () => {
     expect(w.session.chatStats.resent).toBe(1);
   });
 
-  it('sala derrubada sem hook (marco perdido): no máximo uma vez — fica "não enviada", sem reenvio automático', () => {
+  it('sala derrubada sem hook (marco perdido): no máximo uma vez — fica "indeterminada", sem reenvio automático', () => {
     const w = wired();
     w.open();
     w.dropDown = true;
@@ -315,7 +316,7 @@ describe('sessão do cliente: eco, erros e reconexão (ADR-0005)', () => {
     w.dropUp = false;
     w.advance(3000);
     w.open();
-    expect(w.status(r.local)).toEqual(['sending', 'failed:not_sent']);
+    expect(w.status(r.local)).toEqual(['sending', 'unknown:unconfirmed']); // pode ter chegado antes do deploy: sem prova, nem enviada nem recusada
     expect(w.biaChats()).toEqual([]);
     // a pessoa decide reenviar: q nova, entregue uma vez
     const again = w.session.chat('talvez') as { ok: true; local: number };
@@ -339,5 +340,259 @@ describe('sessão do cliente: eco, erros e reconexão (ADR-0005)', () => {
     const r = w.session.chat('depois do visual') as { ok: true; local: number };
     expect(w.status(r.local)).toEqual(['sending', 'sent']);
     expect(w.session.lookPending).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Revisão pré-merge (PR #14): reconexão não contorna limites, contexto de moderação preservado e
+// entrega só com prova. Cada teste reproduz o defeito encontrado na revisão.
+// ---------------------------------------------------------------------------------------------
+
+const LOOK = { body: 'urban', skin: '#D9A07A', hairColor: '#1E1612', expression: 'happy', items: {} };
+
+describe('pré-merge 1: reconexão e substituição não recarregam as fichas do chat', () => {
+  const accepted = (who: { of: (k: 'chat') => Array<{ from: string }> }, id: string) => who.of('chat').filter((m) => m.from === id).length;
+
+  it('reconexões sucessivas (mesma página e páginas novas) não dão rajada nova', () => {
+    const r = rig();
+    const bia = r.mk('bia');
+    let ana = r.mk('ana', 'csanapagina00000');
+    let q = 0;
+    for (let i = 0; i < 3; i++) ana.send({ t: 'chat', text: `a${i}`, q: ++q });
+    expect(accepted(bia, 'ana')).toBe(3);
+    // 12 reconexões em 1,2 s, alternando mesma cs e cs nova, cada uma tentando a rajada inteira
+    for (let i = 0; i < 12; i++) {
+      r.t += 100;
+      r.room.clientClose(ana.c);
+      const cs = i % 2 ? 'csanapagina00000' : `csnova${String(i).padStart(10, '0')}`;
+      ana = r.mk('ana', cs);
+      const base = i % 2 ? q : 0;
+      for (let k = 1; k <= 3; k++) ana.send({ t: 'chat', text: `r${i}-${k}`, q: base + k + 100 * i });
+      q = Math.max(q, base + 3 + 100 * i);
+    }
+    // 1,2 s depois da rajada: no máximo 3 + 1,2/1,5 → 3 (sem a correção: 3 + 12×3 = 39)
+    expect(accepted(bia, 'ana')).toBeLessThanOrEqual(LIMITS.chat.burst + 1);
+  });
+
+  it('sustentado: reconectar a cada 3 s não fura os 20/min (folga de 10)', () => {
+    const r = rig();
+    const bia = r.mk('bia');
+    let ana = r.mk('ana');
+    let q = 0;
+    for (let s = 0; s < 60; s += 3) {
+      for (let k = 0; k < 3; k++) ana.send({ t: 'chat', text: `s${s}-${k}`, q: ++q });
+      r.t += 3000;
+      r.room.clientClose(ana.c);
+      ana = r.mk('ana');
+    }
+    expect(accepted(bia, 'ana')).toBeLessThanOrEqual(LIMITS.chatMin.burst + 20 + 1);
+  });
+
+  it('substituição (outra aba/conexão da mesma identidade) herda as fichas e a última aceita (modo lento)', () => {
+    const r = rig();
+    const bia = r.mk('bia');
+    const ana1 = r.mk('ana', 'csanaaba10000000');
+    for (let q = 1; q <= 3; q++) ana1.send({ t: 'chat', text: `x${q}`, q });
+    const ana2 = r.mk('ana', 'csanaaba20000000'); // substitui (4002) sem passar pelo close gravado
+    expect(ana1.closes).toEqual([4002]);
+    ana2.send({ t: 'chat', text: 'furou?', q: 1 });
+    expect(ana2.of('error').at(-1)).toMatchObject({ code: 'rate_limited', q: 1 });
+    // modo lento individual: a última aceita segue a pessoa
+    r.t += 11_000;
+    r.room.core.slowUntil = r.t + 60_000;
+    ana2.send({ t: 'chat', text: 'lenta 1', q: 2 });
+    expect(bia.of('chat').at(-1)?.text).toBe('lenta 1');
+    r.t += 2000;
+    r.room.clientClose(ana2.c);
+    const ana3 = r.mk('ana', 'csanaaba30000000');
+    ana3.send({ t: 'chat', text: 'lenta 2', q: 1 });
+    expect(ana3.of('error').at(-1)).toMatchObject({ code: 'slow_mode', q: 1 });
+    expect(ana3.of('error').at(-1)?.wait).toBeGreaterThan(7000);
+    expect(bia.of('chat').map((m) => m.text)).not.toContain('lenta 2');
+  });
+
+  it('hibernação entre as reconexões (memória perdida): as fichas vêm do SQLite/anexo', () => {
+    const r = rig();
+    const bia = r.mk('bia');
+    let ana = r.mk('ana');
+    for (let q = 1; q <= 3; q++) ana.send({ t: 'chat', text: `h${q}`, q });
+    r.room.hibernate(); // conexões abertas: fichas no anexo
+    ana.send({ t: 'chat', text: 'h4', q: 4 });
+    expect(ana.of('error').at(-1)).toMatchObject({ code: 'rate_limited' });
+    r.room.clientClose(ana.c);
+    r.room.hibernate(); // fechada: fichas no marco gravado
+    ana = r.mk('ana', 'csoutrapagina000');
+    ana.send({ t: 'chat', text: 'h5', q: 1 });
+    expect(ana.of('error').at(-1)).toMatchObject({ code: 'rate_limited' });
+    expect(accepted(bia, 'ana')).toBe(3);
+    r.t += 1500; // e a reposição continua contando normalmente
+    ana.send({ t: 'chat', text: 'h6', q: 2 });
+    expect(accepted(bia, 'ana')).toBe(4);
+  });
+});
+
+describe('pré-merge 2: contexto de moderação sobrevive a reconexões e substituições', () => {
+  const ctx = (r: ReturnType<typeof rig>) => r.room.core.recentChat(r.t, 72 * 3600_000, 500).map((l) => `${l.user}:${l.text}`);
+  const chatRows = (r: ReturnType<typeof rig>, user: string) => [...r.room.marks].filter(([k, m]) => k.startsWith(`${user}|`) && m.chat);
+
+  it('mesma cs reconectando: o INSERT OR REPLACE não apaga as mensagens anteriores', () => {
+    const r = rig();
+    let ana = r.mk('ana');
+    ana.send({ t: 'chat', text: 'primeira', q: 1 });
+    r.t += 2000;
+    r.room.clientClose(ana.c);
+    ana = r.mk('ana'); // mesma cs
+    ana.send({ t: 'chat', text: 'segunda', q: 2 });
+    r.t += 2000;
+    r.room.clientClose(ana.c);
+    expect(ctx(r)).toEqual(['ana:primeira', 'ana:segunda']);
+    expect(chatRows(r, 'ana')).toHaveLength(1);
+  });
+
+  it('substituição: o chat da conexão substituída (que não grava ao fechar) não se perde', () => {
+    const r = rig();
+    const ana1 = r.mk('ana', 'csanaaba10000000');
+    ana1.send({ t: 'chat', text: 'na aba 1', q: 1 });
+    r.t += 2000;
+    const ana2 = r.mk('ana', 'csanaaba20000000');
+    expect(ctx(r)).toEqual(['ana:na aba 1']); // aberta: vem do anexo, sem repetir
+    ana2.send({ t: 'chat', text: 'na aba 2', q: 1 });
+    r.t += 2000;
+    r.room.clientClose(ana2.c);
+    r.room.hibernate();
+    expect(ctx(r)).toEqual(['ana:na aba 1', 'ana:na aba 2']);
+  });
+
+  it('páginas novas: no máximo uma linha com chat por identidade, sem duplicar, com teto CHAT_KEEP', () => {
+    const r = rig();
+    for (let i = 0; i < 40; i++) {
+      const ana = r.mk('ana', `cspagina${String(i).padStart(8, '0')}`);
+      ana.send({ t: 'chat', text: `m${i}`, q: 1 });
+      expect(new Set(ctx(r)).size).toBe(ctx(r).length); // aberta + gravada: nunca 2×
+      r.t += 3100; // abaixo dos 20/min (as fichas seguem a pessoa entre as páginas)
+      r.room.clientClose(ana.c);
+      expect(chatRows(r, 'ana')).toHaveLength(1);
+    }
+    const lines = chatRows(r, 'ana')[0][1].chat!.lines;
+    expect(lines).toHaveLength(CHAT_KEEP.lines);
+    expect(lines.at(-1)![1]).toBe('m39');
+    expect(ctx(r)).toEqual(lines.map((l) => `ana:${l[1]}`));
+  });
+
+  it('retenção: linhas com mais de 72 h não são regravadas; a linha expirada some na próxima gravação (expurgo preguiçoso)', () => {
+    const r = rig();
+    let ana = r.mk('ana');
+    ana.send({ t: 'chat', text: 'velha', q: 1 });
+    r.t += 2000;
+    r.room.clientClose(ana.c);
+    r.t += 72 * 3600_000 - 5000; // ainda dentro de 72 h
+    ana = r.mk('ana', 'csnovapagina0000');
+    expect(ana.c.att.chat?.map((l) => l[1])).toEqual(['velha']);
+    r.t += 5000; // passou de 72 h desde a mensagem
+    ana.send({ t: 'chat', text: 'nova', q: 1 });
+    r.room.clientClose(ana.c);
+    expect(chatRows(r, 'ana')[0][1].chat!.lines.map((l) => l[1])).toEqual(['nova']);
+    // nenhuma outra gravação na sala por 72 h: a linha continua (preguiçoso); a 1ª gravação depois a apaga
+    r.t += 72 * 3600_000 + 1;
+    expect(chatRows(r, 'ana')).toHaveLength(1);
+    const bia = r.mk('bia');
+    r.room.clientClose(bia.c);
+    expect(chatRows(r, 'ana')).toHaveLength(0);
+  });
+
+  it('custo: reconectar na mesma página grava 1 linha por desconexão; trocar de página com chat, +1', () => {
+    const r = rig();
+    let ana = r.mk('ana');
+    ana.send({ t: 'chat', text: 'oi', q: 1 });
+    r.room.clientClose(ana.c);
+    expect(r.room.rowsWritten).toBe(1);
+    ana = r.mk('ana');
+    r.room.clientClose(ana.c);
+    expect(r.room.rowsWritten).toBe(2);
+    ana = r.mk('ana', 'csoutrapagina000');
+    r.room.clientClose(ana.c);
+    expect(r.room.rowsWritten).toBe(4); // a linha nova + limpar o chat da antiga
+  });
+});
+
+describe('pré-merge 3: lastQ não prova entrega de chat', () => {
+  it('sala: recusa + operação com q maior → reenvio da q recusada é `chat_stale`, nunca `duplicate`', () => {
+    const r = rig();
+    const ana = r.mk('ana');
+    const bia = r.mk('bia');
+    ana.send({ t: 'chat', text: 'aceita', q: 1 });
+    ana.send({ t: 'chat', text: 'b', q: 2 });
+    ana.send({ t: 'chat', text: 'c', q: 3 });
+    ana.send({ t: 'chat', text: 'recusada', q: 4 }); // 4ª da rajada: rate_limited
+    expect(ana.of('error').at(-1)).toMatchObject({ code: 'rate_limited', q: 4 });
+    ana.send({ t: 'look', look: LOOK, q: 5 }); // lastQ = 5
+    r.room.hibernate();
+    ana.send({ t: 'chat', text: 'recusada', q: 4 });
+    ana.send({ t: 'chat', text: 'aceita', q: 1 });
+    expect(ana.of('error').slice(-2).map((e) => [e.code, e.q])).toEqual([['chat_stale', 4], ['duplicate', 1]]);
+    // reconexão (marco gravado): o welcome diz quais foram aceitas
+    r.room.clientClose(ana.c);
+    const again = r.mk('ana');
+    expect(again.of('welcome')[0]).toMatchObject({ lastQ: 5, chat: { qs: [1, 2, 3], from: 1 } });
+    expect(bia.of('chat').map((m) => m.text)).toEqual(['aceita', 'b', 'c']);
+  });
+
+  it('sala: fora da janela lembrada (CHAT_QS) é `chat_unknown`', () => {
+    const r = rig();
+    const ana = r.mk('ana');
+    for (let q = 1; q <= 20; q++) { r.t += 3100; ana.send({ t: 'chat', text: `n${q}`, q }); }
+    expect(ana.c.att.chatQs).toHaveLength(16);
+    ana.send({ t: 'chat', text: 'n1', q: 1 });
+    ana.send({ t: 'chat', text: 'n10', q: 10 });
+    expect(ana.of('error').slice(-2).map((e) => [e.code, e.q])).toEqual([['chat_unknown', 1], ['duplicate', 10]]);
+  });
+
+  it('sessão: recusa com resposta perdida + aparência (q maior) + reconexão → "recusada", não "enviada"', () => {
+    const w = wired();
+    w.open();
+    const ok = [1, 2, 3].map((i) => (w.session.chat(`ok ${i}`) as { local: number }).local);
+    w.dropDown = true; // a sala recusa a 4ª (rajada), mas a resposta se perde
+    const lost = (w.session.chat('quarta') as { local: number }).local;
+    w.session.setLook(LOOK as never); // q maior, aceita: lastQ passa a quarta
+    w.close();
+    w.dropDown = false;
+    w.advance(3000);
+    w.open();
+    for (const l of ok) expect(w.status(l)).toEqual(['sending', 'sent']);
+    expect(w.status(lost)).toEqual(['sending', 'failed:chat_stale']);
+    expect(w.biaChats()).toEqual(['ok 1', 'ok 2', 'ok 3']);
+    expect(w.session.chatStats.resent).toBe(0);
+  });
+
+  it('sessão: aceita com eco perdido + aparência + reconexão → "enviada" (a lista de aceitas prova)', () => {
+    const w = wired();
+    w.open();
+    w.dropDown = true;
+    const r = (w.session.chat('chegou mesmo') as { local: number }).local;
+    w.session.setLook(LOOK as never);
+    w.close();
+    w.dropDown = false;
+    w.advance(3000);
+    w.open();
+    expect(w.status(r)).toEqual(['sending', 'sent']);
+    expect(w.biaChats()).toEqual(['chegou mesmo']);
+  });
+
+  it('sessão: welcome sem a lista (servidor antigo) e q ≤ lastQ → indeterminada, nunca "enviada"', () => {
+    const events: SessionEvent[] = [];
+    const sent: string[] = [];
+    const s = new NetSession({ map: scene.map, now: () => 1000, build: 'x', contentHash: CONTENT_HASH, cs: 'csantigoxxxxxxxx', send: (t) => sent.push(t) });
+    s.onEvent = (e) => events.push(e);
+    s.onOpen();
+    const welcome = (lastQ: number | null) => JSON.stringify({ t: 'welcome', you: 'ana', ep: 'e1', rs: 0, now: 1000, lastQ, room: { id: 'r', version: 1 }, avatars: [], cap: 25 });
+    s.onText(welcome(0));
+    const r = (s.chat('e aí?') as { local: number }).local;
+    s.onClose();
+    s.onOpen();
+    s.onText(welcome(1));
+    const st = events.filter((e) => e.kind === 'chat_status' && e.local === r).map((e) => (e as { state: string }).state);
+    expect(st).toEqual(['sending', 'unknown']);
+    expect(parseServer(JSON.stringify({ ...JSON.parse(welcome(1)), chat: { qs: [1], from: 1 } })).ok).toBe(true);
+    expect(parseServer(JSON.stringify({ ...JSON.parse(welcome(1)), chat: { qs: ['x'], from: 1 } })).ok).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 {
   "kind": "LOCAL (wrangler dev/workerd + D1 local + 2 Chromium headless via agent-browser; mesma máquina)",
-  "startedAt": "2026-12-07T04:07:44.527Z",
+  "startedAt": "2026-12-07T10:44:07.057Z",
   "entry": {
     "ana": [
       {
@@ -11,7 +11,7 @@
         "h": 17
       },
       {
-        "id": "net:u_kg4ktera6lwkewp7wfxp77mydq",
+        "id": "net:u_g4web3ox4p7aikk6bkjqfbrrze",
         "text": "Bia_Noite",
         "overHead": true,
         "w": 64,
@@ -27,7 +27,7 @@
         "h": 17
       },
       {
-        "id": "net:u_g6uw6fhcb73fn6seikq4w4xmte",
+        "id": "net:u_sy3gaz6oqcx6wg3syzen2ekeny",
         "text": "Ana.Teste",
         "overHead": true,
         "w": 65,
@@ -44,11 +44,15 @@
         "above": 60
       },
       {
-        "dx": 0.4,
+        "dx": -0.1,
         "above": 60
       },
       {
-        "dx": -0.2,
+        "dx": -0.4,
+        "above": 60
+      },
+      {
+        "dx": 0.2,
         "above": 60
       },
       {
@@ -56,19 +60,15 @@
         "above": 60
       },
       {
-        "dx": 0.3,
+        "dx": -0.3,
         "above": 60
       },
       {
-        "dx": -0.5,
+        "dx": 0,
         "above": 60
       },
       {
-        "dx": 0.1,
-        "above": 60
-      },
-      {
-        "dx": 0.4,
+        "dx": 0,
         "above": 60
       },
       {
@@ -143,5 +143,5 @@
     "avatarGone": true
   },
   "ok": true,
-  "finishedAt": "2026-12-07T04:08:17.254Z"
+  "finishedAt": "2026-12-07T10:44:42.332Z"
 }

@@ -6,7 +6,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { PING, PONG, SUBPROTOCOL, CLOSE } from '../../../src/net/protocol';
 import type { Env } from '../env';
-import { CHAT_RETENTION_MS, MARK_RETENTION_MS, type Attachment, type ChatRecord, type Conn, type Host, type ResumePoint, type RoomCore } from './core';
+import { CHAT_RETENTION_MS, MARK_RETENTION_MS, type Attachment, type ChatGuard, type ChatRecord, type Conn, type Host, type ResumePoint, type RoomCore } from './core';
 import { createRoom, lookTools, roomCapacity } from './factory';
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -15,6 +15,18 @@ function parseBack(text: string): ResumePoint | null {
   try {
     const b = JSON.parse(text) as ResumePoint;
     return fin(b?.p?.x) && fin(b.p.y) && fin(b.at) && fin(b.credit?.value) && fin(b.credit.at) ? b : null;
+  } catch { return null; }
+}
+
+const bucketOk = (b: unknown): boolean => b === undefined || (fin((b as { tokens?: unknown }).tokens) && fin((b as { at?: unknown }).at));
+/** Estado do chat gravado por nós mesmos; forma conferida (corrompido = ignorado: fichas cheias, entrega indeterminada). */
+function parseGuard(text: string | null): ChatGuard | null {
+  if (!text) return null;
+  try {
+    const g = JSON.parse(text) as ChatGuard;
+    const ok = typeof g === 'object' && g !== null && bucketOk(g.b?.chat) && bucketOk(g.b?.chatMin) && (g.at === undefined || fin(g.at))
+      && (g.qs === undefined || (Array.isArray(g.qs) && g.qs.every(fin))) && (g.qf === undefined || fin(g.qf));
+    return ok ? g : null;
   } catch { return null; }
 }
 
@@ -47,25 +59,30 @@ export class RoomDO extends DurableObject<Env> {
     if (!cols.includes('back')) ctx.storage.sql.exec('ALTER TABLE marks ADD COLUMN back TEXT');
     // P1.3a: chat recente da conexão encerrada, na mesma linha do marco (ADR-0007: sem gravação extra)
     if (!cols.includes('chat')) ctx.storage.sql.exec('ALTER TABLE marks ADD COLUMN chat TEXT');
+    // P1.3a rev.: fichas/última aceita (por identidade) e `q` aceitas (por cs), na mesma linha
+    if (!cols.includes('guard')) ctx.storage.sql.exec('ALTER TABLE marks ADD COLUMN guard TEXT');
     const host: Host = {
       now: () => Date.now(),
       conns: () => ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => this.conn(ws)),
       random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32,
-      saveMark: (user, cs, lastQ, at, back, chat) => {
+      saveMark: (user, cs, lastQ, at, back, chat, guard) => {
         // 1 linha escrita por desconexão; limpeza das expiradas junto da escrita (sem alarme):
         // marco sem chat vale 5 min; com chat, 72 h (contexto de denúncia, ADR-0007)
         ctx.storage.sql.exec('DELETE FROM marks WHERE closed_at < ? AND (chat IS NULL OR closed_at < ?)', at - MARK_RETENTION_MS, at - CHAT_RETENTION_MS);
-        ctx.storage.sql.exec('INSERT OR REPLACE INTO marks (user, cs, last_q, closed_at, back, chat) VALUES (?, ?, ?, ?, ?, ?)',
-          user, cs, lastQ, at, back ? JSON.stringify(back) : null, chat ? JSON.stringify(chat) : null);
+        // o chat das outras linhas desta identidade foi absorvido por esta conexão no hello: no máximo
+        // uma linha com chat por identidade (só escreve se houver outra linha com chat — troca de página)
+        if (chat) ctx.storage.sql.exec('UPDATE marks SET chat = NULL WHERE user = ? AND cs <> ? AND chat IS NOT NULL', user, cs);
+        ctx.storage.sql.exec('INSERT OR REPLACE INTO marks (user, cs, last_q, closed_at, back, chat, guard) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          user, cs, lastQ, at, back ? JSON.stringify(back) : null, chat ? JSON.stringify(chat) : null, guard ? JSON.stringify(guard) : null);
       },
       loadChat: (since) => ctx.storage.sql.exec<{ user: string; chat: string }>('SELECT user, chat FROM marks WHERE chat IS NOT NULL AND closed_at >= ?', since).toArray()
         .flatMap((r) => { const c = parseChat(r.chat); return c ? [{ user: r.user, ...c }] : []; }),
       // uso único do ponto de retomada; só grava se houver ponto (uma linha, na reconexão em ≤ 60 s)
       clearBacks: (user) => { ctx.storage.sql.exec('UPDATE marks SET back = NULL WHERE user = ? AND back IS NOT NULL', user); },
-      loadMark: (user, cs, since) => {
-        const row = ctx.storage.sql.exec<{ last_q: number; back: string | null }>('SELECT last_q, back FROM marks WHERE user = ? AND cs = ? AND closed_at >= ?', user, cs, since).toArray()[0];
-        return row ? { lastQ: row.last_q, back: row.back ? parseBack(row.back) : null } : null;
-      },
+      // uma leitura por hello (já havia uma): marcos de 5 min desta identidade + no máximo uma linha com chat
+      loadMarks: (user) => ctx.storage.sql.exec<{ cs: string; last_q: number; closed_at: number; back: string | null; chat: string | null; guard: string | null }>(
+        'SELECT cs, last_q, closed_at, back, chat, guard FROM marks WHERE user = ?', user).toArray()
+        .map((r) => ({ cs: r.cs, lastQ: r.last_q, at: r.closed_at, back: r.back ? parseBack(r.back) : null, chat: r.chat ? parseChat(r.chat) : null, guard: parseGuard(r.guard) })),
       ...lookTools(),
       log: (event, data) => console.log(JSON.stringify({ event, ...data })),
     };

@@ -1,6 +1,6 @@
 {
   "kind": "LOCAL (wrangler dev/workerd + D1 local + 2 Chromium headless via agent-browser; mesma máquina)",
-  "startedAt": "2026-12-07T04:07:21.271Z",
+  "startedAt": "2026-12-07T10:43:43.159Z",
   "buttonGate": {
     "initial": true,
     "nickOnly": true,
@@ -11,7 +11,7 @@
     "button": "Colaí na resenha",
     "notice": "Acesso experimental: sua identidade fica guardada só neste navegador. Ainda não há recuperação de conta — se você limpar os dados do navegador, usar outro aparelho ou sair, este nickname não poderá ser recuperado."
   },
-  "signupToOnlineMs": 689,
+  "signupToOnlineMs": 717,
   "cookieHiddenFromJs": true,
   "lookSync": {
     "editorMessage": "✓Visual salvo neste navegador. Enviando para a conta…",
@@ -29,10 +29,10 @@
     "sameLook": true
   },
   "duplicateMessage": "Esse nickname já está em uso. Escolha outro.",
-  "twoPlayersMs": 942,
+  "twoPlayersMs": 1067,
   "peerNamesSeenByBia": [
     "Ana.Teste"
   ],
   "ok": true,
-  "finishedAt": "2026-12-07T04:07:44.052Z"
+  "finishedAt": "2026-12-07T10:44:06.597Z"
 }

@@ -161,6 +161,7 @@ export class ChatPanel {
       this.draw();
     } else if (e.kind === 'chat_status') {
       const entry = this.model.status(e.local, e.state, e.code);
+      if (e.state === 'unknown') this.say(failureText(e.code));
       if (e.state === 'failed') {
         if (e.code === 'rate_limited') this.limiter.limited();
         if (e.code === 'slow_mode' && e.wait) this.limiter.slowWait(e.wait);
@@ -227,7 +228,7 @@ export class ChatPanel {
     time.dateTime = new Date(m.ts).toISOString();
     li.append(time, el('b', 'vz-chat-name', m.name), el('span', 'vz-chat-text', m.text));
     if (m.state === 'sending') li.append(el('small', 'vz-chat-state', 'enviando…'));
-    if (m.state === 'failed') {
+    if (m.state === 'failed' || m.state === 'unknown') {
       li.append(el('small', 'vz-chat-state', failureText(m.code)));
       const again = el('button', 'vz-chat-retry', 'tentar de novo');
       again.type = 'button';
