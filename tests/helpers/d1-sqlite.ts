@@ -1,0 +1,50 @@
+// Dublê do D1 sobre node:sqlite (embutido no Node, sem dependência). Mesma API mínima usada pelo
+// AuthStore (prepare/bind/first/all/run, batch transacional) e o mesmo esquema: aplica as
+// migrations de server/migrations. Conta linhas gravadas por comando para conferir o orçamento.
+import { DatabaseSync } from 'node:sqlite';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { D1Like, D1Stmt } from '../../server/src/auth/store';
+
+const MIGRATIONS = join(import.meta.dirname, '../../server/migrations');
+
+export class SqliteD1 implements D1Like {
+  readonly db = new DatabaseSync(':memory:');
+  /** Comandos executados (para medir consultas por pedido). */
+  queries = 0;
+  /** Atraso artificial por comando (simula I/O e intercala pedidos concorrentes). */
+  delay = 0;
+  /** Gancho antes de cada batch (reproduz mudanças entre a checagem e a gravação). */
+  beforeBatch: (() => void) | null = null;
+  constructor() {
+    this.db.exec('PRAGMA foreign_keys = ON');
+    for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith('.sql')).sort()) this.db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
+  }
+  private async tick() { this.queries++; if (this.delay) await new Promise((r) => setTimeout(r, this.delay)); }
+  prepare(sql: string): D1Stmt {
+    const self = this;
+    let args: unknown[] = [];
+    const st: D1Stmt & { exec(): { changes: number } } = {
+      bind(...v: unknown[]) { args = v; return st; },
+      async first<T>() { await self.tick(); return (self.db.prepare(sql).get(...(args as never[])) as T) ?? null; },
+      async all<T>() { await self.tick(); return { results: self.db.prepare(sql).all(...(args as never[])) as T[] }; },
+      async run() { await self.tick(); return { meta: { changes: Number(st.exec().changes) } }; },
+      exec() { const r = self.db.prepare(sql).run(...(args as never[])); return { changes: Number(r.changes) }; },
+    };
+    return st;
+  }
+  async batch(stmts: D1Stmt[]): Promise<unknown[]> {
+    await this.tick();
+    this.beforeBatch?.();
+    this.db.exec('BEGIN');
+    try {
+      const out = stmts.map((s) => (s as unknown as { exec(): unknown }).exec());
+      this.db.exec('COMMIT');
+      return out;
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  count(table: string): number { return Number((this.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n); }
+}

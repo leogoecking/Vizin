@@ -3,7 +3,9 @@
 // arquitetura precisam continuar valendo se alguém mudar uma premissa.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { alwaysOnGbSeconds, ASSUMPTIONS, estimate, FREE, LOOK_LIMITS, lookScenarios, NOT_MODELED, PROFILES, report, shares, withLook } from '../tools/budget/model';
+import { alwaysOnGbSeconds, ASSUMPTIONS, estimate, FREE, IDENTITY, identityUsage, lookupCeilingReads, LOOK_LIMITS, lookScenarios, NOT_MODELED, PROFILES, report, shares, withLook } from '../tools/budget/model';
+import { RULES } from '../server/src/auth/guard';
+import { DEFAULT_DAILY_CAP, DEFAULT_LOOK_ACCOUNT_DAILY, DEFAULT_LOOK_GLOBAL_DAILY, DEFAULT_NET_HOURLY_CAP } from '../server/src/auth/api';
 import { LIMITS } from '../server/src/room/core';
 import { LOOK_BURST, LOOK_RATE } from '../src/net/session';
 
@@ -89,5 +91,24 @@ describe('orçamento de infraestrutura', () => {
     expect(normal - base).toBeLessThan(0.005);
     expect(client).toBeLessThan(1);
     expect(server).toBeLessThan(1);
+  });
+
+  it('identidade (P1.2a): os números do modelo são os limites do código', () => {
+    expect(IDENTITY.dailyCap).toBe(DEFAULT_DAILY_CAP);
+    expect(IDENTITY.netHourlyCap).toBe(DEFAULT_NET_HOURLY_CAP);
+    expect(IDENTITY.lookAccountDaily).toBe(DEFAULT_LOOK_ACCOUNT_DAILY);
+    expect(IDENTITY.lookGlobalDaily).toBe(DEFAULT_LOOK_GLOBAL_DAILY);
+    expect(IDENTITY.lookupNetPerSec).toBe(RULES.lookupNet.rate);
+    expect(IDENTITY.lookSessionBurst).toBe(RULES.lookSession.burst);
+    expect(IDENTITY.lookSessionPerSec).toBeCloseTo(RULES.lookSession.rate);
+  });
+
+  it('identidade (P1.2a): metas de consumo; as garantias globais somadas ficam abaixo de 25% das gravações; o teto de leituras por consultas é a franquia do Worker', () => {
+    const i = identityUsage(100, 12);
+    expect(i.d1RowsRead / FREE.d1RowsRead).toBeLessThan(0.1);
+    expect(i.d1RowsWritten / FREE.d1RowsWritten).toBeLessThan(0.15);
+    const worst = IDENTITY.dailyCap * IDENTITY.signupWrites + IDENTITY.lookGlobalDaily * IDENTITY.lookWrites;
+    expect(worst / FREE.d1RowsWritten).toBeLessThan(0.25);
+    expect(lookupCeilingReads() / FREE.d1RowsRead).toBeLessThan(0.1);
   });
 });

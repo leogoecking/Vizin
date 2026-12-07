@@ -1,7 +1,8 @@
-// Vizin — Worker + Durable Object da P1.0 (plano gratuito da Cloudflare).
-// Sem segredos aqui: STAGING_ADMISSION_SECRET é Worker Secret (`wrangler secret put`) ou
-// .dev.vars local (no .gitignore). Nada pago: Workers Free, DO com backend SQLite (o único do
-// plano gratuito), Static Assets (gratuitos), sem KV/D1/R2/Queues nesta fase.
+// Vizin — Worker + Durable Object + D1 (plano gratuito da Cloudflare).
+// Sem segredos aqui: STAGING_ADMISSION_SECRET e AUTH_SECRET são Worker Secrets
+// (`wrangler secret put`) ou .dev.vars local (no .gitignore). Nada pago: Workers Free, DO com
+// backend SQLite (o único do plano gratuito), Static Assets (gratuitos) e D1 Free (P1.2a);
+// sem KV/R2/Queues.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "vizin-dev",
@@ -21,11 +22,21 @@
     "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+  // P1.2a (ADR-0010): D1 da identidade. Local: banco do Miniflare (o id abaixo não é de nenhuma
+  // conta; `wrangler d1 migrations apply DB --local` cria as tabelas). O staging ainda não tem D1:
+  // criar o banco remoto é decisão do proprietário (procedimento em docs/p1.2a-identidade-acesso.md).
+  "d1_databases": [
+    { "binding": "DB", "database_name": "vizin-dev", "database_id": "00000000-0000-4000-8000-000000000000", "migrations_dir": "server/migrations" }
+  ],
   "vars": {
     "ALLOWED_ORIGINS": "http://localhost:5173,http://127.0.0.1:5173",
     "MP_ENABLED": "1",
     "DEV_PROBES": "1",
-    "ROOM_CAPACITY": "25"
+    "ROOM_CAPACITY": "25",
+    // "session" ativa a identidade por nickname (cookie + D1); "token" mantém a admissão da P1.0
+    "AUTH_MODE": "token",
+    // cadastro público: fechado por padrão até homologação e aprovação do proprietário
+    "SIGNUP_ENABLED": "0"
   },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "env": {
@@ -44,7 +55,10 @@
         "MP_ENABLED": "1",
         "DEV_PROBES": "0",
         // ensaio de 30 bots: 30 (máximo do PRD por instância); volte a 25 depois
-        "ROOM_CAPACITY": "25"
+        "ROOM_CAPACITY": "25",
+        // P1.2a: o staging segue no token da P1.0 até existir o D1 remoto (sem binding aqui)
+        "AUTH_MODE": "token",
+        "SIGNUP_ENABLED": "0"
       },
       "observability": { "enabled": true, "head_sampling_rate": 1 }
     }

@@ -448,7 +448,7 @@ describe('corte e quantização preservam a rota da correção (hardening P1.0)'
     expect(stats.cut).toBeGreaterThan(5_000);
     expect(stats.lCut).toBeGreaterThan(100);
     expect(stats.lAccept).toBeGreaterThan(100);
-  });
+  }, 20_000); // determinístico e pesado (~2,7 s sozinho); em CI paralela passa de 5 s
 
   it('propriedade: quantização da posição autoritativa (settleAt/settle) nunca cruza quina', () => {
     let near = 0;

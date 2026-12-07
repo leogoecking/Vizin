@@ -10,7 +10,7 @@ import type { WorldRenderer } from './render/types';
 import { catalog as production, catalogFor, equip, legacyCatalog, unequip } from './avatar/outfit';
 import type { Look, Slot } from './avatar/types';
 import { randomLook as randomProductionLook } from './avatar/looks';
-import { browserStorage, loadLook, saveLook } from './avatar/persistence';
+import { browserStorage, loadLook, sanitizeLook, saveLook } from './avatar/persistence';
 import { COMPARE_LOOKS, COMPARE_ROWS } from './showcase';
 import { AMBIENT, AMBIENT_P02 } from './render/art/palette';
 import { loadAvatarAssets } from './render/avatar-assets';
@@ -20,6 +20,8 @@ import { buildRoom, type RoomScene } from './world/room';
 import { furnitureCatalog, loadWorldAssets, rooms } from './render/world-assets';
 import { RoomUI } from './ui/room-ui';
 import { Multiplayer, takeToken, wsUrl } from './net/mp';
+import { getSession, type Me } from './account/client';
+import { AccountLookSync, lookSyncLabel } from './account/look-sync';
 
 const params = new URLSearchParams(location.search);
 // Multiplayer (P1.0): só com ?net=staging (mesma origem) ou ?net=local (wrangler dev). Sem isso, offline.
@@ -133,9 +135,46 @@ const renderer: WorldRenderer = await PixiRenderer.create(document.getElementByI
   scene && worldAssets ? { scene, images: worldAssets.images } : null);
 // multiplayer: o próprio avatar passa a ser movido pela sessão (predição + autoridade do servidor)
 const netUrl = NET ? wsUrl(NET) : null;
-const netToken = NET ? takeToken() : null;
-const mp = netUrl && netToken ? new Multiplayer(world, player.id, netUrl, netToken, playerLook) : null;
-if (NET && !mp) console.warn('[vizin] multiplayer: modo de rede desconhecido ou sem token (#token=...)');
+// P1.2a: no modo sessão (mesma origem), a identidade vem do cookie; sem sessão, a tela de entrada
+let account: Me | null = null;
+let lookSync: AccountLookSync | null = null;
+let meStatus: HTMLElement | null = null;
+let netToken: string | null = null;
+if (netUrl) {
+  const auth = NET === 'staging' ? await authMode() : 'token';
+  if (auth === 'session') {
+    const s = await getSession((i, init) => fetch(i, init));
+    if (s.kind === 'signed_in') account = s.me;
+    else if (s.kind === 'signed_out') {
+      const { showEntry } = await import('./account/entry');
+      account = await showEntry({ state: s.state, look: player.look, fetch: (i, init) => fetch(i, init) });
+    } else console.warn('[vizin] identidade indisponível agora; seguindo offline');
+    if (account) {
+      // aparência na conta: só "salva" depois da confirmação do servidor (src/account/look-sync.ts)
+      lookSync = new AccountLookSync({
+        userId: account.user.id, serverRev: account.lookRev ?? 0, fetch: (i, init) => fetch(i, init), now: () => Date.now(),
+        setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (id) => clearTimeout(id as number), storage,
+        onStatus: (st) => { if (meStatus) meStatus.textContent = lookSyncLabel(st); },
+      });
+      // vale a mais nova: a alteração que não chegou à conta (guardada neste navegador) ou a da conta
+      const latest = lookSync.recovered() ?? account.look;
+      if (latest) {
+        const saved = sanitizeLook(latest).look;
+        player.look = saved;
+        persistedLook = saved;
+      }
+      if (lookSync.recovered()) void lookSync.flush();
+      addEventListener('pagehide', () => lookSync?.pagehide());
+      addEventListener('online', () => lookSync?.retryNow());
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lookSync?.retryNow(); });
+    }
+  } else netToken = takeToken();
+}
+async function authMode(): Promise<'session' | 'token'> {
+  try { const h = await (await fetch('/api/health', { cache: 'no-store' })).json(); return h?.auth === 'session' ? 'session' : 'token'; } catch { return 'token'; }
+}
+const mp = netUrl && (netToken || account) ? new Multiplayer(world, player.id, netUrl, netToken, player.look) : null;
+if (NET && !mp) console.warn('[vizin] multiplayer: modo de rede desconhecido, sem sessão ou sem token (#token=...)');
 // N4 (encaminhamento): no multiplayer, as ações da sala passam pelo cliente de rede
 const roomUI: RoomUI | null = scene
   ? new RoomUI(scene, world, renderer, player.id, mp ? (t) => mp.moveTo(t) : undefined, mp ? { request: (a) => mp.requestInteraction(a, (x) => roomUI!.apply(x)) } : undefined)
@@ -172,6 +211,12 @@ const meCanvas = document.createElement('canvas');
 meCanvas.setAttribute('aria-hidden', 'true');
 const meText = document.createElement('span');
 meText.append('Personalizar', h('small', 'Seu visual · C'));
+if (lookSync) {
+  meStatus = h('small', lookSyncLabel(lookSync.status), 'vz-me-account');
+  meStatus.setAttribute('role', 'status');
+  meStatus.setAttribute('aria-live', 'polite');
+  meText.append(meStatus);
+}
 meBtn.append(meCanvas, meText);
 const refreshMe = () => preview.drawPortrait(meCanvas, player.look);
 if (!LEGACY) {
@@ -200,10 +245,12 @@ function openEditor() {
     persisted: persistedLook,
     onSave: (look) => {
       applyLook(look); // aplicado: vale na sessão mesmo se o navegador bloquear o armazenamento
+      lookSync?.queue(look); // conta: enviada depois, confirmada pelo servidor (local-first)
       const r = saveLook(storage, look);
       if (!r.ok) return { ok: false, error: r.error ?? 'erro desconhecido' };
       persistedLook = look;
-      return { ok: true };
+      // não afirma "salvo na conta" antes da confirmação: o estado da conta aparece no botão do visual
+      return lookSync ? { ok: true, text: 'Visual salvo neste navegador. Enviando para a conta…' } : { ok: true };
     },
     onClose: (look) => {
       applyLook(look);

@@ -1,6 +1,8 @@
 # ADR-0008 — Idade mínima de 18 anos na alpha e no MVP
 
-**Situação:** Proposta · **Depende de:** aprovação do proprietário e avaliação jurídica · **Data:** 2026-12-05
+**Situação:** Proposta · **Depende de:** aprovação do proprietário e avaliação jurídica · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 (P1.2a)
+
+> **P1.2a (implementado):** a declaração é uma **caixa de seleção** ("Declaro que tenho 18 anos ou mais.") obrigatória no cadastro por nickname, decisão do proprietário. Não se pede nem se guarda data de nascimento; fica gravada só a data da declaração (`users.adult_declared_at`). A pendência jurídica abaixo continua aberta: a autodeclaração pode não bastar.
 
 ## Contexto
 

@@ -82,10 +82,11 @@ npm run dev          # http://localhost:5173
 | `npm run art:env` | Regenera as PNGs de cenário, `furniture.json` e `ASSETS.json` em `assets/world/` a partir de `tools/art/env/` |
 | `npm run evidence:p03` | Regenera as pranchas de `docs/evidence/p0.3/` |
 | `npm run evidence:p04` | Regenera as pranchas offline de `docs/evidence/p0.4/` |
-| `npm run test:integration` | P1.0: Worker + RoomDO no runtime local da Cloudflare (`wrangler dev`) |
+| `npm run test:integration` | P1.0/P1.2a: Worker + RoomDO + D1 local no runtime local da Cloudflare (`wrangler dev`) |
 | `npm run dev:worker` | P1.0: build + Worker local em `http://127.0.0.1:8787` (precisa de `.dev.vars`; ver [P1.0](docs/p1.0-multiplayer-poc.md#2-como-executar)) |
 | `npm run net:fluidity` · `net:cpu` · `net:load` · `net:fleet` · `net:input` · `net:feel` | P1.0: fluidez simulada, CPU estimada e bots de carga (evidências em `docs/evidence/p1.0/`) |
 | `npm run net:e2e` | P1.1: dois navegadores reais (agent-browser) contra o Worker local; evidências em `docs/evidence/p1.1/` ([P1.1](docs/p1.1-sincronizacao-avatares.md)) |
+| `npm run net:e2e-entry` | P1.2a: entrada por nickname em navegadores reais com o D1 local; evidências em `docs/evidence/p1.2a/` ([P1.2a](docs/p1.2a-identidade-acesso.md)) |
 | `npm run deploy:staging` | P1.0: publicação manual no staging (👤 exige `wrangler login` do proprietário) |
 | `npm run budget` | Modelo de consumo das franquias gratuitas da Cloudflare (tabelas de `docs/infrastructure-budget.md`) |
 | `npm run export:sprites` | Histórico: pranchas da P0.2.1 em `docs/evidence/p0.2.1/` e a amostra em `assets/samples/` |

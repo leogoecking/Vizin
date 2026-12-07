@@ -1,6 +1,8 @@
 # ADR-0006 — Autenticação por OAuth/OIDC, sem senhas próprias, sessão opaca em cookie
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Fase:** P0.5
+**Situação:** Parcialmente substituída pela [ADR-0010](0010-identidade-por-nickname.md) (2026-12-06) · **Data:** 2026-12-05 · **Fase:** P0.5
+
+> **P1.2a:** o proprietário decidiu entrar só por nickname, sem convite, e-mail, senha ou OAuth obrigatório. O **login social obrigatório** e a **lista de convidados** desta ADR não valem mais. O Google OIDC passa a ser **vinculação futura** de uma conta existente: o fluxo e o checklist abaixo continuam valendo para essa etapa. A **sessão opaca** (256 bits, SHA-256 no D1, cookie `__Host-vz_session`, 30 dias deslizantes, revogação) e as regras de WebSocket e CSRF **foram implementadas como descritas**. O Turnstile passa a ser acionado por suspeita, não em todo cadastro.
 
 ## Contexto
 

@@ -96,6 +96,13 @@ export class RoomDO extends DurableObject<Env> {
         maxAttachment: this.maxAtt, upgrades: this.upgrades,
       });
     }
+    // revogação de sessão (P1.2a): só o Worker alcança o objeto (binding); fecha as conexões do usuário
+    if (url.pathname === '/revoke' && req.method === 'POST') {
+      const user = req.headers.get('X-Vz-Revoke') ?? '';
+      let closed = 0;
+      for (const ws of this.ctx.getWebSockets(`u:${user}`)) { this.conn(ws).close(CLOSE.unauthorized, 'revoked'); closed++; }
+      return Response.json({ closed });
+    }
     const raw = req.headers.get('X-Vz-Identity');
     if (!raw || req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('forbidden', { status: 403 });
     const who = JSON.parse(raw) as { id: string; name: string };
