@@ -76,7 +76,7 @@ export class Multiplayer {
       if (this.transport.status === 'replaced' || this.transport.status === 'denied') this.transport.reconnectNow();
     });
     document.body.append(this.badge);
-    this.sync = new WorldSync(world, this.session);
+    this.sync = new WorldSync(world, this.session, playerId);
     const me = world.get(playerId);
     me.external = { moving: false };
     // eco saneado da própria aparência: se o servidor a corrigiu, adota a versão dele (a não ser
