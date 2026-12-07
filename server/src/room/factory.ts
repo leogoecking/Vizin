@@ -4,6 +4,7 @@ import { sanitizeLook } from '../../../src/avatar/persistence';
 import { defaultLook } from '../../../src/avatar/looks';
 import { CONTENT_HASH, MP_FURNITURE, MP_ROOM, MP_ROOM_ID, ROOM_CAPACITY } from '../../../src/net/content';
 import { RoomCore, type Host } from './core';
+import { makeChatFilter } from './chat-filter';
 
 export const scene = buildRoom(MP_ROOM, MP_FURNITURE);
 
@@ -17,9 +18,10 @@ export function roomCapacity(raw: string | undefined): number {
   return Number.isInteger(n) && n >= 1 && n <= 30 ? n : ROOM_CAPACITY;
 }
 
-export function createRoom(host: Host, opts: { probes: boolean; capacity?: number }): RoomCore {
+/** `chatTerms`: lista de termos graves (CHAT_FILTER_TERMS; vazia = sem filtro até a aprovação 👤). */
+export function createRoom(host: Host, opts: { probes: boolean; capacity?: number; chatTerms?: string }): RoomCore {
   return new RoomCore(host, scene, {
     roomId: MP_ROOM_ID, roomVersion: 1, contentHash: CONTENT_HASH,
-    capacity: opts.capacity ?? ROOM_CAPACITY, probes: opts.probes,
+    capacity: opts.capacity ?? ROOM_CAPACITY, probes: opts.probes, chatFilter: makeChatFilter(opts.chatTerms),
   });
 }

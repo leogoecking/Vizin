@@ -244,6 +244,77 @@ describe('RoomDO real: protocolo e persistência', () => {
     c2.ws.close();
   });
 
+  it('chat (P1.3a) no DO real: identidade da sala, eco com q, marco com chat no SQLite sobrevive à desconexão; conteúdo fora dos logs', async () => {
+    const a = raw(tok('gil'));
+    const b = raw(tok('hana'));
+    await until(() => a.open && b.open);
+    a.ws.send(helloMsg('chat-cs-gil-0001'));
+    b.ws.send(helloMsg('chat-cs-hana-001'));
+    await until(() => [a, b].every((c) => c.msgs.some((m) => typeof m !== 'string' && m.t === 'welcome')));
+    const secret = 'segredo-do-chat-itest 🎶 <b>x</b>';
+    a.ws.send(encode({ t: 'chat', text: secret, q: 3 }));
+    a.ws.send(encode({ t: 'chat', text: secret, q: 3 })); // duplicada
+    const chatOf = (c: typeof a) => c.msgs.filter((m): m is Extract<ServerMsg, { t: 'chat' }> => typeof m !== 'string' && m.t === 'chat');
+    await until(() => chatOf(b).length === 1 && chatOf(a).length === 1, 3000, 'chat difundido');
+    expect(chatOf(b)[0]).toMatchObject({ from: 'gil', text: secret });
+    expect(chatOf(b)[0].q).toBeUndefined();
+    expect(chatOf(a)[0].q).toBe(3);
+    await until(() => a.msgs.some((m) => typeof m !== 'string' && m.t === 'error' && m.code === 'duplicate'), 3000, 'duplicate');
+    await sleep(300);
+    expect(chatOf(b)).toHaveLength(1);
+    a.ws.close(1000);
+    await until(() => a.close !== null);
+    await sleep(300);
+    const a2 = raw(tok('gil'));
+    await until(() => a2.open);
+    a2.ws.send(helloMsg('chat-cs-gil-0001'));
+    await until(() => a2.msgs.some((m) => typeof m !== 'string' && m.t === 'welcome'));
+    const w = a2.msgs.find((m) => typeof m !== 'string' && m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
+    expect(w.lastQ).toBe(3); // a linha do marco (com a coluna chat) foi gravada e lida no SQLite real
+    a2.ws.close(); b.ws.close();
+    expect(srv.log.join('\n')).not.toContain('segredo-do-chat-itest');
+  });
+
+  it('chat (P1.3a rev.) no DO real: reconectar não recarrega as fichas; recusa + q maior não vira "entregue"; welcome lista as aceitas', async () => {
+    type Err = Extract<ServerMsg, { t: 'error' }>;
+    const errs = (c: ReturnType<typeof raw>) => c.msgs.filter((m): m is Err => typeof m !== 'string' && m.t === 'error');
+    const welcomeOf = (c: ReturnType<typeof raw>) => c.msgs.find((m) => typeof m !== 'string' && m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }> | undefined;
+    const a = raw(tok('iris'));
+    await until(() => a.open);
+    a.ws.send(helloMsg('chat-cs-iris-001'));
+    await until(() => !!welcomeOf(a));
+    for (let q = 1; q <= 4; q++) a.ws.send(encode({ t: 'chat', text: `iris ${q}`, q })); // 4ª: rate_limited
+    a.ws.send(encode({ t: 'probe', q: 5 })); // operação com q maior: lastQ = 5
+    await until(() => a.msgs.some((m) => typeof m !== 'string' && m.t === 'ack'), 3000, 'ack');
+    expect(errs(a).map((e) => [e.code, e.q])).toEqual([['rate_limited', 4]]);
+    const t0 = Date.now();
+    a.ws.close(1000);
+    await until(() => a.close !== null);
+    // outra página (cs nova), logo em seguida (< 1,5 s, antes de repor uma ficha): fichas do SQLite real
+    const b = raw(tok('iris'));
+    await until(() => b.open);
+    b.ws.send(helloMsg('chat-cs-iris-002'));
+    await until(() => !!welcomeOf(b));
+    b.ws.send(encode({ t: 'chat', text: 'furou?', q: 1 }));
+    await until(() => errs(b).length > 0, 3000, 'recusa');
+    expect(Date.now() - t0).toBeLessThan(1500); // senão a ficha teria sido reposta de verdade
+    expect(errs(b)[0]).toMatchObject({ code: 'rate_limited', q: 1 });
+    b.ws.close(1000);
+    await until(() => b.close !== null);
+    await sleep(300);
+    // a primeira página volta: o welcome prova quais foram aceitas (a 4ª, não)
+    const c = raw(tok('iris'));
+    await until(() => c.open);
+    c.ws.send(helloMsg('chat-cs-iris-001'));
+    await until(() => !!welcomeOf(c));
+    expect(welcomeOf(c)).toMatchObject({ lastQ: 5, chat: { qs: [1, 2, 3], from: 1 } });
+    // reenvio da recusada (q 4 ≤ lastQ 5): `chat_stale`, nunca `duplicate`
+    c.ws.send(encode({ t: 'chat', text: 'iris 4', q: 4 }));
+    await until(() => errs(c).length > 0, 3000, 'chat_stale');
+    expect(errs(c)[0]).toMatchObject({ code: 'chat_stale', q: 4 });
+    c.ws.close();
+  });
+
   it('o segredo nunca aparece nos logs do wrangler', () => {
     expect(srv.log.join('\n')).not.toContain(srv.secret);
   });

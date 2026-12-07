@@ -3,7 +3,7 @@
 import { createTestRoom } from './core/room';
 import { World } from './core/world';
 import type { Direction } from './core/direction';
-import { InputController } from './input/input';
+import { InputController, isTypingTarget } from './input/input';
 import { Wanderers } from './input/bots';
 import { PixiRenderer } from './render/pixi/PixiRenderer';
 import type { WorldRenderer } from './render/types';
@@ -22,6 +22,7 @@ import { RoomUI } from './ui/room-ui';
 import { Multiplayer, takeToken, wsUrl } from './net/mp';
 import { getSession, type Me } from './account/client';
 import { AccountLookSync, lookSyncLabel } from './account/look-sync';
+import { ChatPanel } from './ui/chat';
 
 const params = new URLSearchParams(location.search);
 // Multiplayer (P1.0): só com ?net=staging (mesma origem) ou ?net=local (wrangler dev). Sem isso, offline.
@@ -182,8 +183,10 @@ const roomUI: RoomUI | null = scene
 if (AMBIENT_PARAM === 'p02') renderer.setAmbient(AMBIENT_P02);
 
 let editor: AvatarEditor | null = null;
+let chat: ChatPanel | null = null;
 const input = new InputController({
   enabled: () => editor === null,
+  typing: () => chat?.typing ?? false, // P1.3a: digitando no chat, WASD é texto
   target: renderer.canvas,
   pickTile: (x, y) => renderer.pickTile(x, y),
   commands: {
@@ -200,6 +203,24 @@ const input = new InputController({
   onHover: (t, x, y) => { renderer.setHover(t); roomUI?.hover(x, y); },
   onClick: (x, y) => roomUI?.click(x, y) ?? false,
 });
+
+// ---- chat público (P1.3a): só no multiplayer; nada de rede ou D1 além do WebSocket da sala ----
+if (mp) {
+  const panel = new ChatPanel({
+    send: (text) => mp.session.chat(text),
+    self: () => (mp.session.self ? { id: mp.session.self.id, name: mp.session.self.name } : null),
+    bubble: (userId, b) => {
+      const a = world.avatars.get(userId === mp.session.self?.id ? player.id : `net:${userId}`);
+      if (a) a.bubble = b ? { id: b.id, text: b.text, until: performance.now() + b.ms } : undefined;
+    },
+    onFocus: () => input.release(), // solta as teclas: o avatar para onde está
+    blocked: () => editor !== null,
+    now: () => performance.now(),
+  });
+  chat = panel;
+  const prev = mp.session.onEvent;
+  mp.session.onEvent = (e) => { prev(e); panel.onSession(e); };
+}
 
 // ---- editor de avatar + retrato no HUD ----
 const preview = new AvatarPreview(assets);
@@ -298,7 +319,7 @@ function cycleColor(channel: 'primary' | 'secondary', slots: Slot[]) {
 const hud = document.getElementById('hud')!;
 const LEGACY_KEYS = new Set(['KeyV', 'KeyG', 'KeyE', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0']);
 window.addEventListener('keydown', (e) => {
-  if (editor) return;
+  if (editor || isTypingTarget(e.target)) return; // P1.3a: digitando (chat), atalhos não disparam
   const L = player.look;
   if (!LEGACY && roomUI) {
     if (e.code === 'KeyE') { roomUI.interact(); return; }
@@ -397,7 +418,7 @@ function frame(now: number) {
       for (const p of parts) row.append(typeof p === 'string' ? p : h('span', p[0], 'k'));
       return row;
     };
-    const ctl = keys(['WASD'], '/', ['↑↓←→'], '/clique andar · roda/', ['+'], ['-'], ' zoom', ...(LEGACY ? [] : [' · ', ['C'] as [string], ' personalizar']), ...(roomUI ? [' · ', ['E'] as [string], ' interagir · ', ['I'] as [string], ' áreas'] : []));
+    const ctl = keys(['WASD'], '/', ['↑↓←→'], '/clique andar · roda/', ['+'], ['-'], ' zoom', ...(LEGACY ? [] : [' · ', ['C'] as [string], ' personalizar']), ...(roomUI ? [' · ', ['E'] as [string], ' interagir · ', ['I'] as [string], ' áreas'] : []), ...(chat ? [' · ', ['Enter'] as [string], ' conversar'] : []));
     ctl.style.marginTop = '6px';
     rows.push(ctl);
     if (DEBUG) {
@@ -414,4 +435,4 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 // Ganchos para validação automatizada no navegador.
-Object.assign(window, { __vizin: { world, renderer, perf, player, catalog, equip, assets, openEditor, editor: () => editor, scene, roomUI, worldAssets, mp } });
+Object.assign(window, { __vizin: { world, renderer, perf, player, catalog, equip, assets, openEditor, editor: () => editor, scene, roomUI, worldAssets, mp, chat } });

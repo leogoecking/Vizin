@@ -27,7 +27,8 @@
     "net:feel": "vitest run --dir tools/net feel",
     "net:e2e": "vitest run --dir tools/net e2e-browsers --silent=false",
     "net:e2e-entry": "vitest run --dir tools/net e2e-entry --silent=false",
-    "net:e2e-nicknames": "vitest run --dir tools/net e2e-nicknames --silent=false"
+    "net:e2e-nicknames": "vitest run --dir tools/net e2e-nicknames --silent=false",
+    "net:e2e-chat": "vitest run --dir tools/net e2e-chat --silent=false"
   },
   "dependencies": {
     "pixi.js": "^8.23.0"

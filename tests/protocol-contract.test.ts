@@ -37,6 +37,7 @@ const CLIENT: Record<string, ClientMsg> = {
   'move.key (lote v2)': { t: 'move.key', d: 0, p: [3.6, 8.5], c: 2000, h: [[200, 3.5, 8.5, 2]] },
   probe: { t: 'probe', q: 1 },
   look: { t: 'look', look: LOOK, q: 2 },
+  chat: { t: 'chat', text: 'colaí na resenha 🎶 <b>texto puro</b>', q: 3 },
 };
 const SERVER: Record<string, ServerMsg> = {
   welcome: { t: 'welcome', you: 'ana', ep: '0a1b2c3d', rs: 4, now: 5000, lastQ: null, room: { id: 'a-resenha', version: 1 }, avatars: [AV], cap: 25 },
@@ -51,11 +52,15 @@ const SERVER: Record<string, ServerMsg> = {
   ack: { t: 'ack', q: 2 },
   error: { t: 'error', code: 'rate_limited', re: 'look' },
   notice: { t: 'notice', code: 'budget' },
+  'notice (modo lento)': { t: 'notice', code: 'slow_mode', until: 70_000 },
+  'error (modo lento)': { t: 'error', code: 'slow_mode', re: 'chat', q: 4, wait: 6500 },
+  chat: { t: 'chat', id: '0a1b2c3d-1', from: 'ana', name: 'Ana.Teste', text: 'colaí na resenha 🎶 <b>texto puro</b>', ts: 6000 },
+  'chat (eco ao autor)': { t: 'chat', id: '0a1b2c3d-1', from: 'ana', name: 'Ana.Teste', text: 'colaí na resenha 🎶 <b>texto puro</b>', ts: 6000, q: 3 },
 };
 
 const INVALID_CLIENT: Record<string, unknown> = {
   'sem tipo': { proto: PROTO },
-  'tipo desconhecido': { t: 'chat', text: 'oi' },
+  'tipo desconhecido': { t: 'dm', text: 'oi' },
   'hello com campo extra': { ...CLIENT.hello, admin: true },
   'hello com cs fora do formato': { ...CLIENT.hello, cs: '<script>' },
   'move.key com direção 9': { t: 'move.key', d: 9, p: [1, 1] },
@@ -65,10 +70,16 @@ const INVALID_CLIENT: Record<string, unknown> = {
   'look não objeto': { t: 'look', look: [1, 2], q: 1 },
   'look gigante': { t: 'look', look: { x: 'x'.repeat(1300) }, q: 1 },
   'probe q 0': { t: 'probe', q: 0 },
+  'chat sem q': { t: 'chat', text: 'oi' },
+  'chat com autor falsificado': { t: 'chat', text: 'oi', q: 1, from: 'bia' },
+  'chat com nickname falsificado': { t: 'chat', text: 'oi', q: 1, name: 'Moderação' },
+  'chat com horário do cliente': { t: 'chat', text: 'oi', q: 1, ts: 1 },
+  'chat não texto': { t: 'chat', text: { html: '<b>' }, q: 1 },
+  'chat longo demais no fio': { t: 'chat', text: 'x'.repeat(601), q: 1 },
 };
 
 describe('contrato do protocolo (golden files)', () => {
-  it('versão: v2 é a única aceita (mudança aditiva da P1.1 não troca a versão)', () => {
+  it('versão: v2 é a única aceita (mudanças aditivas da P1.1 e da P1.3a não trocam a versão)', () => {
     expect({ PROTO, PROTO_MIN, PROTO_MAX }).toEqual({ PROTO: 2, PROTO_MIN: 2, PROTO_MAX: 2 });
   });
 
@@ -93,8 +104,8 @@ describe('contrato do protocolo (golden files)', () => {
 
   it('cobre todos os tipos do protocolo', () => {
     const types = (o: Record<string, { t: string }>) => [...new Set(Object.values(o).map((m) => m.t))].sort();
-    expect(types(CLIENT)).toEqual(['hello', 'look', 'move.key', 'move.to', 'probe', 'resync', 'time']);
-    expect(types(SERVER)).toEqual(['ack', 'error', 'join', 'leave', 'look', 'move', 'move.reject', 'notice', 'snapshot', 'time', 'welcome']);
+    expect(types(CLIENT)).toEqual(['chat', 'hello', 'look', 'move.key', 'move.to', 'probe', 'resync', 'time']);
+    expect(types(SERVER)).toEqual(['ack', 'chat', 'error', 'join', 'leave', 'look', 'move', 'move.reject', 'notice', 'snapshot', 'time', 'welcome']);
   });
 
   it('mensagens inválidas: recusadas, com o código estável', () => {
@@ -129,6 +140,9 @@ describe('contrato do protocolo (golden files)', () => {
     t += 400;
     ana.send({ t: 'look', look: LOOK, q: 1 });
     ana.send({ t: 'look', look: LOOK, q: 1 }); // duplicada
+    t += 100;
+    ana.send({ t: 'chat', text: ' oi\u202E <i>gente</i> 👋 ', q: 2 }); // P1.3a: limpo, eco com q, outros sem q
+    ana.send({ t: 'chat', text: 'repetida', q: 2 }); // duplicada: sem difusão
     t += 100;
     bia.send({ t: 'resync' });
     t += 100;

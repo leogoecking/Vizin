@@ -1,0 +1,145 @@
+{
+  "kind": "LOCAL (wrangler dev/workerd + 2 Chromium headless via agent-browser; mesma máquina)",
+  "startedAt": "2026-12-07T10:41:42.962Z",
+  "connectMs": 1426,
+  "ux": {
+    "multiplayerAvatars": [
+      "player",
+      "net:bia"
+    ],
+    "multiplayerHudHasFps": false,
+    "offlineAvatars": 1,
+    "offlineHudHasFps": false,
+    "debugAvatars": 3,
+    "debugHudHasFps": true,
+    "npcsParamWithoutDebug": 1
+  },
+  "ca01": {
+    "keyboardAna": {
+      "tile": "3,6",
+      "seenTile": "3,6",
+      "err": 0
+    },
+    "keyboardBia": {
+      "tile": "3,10",
+      "seenTile": "3,10",
+      "err": 0
+    },
+    "click": {
+      "target": "7,6",
+      "tile": "7,6",
+      "seenTile": "7,6",
+      "err": 0
+    }
+  },
+  "ca11": {
+    "saves": 5,
+    "sent": 5,
+    "applied": 5,
+    "latencyMs": [
+      125,
+      223,
+      85,
+      138,
+      136
+    ],
+    "maxMs": 223,
+    "finalEqual": true,
+    "lookStats": {
+      "sent": 5,
+      "acked": 5,
+      "coalesced": 0,
+      "resent": 0,
+      "maxAckMs": 508.2000000178814,
+      "limited": 0,
+      "timeouts": 0,
+      "rejected": 0,
+      "parked": 0
+    }
+  },
+  "ca11Tampered": {
+    "seenByAna": {
+      "body": "urban",
+      "skin": "#A86B4A",
+      "hairColor": "#3B2418",
+      "expression": "neutral",
+      "items": {
+        "hair": {
+          "id": "hair.short",
+          "colors": {}
+        },
+        "top": {
+          "id": "top.hoodie",
+          "colors": {
+            "primary": "#E88B80",
+            "secondary": "#F4E9D7"
+          }
+        },
+        "bottom": {
+          "id": "bottom.jeans",
+          "colors": {}
+        },
+        "shoes": {
+          "id": "shoes.sneakers",
+          "colors": {
+            "primary": "#F4E9D7",
+            "secondary": "#F2F2F2"
+          }
+        }
+      }
+    },
+    "biaOnline": "online",
+    "anaHudHasScript": false
+  },
+  "r1r2": {
+    "furniture": "fliper-1",
+    "afterClick": "Jogar (em breve)",
+    "afterKeyboard": {
+      "here": null,
+      "zone": "Lounge",
+      "hover": "fliper-1",
+      "pending": null,
+      "cancels": {
+        "destination": 0,
+        "keyboard": 1,
+        "paused": 0,
+        "stuck": 0
+      }
+    },
+    "afterEditor": {
+      "here": null,
+      "zone": "Café",
+      "hover": null,
+      "pending": null,
+      "cancels": {
+        "destination": 0,
+        "keyboard": 1,
+        "paused": 1,
+        "stuck": 0
+      }
+    },
+    "interactionsRouted": 0
+  },
+  "ca09": {
+    "statusDuringDrop": "reconnecting",
+    "reconnectAfterNetworkBackMs": 14170,
+    "before": "0,1",
+    "after": "0,1",
+    "seenByBia": "0,1",
+    "duplicates": 1,
+    "lookPreserved": true,
+    "welcomes": 2
+  },
+  "frames": {
+    "ana": {
+      "fps": 4,
+      "p95": 267
+    },
+    "bia": {
+      "fps": 4,
+      "p95": 283
+    }
+  },
+  "roomWakes": 3,
+  "finishedAt": "2026-12-07T10:43:41.769Z"
+}

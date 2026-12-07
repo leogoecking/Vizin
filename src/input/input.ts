@@ -21,8 +21,23 @@ export interface InputOptions {
   onClick?(clientX: number, clientY: number): boolean;
   /** false: ignora o teclado (ex.: editor de avatar aberto). */
   enabled?(): boolean;
+  /**
+   * P1.3a: o jogador está digitando (chat ou outro campo)? Então WASD/setas não movem o avatar.
+   * Além disso, um evento cujo alvo é um campo de texto nunca vira movimento.
+   */
+  typing?(): boolean;
   /** Onde escutar teclado e foco (padrão: `window`). Injetável para testes sem navegador (D13). */
   keyTarget?: EventTarget;
+}
+
+/** O alvo de um evento de teclado é um campo de texto (movimento e atalhos não reagem)? */
+export function isTypingTarget(t: EventTarget | null): boolean {
+  const el = t as { tagName?: unknown; isContentEditable?: boolean; type?: string } | null;
+  if (!el || typeof el.tagName !== 'string') return false;
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) return true;
+  if (tag !== 'INPUT') return false;
+  return !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'color', 'file', 'image'].includes((el.type ?? 'text').toLowerCase());
 }
 
 const KEYMAP: Record<string, [number, number]> = {
@@ -54,6 +69,7 @@ export class InputController {
     on(win, 'keydown', (e) => {
       const code = codeOf(e);
       if (!(code in KEYMAP) || opt.enabled?.() === false) return;
+      if (opt.typing?.() || isTypingTarget(e.target)) return; // digitando: a tecla é texto, não movimento
       e.preventDefault(); // setas não rolam a página
       this.held.add(code);
       this.emitIntent();

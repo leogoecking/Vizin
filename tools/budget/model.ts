@@ -341,6 +341,62 @@ function identityReport(out: string[]): void {
   out.push(`\nPior caso somado das garantias globais (cadastro + aparência, ataque contínuo): ${n(signupW + lookW)} gravações/dia (${pct((signupW + lookW) / FREE.d1RowsWritten)} da franquia), além das renovações de sessões legítimas (≤ 1 por sessão por dia). Os limites em memória custam zero em D1 e DO; o Turnstile é gratuito e só é chamado com suspeita (1 subrequisição por tentativa desafiada).`);
 }
 
+/**
+ * Chat público (P1.3a). Tetos por jogador, em mensagens/min, conferidos contra o código em
+ * tests/budget.test.ts (src/net/chat-text.ts CHAT_LIMITS / CHAT_SLOW). O cliente oficial espelha os
+ * baldes da sala, então o teto do cliente é o do servidor. Repasse (difusão) não é cobrado como
+ * requisição: só a mensagem RECEBIDA conta (1 a cada 20); o repasse custa duração por destinatário.
+ * Nada vai ao D1; o chat recente vive no anexo do WebSocket e entra na MESMA linha do marco ao
+ * fechar a conexão (já modelada em doRowsPerConnection): 0 linhas extras no SQLite.
+ */
+export const CHAT = {
+  /** 20/min sustentado (balde chatMin); a rajada 3 + folga 10 não muda a média diária. */
+  serverPerMin: 20,
+  /** Modo lento: 1 a cada 10 s por pessoa. */
+  slowPerMin: 6,
+  /** Modo lento liga com > 30 mensagens/min na sala. */
+  slowTrigger: 30,
+  /** Linhas extras por mensagem: D1 e SQLite do DO. */
+  d1RowsPerMsg: 0,
+  doRowsPerMsg: 0,
+} as const;
+
+/** Uso com movimento medido + aparência normal + `chatPerMin` mensagens de chat por jogador. */
+export function withChat(users: number, hours: number, chatPerMin: number, lookPerMin = 5 / ASSUMPTIONS.sessionMin): Usage {
+  const base = PROFILES.find((p) => p.id === 'medido-p10')!;
+  return estimate({ users, hours, profile: { ...base, msgsPerMin: base.msgsPerMin + lookPerMin + chatPerMin, chatPerMin } });
+}
+
+export function chatScenarios(users: number) {
+  // o modo lento segura a sala inteira em ~6/min por pessoa quando todos falam ao mesmo tempo
+  const roomSlow = Math.min(CHAT.serverPerMin, Math.max(CHAT.slowTrigger / users, CHAT.slowPerMin));
+  return [
+    { name: 'Sem chat (movimento medido + aparência normal)', perMin: 0 },
+    { name: 'Conversa típica', perMin: 1.5 },
+    { name: 'Conversa intensa', perMin: 3 },
+    { name: 'Todos falando sem parar, com modo lento', perMin: roomSlow },
+    { name: 'Teto do servidor (todos no limite, sem modo lento)', perMin: CHAT.serverPerMin },
+  ];
+}
+
+function chatReport(out: string[]): void {
+  const users = 25;
+  out.push(`\n#### Chat público (P1.3a): ${users} simultâneos, movimento medido + aparência normal + chat\n`);
+  out.push('| Cenário | Chat/min por jogador | Msgs/min por jogador | DO req. 12 h | DO req. 24 h | DO GB-s 24 h | D1 grav. extras | DO linhas extras | Máx. simultâneos 24 h (100%) |');
+  out.push('|---|---:|---:|---:|---:|---:|---:|---:|---:|');
+  for (const sc of chatScenarios(users)) {
+    const s12 = shares(withChat(users, 12, sc.perMin));
+    const s24 = shares(withChat(users, 24, sc.perMin));
+    let lo = 0, hi = 5000;
+    while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (Math.max(...Object.values(shares(withChat(mid, 24, sc.perMin)))) <= 1) lo = mid; else hi = mid - 1; }
+    const fmt = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(2).replace('.', ','));
+    out.push(`| ${sc.name} | ${fmt(sc.perMin)} | ${fmt(31 + 5 / ASSUMPTIONS.sessionMin + sc.perMin)} | ${pct(s12['DO req.'])} | ${pct(s24['DO req.'])} | ${pct(s24['DO GB-s'])} | 0 | 0 | ${lo} |`);
+  }
+  const one = (CHAT.serverPerMin * 60 * 24) / WS_RATIO / FREE.doRequests;
+  out.push(`\nUm único cliente adulterado no teto do chat por 24 h: ${pct(one)} das requisições de DO do dia. Mensagens recusadas (acima do balde) também chegam e contam como requisição recebida; o balde total (8/s) e o fechamento por suspeita (4008, > 30 recusas em 60 s) limitam esse custo como no movimento.`);
+  out.push('Histórico e contexto de denúncia: até 20 linhas/2.400 unidades por conexão no anexo (≤ 16 KB) e, ao fechar, na mesma linha do marco de deduplicação (retenção de 72 h, expurgo preguiçoso na próxima gravação, sem alarme). Nenhum timer ou heartbeat novo: a sala continua elegível à hibernação.');
+}
+
 export function report(): string {
   const out: string[] = [];
   const users = [10, 20, 30, 50, 100];
@@ -387,6 +443,7 @@ export function report(): string {
   }
   lookReport(out);
   identityReport(out);
+  chatReport(out);
   return out.join('\n');
 }
 

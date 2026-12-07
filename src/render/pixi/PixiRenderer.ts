@@ -299,23 +299,35 @@ class AvatarView {
 
 /** Altura do rótulo acima dos pés, em px de mundo (a cabeça fica em ~−56). */
 const LABEL_Y = -60;
-const LABEL_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const LABEL_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+/** Balão (P1.3a), em px CSS: largura máxima do texto, espaço até o nickname, ponta e esmaecimento final. */
+const BUBBLE_WRAP = 190;
+const BUBBLE_GAP = 4;
+const BUBBLE_TAIL = 5;
+const BUBBLE_FADE_MS = 400;
+const NAME_H = 16;
 
 /**
- * Nickname acima da cabeça. Texto puro desenhado no canvas pelo Pixi (nunca HTML): não há injeção.
+ * Nickname acima da cabeça e, acima dele, o balão de chat (P1.3a). Texto puro desenhado no canvas
+ * pelo Pixi (nunca HTML): não há injeção — um "<script>" aparece como os caracteres que são.
  * Fica numa camada acima da iluminação (o mapa de luz não o escurece) e é contra-escalado pelo
  * zoom, então tem tamanho constante na tela e segue câmera e movimento pela posição do avatar.
- * Texto e fundo só são refeitos quando o nome muda; por quadro, só posição e escala.
+ * Texto e fundo só são refeitos quando o nome ou o balão mudam; por quadro, só posição e escala.
  */
 class NameLabel {
   readonly root = new Container();
   private readonly bg = new Graphics();
   private readonly text: Text;
+  private readonly bubble = new Container();
+  private readonly bubbleBg = new Graphics();
+  private readonly bubbleText: Text;
   private name = '';
+  private bubbleId = '';
+  private bubbleW = 0;
+  private bubbleH = 0;
   private k = 0;
-  /** Tamanho do fundo, em px CSS (constante na tela). */
+  /** Largura do nickname, em px CSS (constante na tela). */
   w = 0;
-  readonly h = 16;
 
   constructor(self: boolean) {
     this.text = new Text({
@@ -323,20 +335,33 @@ class NameLabel {
       style: { fontFamily: LABEL_FONT, fontSize: 11, fontWeight: '600', fill: self ? PAL.verdeLima : PAL.creme, letterSpacing: 0.2 },
     });
     this.text.anchor.set(0.5, 1);
-    this.root.addChild(this.bg, this.text);
+    this.bubbleText = new Text({
+      text: '',
+      style: { fontFamily: LABEL_FONT, fontSize: 12, fill: PAL.azulNoite, wordWrap: true, wordWrapWidth: BUBBLE_WRAP, breakWords: true, lineHeight: 15 },
+    });
+    this.bubbleText.anchor.set(0.5, 1);
+    this.bubble.addChild(this.bubbleBg, this.bubbleText);
+    this.bubble.visible = false;
+    this.root.addChild(this.bg, this.text, this.bubble);
   }
 
-  /** Devolve true se o texto foi refeito (para a estatística de recriação). */
+  /** Altura do bloco (nickname + balão), em px CSS. */
+  get h(): number { return this.name ? NAME_H + (this.bubble.visible ? BUBBLE_GAP + BUBBLE_TAIL + this.bubbleH : 0) : this.bubble.visible ? BUBBLE_TAIL + this.bubbleH : 0; }
+  /** Largura do bloco, em px CSS. */
+  get blockW(): number { return Math.max(this.name ? this.w : 0, this.bubble.visible ? this.bubbleW : 0); }
+
+  /** Devolve true se algum texto foi refeito (para a estatística de recriação). */
   update(name: string, x: number, y: number, k: number, lift = 0): boolean {
     let changed = false;
     if (name !== this.name) {
       this.name = name;
       this.text.text = name;
-      const w = (this.w = Math.ceil(this.text.width) + 10);
-      const h = this.h;
+      this.text.visible = this.bg.visible = !!name;
+      const w = (this.w = name ? Math.ceil(this.text.width) + 10 : 0);
       this.text.position.set(0, -3);
-      this.bg.clear().roundRect(-Math.ceil(w / 2), -h, w, h, 6).fill({ color: PAL.azulNoite, alpha: 0.72 })
-        .stroke({ color: PAL.creme, alpha: 0.14, width: 1 });
+      this.bg.clear();
+      if (name) this.bg.roundRect(-Math.ceil(w / 2), -NAME_H, w, NAME_H, 6).fill({ color: PAL.azulNoite, alpha: 0.72 }).stroke({ color: PAL.creme, alpha: 0.14, width: 1 });
+      this.layoutBubble();
       changed = true;
     }
     if (k !== this.k) { this.k = k; this.root.scale.set(1 / k); }
@@ -344,7 +369,38 @@ class NameLabel {
     return changed;
   }
 
+  /** Balão novo, o mesmo (só esmaece no fim) ou nenhum. Devolve true se o texto foi refeito. */
+  setBubble(b: { id: string; text: string; until: number } | null, now: number): boolean {
+    if (!b || now >= b.until) {
+      if (this.bubble.visible) { this.bubble.visible = false; this.bubbleId = ''; }
+      return false;
+    }
+    let changed = false;
+    if (b.id !== this.bubbleId) {
+      this.bubbleId = b.id;
+      this.bubbleText.text = b.text;
+      this.bubbleW = Math.ceil(this.bubbleText.width) + 16;
+      this.bubbleH = Math.ceil(this.bubbleText.height) + 10;
+      const w = this.bubbleW, h = this.bubbleH;
+      // caixa creme com ponta para baixo (apontando para o nickname/avatar)
+      this.bubbleBg.clear()
+        .roundRect(-Math.ceil(w / 2), -h, w, h, 9).fill({ color: PAL.creme, alpha: 0.96 })
+        .poly([-5, 0, 5, 0, 0, BUBBLE_TAIL]).fill({ color: PAL.creme, alpha: 0.96 });
+      this.bubbleText.position.set(0, -5);
+      this.bubble.visible = true;
+      this.layoutBubble();
+      changed = true;
+    }
+    this.bubble.alpha = Math.min(1, (b.until - now) / BUBBLE_FADE_MS);
+    return changed;
+  }
+
+  private layoutBubble(): void {
+    this.bubble.position.set(0, this.name ? -(NAME_H + BUBBLE_GAP + BUBBLE_TAIL) : -BUBBLE_TAIL);
+  }
+
   get label(): string { return this.name; }
+  get bubbleText_(): string { return this.bubble.visible ? this.bubbleText.text : ''; }
 }
 
 export class PixiRenderer implements WorldRenderer {
@@ -377,7 +433,7 @@ export class PixiRenderer implements WorldRenderer {
   private readonly labelLayer = new Container();
   private readonly labels = new Map<string, NameLabel>();
   /** Rótulos criados e textos refeitos desde o início (teste: nada se recria por quadro). */
-  readonly labelStats = { created: 0, retexts: 0, destroyed: 0 };
+  readonly labelStats = { created: 0, retexts: 0, destroyed: 0, bubbles: 0 };
   private avatarArt!: AvatarArt;
   private shadowTex!: Texture;
   private hover!: Sprite;
@@ -765,15 +821,17 @@ export class PixiRenderer implements WorldRenderer {
 
   /** Cria/remove rótulos conforme os nomes no mundo (sem nome ou fora do mundo → sem rótulo). */
   private updateLabels(world: World): void {
+    const now = performance.now();
+    const wants = (a: Avatar | undefined) => !!a && (!!a.name || (!!a.bubble && a.bubble.until > now));
     for (const a of world.avatars.values()) {
-      if (!a.name || this.labels.has(a.id)) continue;
+      if (!wants(a) || this.labels.has(a.id)) continue;
       const l = new NameLabel(a.id === this.playerId);
       this.labels.set(a.id, l);
       this.labelLayer.addChild(l.root);
       this.labelStats.created++;
     }
     for (const [id, l] of this.labels) {
-      if (world.avatars.get(id)?.name) continue;
+      if (wants(world.avatars.get(id))) continue;
       l.root.destroy({ children: true });
       this.labels.delete(id);
       this.labelStats.destroyed++;
@@ -787,6 +845,7 @@ export class PixiRenderer implements WorldRenderer {
    */
   private placeLabels(world: World): void {
     const k = this.cssScale;
+    const now = performance.now();
     const items: Array<{ l: NameLabel; a: Avatar; x: number; y: number; z: number }> = [];
     for (const [id, l] of this.labels) {
       const a = world.avatars.get(id)!;
@@ -797,9 +856,10 @@ export class PixiRenderer implements WorldRenderer {
     items.sort((p, q) => q.z - p.z);
     const placed: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
     for (const it of items) {
-      if (it.l.update(it.a.name!, it.x, it.y, k)) this.labelStats.retexts++;
-      // retângulo em px de mundo (o rótulo tem tamanho constante em px CSS)
-      const hw = it.l.w / 2 / k, hh = (it.l.h + 2) / k;
+      if (it.l.setBubble(it.a.bubble ?? null, now)) this.labelStats.bubbles++;
+      if (it.l.update(it.a.name ?? '', it.x, it.y, k)) this.labelStats.retexts++;
+      // retângulo em px de mundo (o bloco nickname + balão tem tamanho constante em px CSS)
+      const hw = it.l.blockW / 2 / k, hh = (it.l.h + 2) / k;
       let lift = 0;
       for (let tries = 0; tries < items.length; tries++) {
         const y1 = it.y + LABEL_Y - lift, y0 = y1 - hh;
@@ -807,7 +867,7 @@ export class PixiRenderer implements WorldRenderer {
         if (!hit) { placed.push({ x0: it.x - hw, x1: it.x + hw, y0, y1 }); break; }
         lift = it.y + LABEL_Y - hit.y0;
       }
-      if (lift) it.l.update(it.a.name!, it.x, it.y, k, lift);
+      if (lift) it.l.update(it.a.name ?? '', it.x, it.y, k, lift);
       it.l.root.zIndex = it.z;
     }
   }
@@ -820,6 +880,15 @@ export class PixiRenderer implements WorldRenderer {
       id, text: l.label, visible: l.root.visible && !l.root.destroyed,
       x: rect.left + this.worldRoot.position.x + l.root.x * k, y: rect.top + this.worldRoot.position.y + l.root.y * k,
       w: l.root.width * k, h: l.root.height * k, // tamanho na tela (px CSS): constante em qualquer zoom
+    }));
+  }
+
+  /** Balões visíveis agora, em coordenadas de cliente (E2E: o que está DESENHADO, não o que chegou). */
+  chatBubbles(): Array<{ id: string; text: string; x: number; y: number }> {
+    const rect = this.app.canvas.getBoundingClientRect();
+    const k = this.cssScale;
+    return [...this.labels].filter(([, l]) => l.bubbleText_ && !l.root.destroyed).map(([id, l]) => ({
+      id, text: l.bubbleText_, x: rect.left + this.worldRoot.position.x + l.root.x * k, y: rect.top + this.worldRoot.position.y + l.root.y * k,
     }));
   }
 

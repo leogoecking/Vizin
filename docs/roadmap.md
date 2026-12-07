@@ -174,6 +174,10 @@ flowchart TD
 
 ## P1.3 — Chat e presença
 
+> **Antecipação 2026-12-07 (decisão do proprietário, para testes sociais):**
+> - **P1.3a — Chat público** ([documento](p1.3a-chat-publico.md)): chat da sala, balões, histórico de sessão, texto puro, limites, modo lento, silenciamento local e filtro configurável (lista 👤 pendente). **Implementada, em revisão.**
+> - A antecipação não conclui etapas anteriores: a **P1.2b continua a planejar**, os critérios de saída da P1.2 continuam abertos, e o resto desta fase (presença, indicador de digitação, `usage_daily`, modos de orçamento, CSP) e a P1.4 (bloqueio, denúncia) continuam pendentes. Os critérios abaixo só fecham com a fase inteira.
+
 **Escopo:**
 - **Chat:** chat da sala, balões e histórico de sessão; texto puro; filtro de termos graves (S8, 👤); limites e modo lento.
 - **Presença:** indicador de digitação; presença global no D1.

@@ -278,6 +278,19 @@ Uso legítimo (ESTIMATIVA: 10% de contas novas por sessão, 2 salvamentos de apa
 | Movimento, chat e presença | — | 0 | 0 | Nada do jogo em tempo real grava no D1 |
 
 Pior caso somado das garantias globais (cadastro + aparência, ataque contínuo): 21.600 gravações/dia (22% da franquia), além das renovações de sessões legítimas (≤ 1 por sessão por dia). Os limites em memória custam zero em D1 e DO; o Turnstile é gratuito e só é chamado com suspeita (1 subrequisição por tentativa desafiada).
+
+#### Chat público (P1.3a): 25 simultâneos, movimento medido + aparência normal + chat
+
+| Cenário | Chat/min por jogador | Msgs/min por jogador | DO req. 12 h | DO req. 24 h | DO GB-s 24 h | D1 grav. extras | DO linhas extras | Máx. simultâneos 24 h (100%) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Sem chat (movimento medido + aparência normal) | 0 | 31,13 | 29% | 59% | 12% | 0 | 0 | 42 |
+| Conversa típica | 1,50 | 32,63 | 31% | 62% | 13% | 0 | 0 | 40 |
+| Conversa intensa | 3 | 34,13 | 32% | 64% | 14% | 0 | 0 | 38 |
+| Todos falando sem parar, com modo lento | 6 | 37,13 | 35% | 70% | 15% | 0 | 0 | 35 |
+| Teto do servidor (todos no limite, sem modo lento) | 20 | 51,13 | 47% | 95% | 20% | 0 | 0 | 26 |
+
+Um único cliente adulterado no teto do chat por 24 h: 1,4% das requisições de DO do dia. Mensagens recusadas (acima do balde) também chegam e contam como requisição recebida; o balde total (8/s) e o fechamento por suspeita (4008, > 30 recusas em 60 s) limitam esse custo como no movimento.
+Histórico e contexto de denúncia: até 20 linhas/2.400 unidades por conexão no anexo (≤ 16 KB) e, ao fechar, na mesma linha do marco de deduplicação (retenção de 72 h, expurgo preguiçoso na próxima gravação, sem alarme). Nenhum timer ou heartbeat novo: a sala continua elegível à hibernação.
 <!-- tabelas:fim -->
 
 ### Leitura dos resultados
@@ -335,6 +348,8 @@ Valores de partida, a revisar com as medições da P1.0 e da alpha.
 | Tamanho | 2 KB por mensagem; chat com até 200 caracteres | — |
 
 **Troca de aparência (P1.1, revisada antes do merge) — diverge do valor de partida, decisão do proprietário:** o servidor usa o *bucket* `look` de 0,25/s (15/min) com rajada 5 e o cliente oficial envia no máximo 0,2/s (12/min) com rajada 4, fundindo as trocas intermediárias (vence a última). Quatro gravações seguidas saem na hora, o que mantém o CA-11 (< 1 s) no uso real do editor; com 6/min e rajada 2, a terceira gravação seguida esperaria até 10 s. A 1ª versão do PR usava 1/s e 0,5/s, folga sem ganho para o CA-11 e que, na saturação, passava da franquia diária (tabela "Troca de aparência" na §3). Recusa por ficha (`rate_limited`) não trava o cliente: ele reenvia a mais nova com espera de 1, 2, 4 e 8 s e estaciona na 5ª falha seguida. Voltar a 6/min é trocar `LIMITS.look` e `LOOK_RATE`/`LOOK_BURST`; o teste do orçamento confere que o modelo usa os mesmos números do código.
+
+**Chat (P1.3a):** implementado com os valores da tabela: *bucket* `chat` (1 a cada 1,5 s, rajada 3) e `chatMin` (20/min, folga de 10), ambos dentro do `total`. Modo lento automático com mais de 30 mensagens/min na sala: 1 a cada 10 s por pessoa por ≥ 60 s, avaliado na chegada de cada mensagem (sem timer). O cliente oficial espelha os mesmos números (`CHAT_LIMITS`). Custo: tabela "Chat público (P1.3a)" na §3 — nenhuma gravação no D1 nem linha extra no SQLite por mensagem. **Revisão pré-merge:** as fichas do chat, a última aceita e as `q` aceitas vão na mesma linha do marco (coluna `guard`), e o chat guardado passa de uma conexão para a seguinte. Custo: 0 gravações por mensagem; a mesma leitura por `hello` (agora todas as linhas da identidade, poucas); **+1 linha** só no fechamento de uma conexão de outra página de quem tem chat guardado (no máximo 1 por conexão — irrelevante diante do teto de 100 mil linhas/dia). Nenhum timer, alarme ou heartbeat novo.
 
 **Lado do cliente (hardening P1.0, pós-staging):** o cliente oficial envia movimento a no máximo **2,5/s, rajada 5**, abaixo do *bucket* acima, com 1 ficha reservada para parar e reancorar. Intenções intermediárias são consolidadas (vale a mais recente). Isso não muda o modelo de consumo: a taxa de movimento só cai em relação a um cliente sem controle, e o jogo normal (perfis Calmo, Típico e Intenso; ~75 msg/min no teclado contínuo) nunca chega ao limite. Os limites do servidor continuam os mesmos.
 

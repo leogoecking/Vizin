@@ -17,6 +17,11 @@ bia ← {"t":"look","ep":"a70b1dd0","rs":4,"id":"ana","look":{"body":"urban","sk
 ana ← {"t":"ack","q":1}
 ana → {"t":"look","look":{"body":"urban","skin":"#D9A07A","hairColor":"#1E1612","expression":"happy","items":{"hair":{"id":"hair.short","colors":{}},"top":{"id":"top.hoodie","colors":{"primary":"#594237","secondary":"#252B35"}},"bottom":{"id":"bottom.jeans","colors":{}},"shoes":{"id":"shoes.sneakers","colors":{"primary":"#3A3F4B","secondary":"#252B35"}},"head":{"id":"head.cap","colors":{"primary":"#B6EF99","secondary":"#B6EF99"}}}},"q":1}
 ana ← {"t":"ack","q":1}
+ana → {"t":"chat","text":" oi‮ <i>gente</i> 👋 ","q":2}
+ana ← {"t":"chat","id":"a70b1dd0-1","from":"ana","name":"ana","text":"oi <i>gente</i> 👋","ts":10700,"q":2}
+bia ← {"t":"chat","id":"a70b1dd0-1","from":"ana","name":"ana","text":"oi <i>gente</i> 👋","ts":10700}
+ana → {"t":"chat","text":"repetida","q":2}
+ana ← {"t":"error","code":"duplicate","re":"chat","q":2}
 bia → {"t":"resync"}
 bia ← {"t":"snapshot","ep":"a70b1dd0","rs":4,"avatars":[{"id":"ana","name":"ana","look":{"body":"urban","skin":"#D9A07A","hairColor":"#1E1612","expression":"happy","items":{"hair":{"id":"hair.short","colors":{}},"top":{"id":"top.hoodie","colors":{"primary":"#594237","secondary":"#252B35"}},"bottom":{"id":"bottom.jeans","colors":{}},"shoes":{"id":"shoes.sneakers","colors":{"primary":"#3A3F4B","secondary":"#252B35"}},"head":{"id":"head.cap","colors":{"primary":"#B6EF99","secondary":"#B6EF99"}}}},"dir":"SE","m":{"k":"p","p":[1.5,8.5],"t0":10200,"path":[[2,8],[3,8],[4,8],[5,8]],"ts":10200}},{"id":"bia","name":"bia","look":{"body":"urban","skin":"#A86B4A","hairColor":"#3B2418","expression":"neutral","items":{"hair":{"id":"hair.short","colors":{}},"top":{"id":"top.hoodie","colors":{"primary":"#E88B80","secondary":"#F4E9D7"}},"bottom":{"id":"bottom.jeans","colors":{}},"shoes":{"id":"shoes.sneakers","colors":{"primary":"#F4E9D7","secondary":"#F2F2F2"}}}},"dir":"SE","m":{"k":"i","p":[1.5,8.5],"t0":10000}}]}
 ana ← {"t":"leave","ep":"a70b1dd0","rs":5,"id":"bia"}

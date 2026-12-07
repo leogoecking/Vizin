@@ -8,7 +8,8 @@
     "move.key": "{\"t\":\"move.key\",\"d\":2,\"p\":[3.5,8.5],\"c\":2000}",
     "move.key (lote v2)": "{\"t\":\"move.key\",\"d\":0,\"p\":[3.6,8.5],\"c\":2000,\"h\":[[200,3.5,8.5,2]]}",
     "probe": "{\"t\":\"probe\",\"q\":1}",
-    "look": "{\"t\":\"look\",\"look\":{\"body\":\"urban\",\"skin\":\"#D9A07A\",\"hairColor\":\"#1E1612\",\"expression\":\"happy\",\"items\":{\"hair\":{\"id\":\"hair.short\",\"colors\":{}},\"top\":{\"id\":\"top.hoodie\",\"colors\":{\"primary\":\"#594237\",\"secondary\":\"#252B35\"}},\"bottom\":{\"id\":\"bottom.jeans\",\"colors\":{}},\"shoes\":{\"id\":\"shoes.sneakers\",\"colors\":{\"primary\":\"#3A3F4B\",\"secondary\":\"#252B35\"}},\"head\":{\"id\":\"head.cap\",\"colors\":{\"primary\":\"#B6EF99\",\"secondary\":\"#B6EF99\"}}}},\"q\":2}"
+    "look": "{\"t\":\"look\",\"look\":{\"body\":\"urban\",\"skin\":\"#D9A07A\",\"hairColor\":\"#1E1612\",\"expression\":\"happy\",\"items\":{\"hair\":{\"id\":\"hair.short\",\"colors\":{}},\"top\":{\"id\":\"top.hoodie\",\"colors\":{\"primary\":\"#594237\",\"secondary\":\"#252B35\"}},\"bottom\":{\"id\":\"bottom.jeans\",\"colors\":{}},\"shoes\":{\"id\":\"shoes.sneakers\",\"colors\":{\"primary\":\"#3A3F4B\",\"secondary\":\"#252B35\"}},\"head\":{\"id\":\"head.cap\",\"colors\":{\"primary\":\"#B6EF99\",\"secondary\":\"#B6EF99\"}}}},\"q\":2}",
+    "chat": "{\"t\":\"chat\",\"text\":\"colaí na resenha 🎶 <b>texto puro</b>\",\"q\":3}"
   },
   "S→C": {
     "welcome": "{\"t\":\"welcome\",\"you\":\"ana\",\"ep\":\"0a1b2c3d\",\"rs\":4,\"now\":5000,\"lastQ\":null,\"room\":{\"id\":\"a-resenha\",\"version\":1},\"avatars\":[{\"id\":\"ana\",\"name\":\"ana\",\"look\":{\"body\":\"urban\",\"skin\":\"#D9A07A\",\"hairColor\":\"#1E1612\",\"expression\":\"happy\",\"items\":{\"hair\":{\"id\":\"hair.short\",\"colors\":{}},\"top\":{\"id\":\"top.hoodie\",\"colors\":{\"primary\":\"#594237\",\"secondary\":\"#252B35\"}},\"bottom\":{\"id\":\"bottom.jeans\",\"colors\":{}},\"shoes\":{\"id\":\"shoes.sneakers\",\"colors\":{\"primary\":\"#3A3F4B\",\"secondary\":\"#252B35\"}},\"head\":{\"id\":\"head.cap\",\"colors\":{\"primary\":\"#B6EF99\",\"secondary\":\"#B6EF99\"}}}},\"dir\":\"SE\",\"m\":{\"k\":\"k\",\"p\":[3.5,8.5],\"t0\":1000,\"d\":2}}],\"cap\":25}",
@@ -22,6 +23,10 @@
     "look": "{\"t\":\"look\",\"ep\":\"0a1b2c3d\",\"rs\":9,\"id\":\"ana\",\"look\":{\"body\":\"urban\",\"skin\":\"#D9A07A\",\"hairColor\":\"#1E1612\",\"expression\":\"happy\",\"items\":{\"hair\":{\"id\":\"hair.short\",\"colors\":{}},\"top\":{\"id\":\"top.hoodie\",\"colors\":{\"primary\":\"#594237\",\"secondary\":\"#252B35\"}},\"bottom\":{\"id\":\"bottom.jeans\",\"colors\":{}},\"shoes\":{\"id\":\"shoes.sneakers\",\"colors\":{\"primary\":\"#3A3F4B\",\"secondary\":\"#252B35\"}},\"head\":{\"id\":\"head.cap\",\"colors\":{\"primary\":\"#B6EF99\",\"secondary\":\"#B6EF99\"}}}}}",
     "ack": "{\"t\":\"ack\",\"q\":2}",
     "error": "{\"t\":\"error\",\"code\":\"rate_limited\",\"re\":\"look\"}",
-    "notice": "{\"t\":\"notice\",\"code\":\"budget\"}"
+    "notice": "{\"t\":\"notice\",\"code\":\"budget\"}",
+    "notice (modo lento)": "{\"t\":\"notice\",\"code\":\"slow_mode\",\"until\":70000}",
+    "error (modo lento)": "{\"t\":\"error\",\"code\":\"slow_mode\",\"re\":\"chat\",\"q\":4,\"wait\":6500}",
+    "chat": "{\"t\":\"chat\",\"id\":\"0a1b2c3d-1\",\"from\":\"ana\",\"name\":\"Ana.Teste\",\"text\":\"colaí na resenha 🎶 <b>texto puro</b>\",\"ts\":6000}",
+    "chat (eco ao autor)": "{\"t\":\"chat\",\"id\":\"0a1b2c3d-1\",\"from\":\"ana\",\"name\":\"Ana.Teste\",\"text\":\"colaí na resenha 🎶 <b>texto puro</b>\",\"ts\":6000,\"q\":3}"
   }
 }
