@@ -1,0 +1,143 @@
+{
+  "kind": "LOCAL (wrangler dev/workerd + D1 local + 2 Chromium headless via agent-browser; mesma máquina)",
+  "startedAt": "2026-12-07T04:09:11.065Z",
+  "keyboard": {
+    "focusedByEnter": true,
+    "typed": "wasd dddd oi Bia 👋🏽",
+    "posBefore": {
+      "x": 7.5,
+      "y": 6.5
+    },
+    "posAfterTyping": {
+      "x": 7.5,
+      "y": 6.5
+    },
+    "counter": "18/200"
+  },
+  "bubbles": {
+    "onBia": [
+      {
+        "id": "net:u_zqpjk4lrqumnqfjusbpjco3gya",
+        "text": "wasd dddd oi Bia 👋🏽",
+        "x": 624,
+        "y": 437
+      }
+    ],
+    "onAna": [
+      {
+        "id": "player",
+        "text": "wasd dddd oi Bia 👋🏽",
+        "x": 624,
+        "y": 437
+      }
+    ],
+    "blockHeightWithBubble": 51,
+    "blockHeightBia": 17
+  },
+  "hostile": {
+    "historyAna": [
+      {
+        "name": "Bia_Noite",
+        "text": "<img src=x onerror=\"window.__pwn=1\">",
+        "cls": "vz-chat-msg"
+      },
+      {
+        "name": "Bia_Noite",
+        "text": "<script>window.__pwn=2</script> **negrito** https://exemplo.com",
+        "cls": "vz-chat-msg"
+      }
+    ],
+    "dom": {
+      "imgs": 0,
+      "scripts": 0,
+      "links": 0,
+      "pwn": null
+    },
+    "bubbleOnAna": {
+      "id": "net:u_uh64zvdozcktmtsdwsisrnmkkm",
+      "text": "<script>window.__pwn=2</script> **negrito** https://exemplo.com",
+      "x": 368,
+      "y": 373
+    }
+  },
+  "escape": {
+    "blurThenClose": true,
+    "moveAfterBlur": {
+      "from": {
+        "x": 7.5,
+        "y": 6.5
+      },
+      "to": {
+        "x": 9.736,
+        "y": 4.757
+      }
+    }
+  },
+  "mute": {
+    "history": [
+      "<img src=x onerror=\"window.__pwn=1\">",
+      "<script>window.__pwn=2</script> **negrito** https://exemplo.com"
+    ],
+    "bubbleOfAna": [],
+    "mutedRow": "Silenciados nesta sessão: Ana.Teste ✕",
+    "afterUnmute": [
+      "wasd dddd oi Bia 👋🏽",
+      "<img src=x onerror=\"window.__pwn=1\">",
+      "<script>window.__pwn=2</script> **negrito** https://exemplo.com",
+      "mensagem para quem não silenciou"
+    ]
+  },
+  "limits": {
+    "burstNote": "Calma aí — dá para mandar de novo em 2 s.",
+    "burstArrived": 3,
+    "serverFlood": {
+      "sent": 10,
+      "arrived": 3,
+      "anaStillOnline": true
+    },
+    "counter201": {
+      "count": "201/200",
+      "over": "1"
+    },
+    "tooLongNote": "Mensagem longa demais (até 200 caracteres).",
+    "tooLongArrived": 0
+  },
+  "emoji": {
+    "sent": "👨‍👩‍👧 🇧🇷 🏳️‍🌈 🏴󠁧󠁢󠁳󠁣󠁴󠁿 ✨",
+    "bia": {
+      "name": "Ana.Teste",
+      "text": "👨‍👩‍👧 🇧🇷 🏳️‍🌈 🏴󠁧󠁢󠁳󠁣󠁴󠁿 ✨",
+      "cls": "vz-chat-msg"
+    },
+    "graphemes": 9
+  },
+  "reconnect": {
+    "arrivedOnBia": 1,
+    "stateOnAna": "sent",
+    "welcomes": 2
+  },
+  "responsive": {
+    "chat": {
+      "x": 8,
+      "y": 792,
+      "width": 374,
+      "height": 44,
+      "top": 792,
+      "right": 382,
+      "bottom": 836,
+      "left": 8
+    },
+    "me": {
+      "x": 210.734375,
+      "y": 710,
+      "width": 171.265625,
+      "height": 70,
+      "top": 710,
+      "right": 382,
+      "bottom": 780,
+      "left": 210.734375
+    }
+  },
+  "ok": true,
+  "finishedAt": "2026-12-07T04:10:28.234Z"
+}

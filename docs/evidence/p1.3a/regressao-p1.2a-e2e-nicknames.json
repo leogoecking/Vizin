@@ -1,0 +1,147 @@
+{
+  "kind": "LOCAL (wrangler dev/workerd + D1 local + 2 Chromium headless via agent-browser; mesma máquina)",
+  "startedAt": "2026-12-07T04:07:44.527Z",
+  "entry": {
+    "ana": [
+      {
+        "id": "player",
+        "text": "Ana.Teste",
+        "overHead": true,
+        "w": 65,
+        "h": 17
+      },
+      {
+        "id": "net:u_kg4ktera6lwkewp7wfxp77mydq",
+        "text": "Bia_Noite",
+        "overHead": true,
+        "w": 64,
+        "h": 17
+      }
+    ],
+    "bia": [
+      {
+        "id": "player",
+        "text": "Bia_Noite",
+        "overHead": true,
+        "w": 64,
+        "h": 17
+      },
+      {
+        "id": "net:u_g6uw6fhcb73fn6seikq4w4xmte",
+        "text": "Ana.Teste",
+        "overHead": true,
+        "w": 65,
+        "h": 17
+      }
+    ],
+    "sameSpotBothReadable": true
+  },
+  "movement": {
+    "moved": 264,
+    "samples": [
+      {
+        "dx": 0,
+        "above": 60
+      },
+      {
+        "dx": 0.4,
+        "above": 60
+      },
+      {
+        "dx": -0.2,
+        "above": 60
+      },
+      {
+        "dx": -0.3,
+        "above": 60
+      },
+      {
+        "dx": 0.3,
+        "above": 60
+      },
+      {
+        "dx": -0.5,
+        "above": 60
+      },
+      {
+        "dx": 0.1,
+        "above": 60
+      },
+      {
+        "dx": 0.4,
+        "above": 60
+      },
+      {
+        "dx": 0,
+        "above": 60
+      },
+      {
+        "dx": 0,
+        "above": 60
+      },
+      {
+        "dx": 0,
+        "above": 60
+      },
+      {
+        "dx": 0,
+        "above": 60
+      }
+    ],
+    "statsBefore": {
+      "created": 2,
+      "retexts": 2,
+      "destroyed": 0,
+      "bubbles": 0
+    },
+    "statsAfter": {
+      "created": 2,
+      "retexts": 2,
+      "destroyed": 0,
+      "bubbles": 0
+    }
+  },
+  "zoom": [
+    {
+      "text": "Bia_Noite",
+      "h": [
+        17,
+        17
+      ],
+      "overHead": true
+    },
+    {
+      "text": "Ana.Teste",
+      "h": [
+        17,
+        17
+      ],
+      "overHead": true
+    }
+  ],
+  "reconnect": {
+    "ana": [
+      "Ana.Teste",
+      "Bia_Noite"
+    ],
+    "bia": [
+      "Ana.Teste",
+      "Bia_Noite"
+    ],
+    "anaOverHead": true
+  },
+  "disconnect": {
+    "bia": [
+      "Bia_Noite"
+    ],
+    "statsBia": {
+      "created": 4,
+      "retexts": 4,
+      "destroyed": 3,
+      "bubbles": 0
+    },
+    "avatarGone": true
+  },
+  "ok": true,
+  "finishedAt": "2026-12-07T04:08:17.254Z"
+}

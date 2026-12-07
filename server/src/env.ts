@@ -19,6 +19,12 @@ export interface Env {
   DEV_PROBES?: string;
   /** Capacidade da sala: padrão 25 (PRD, MVP); aceito até 30 (PRD, máximo por instância). Usado no ensaio de 30 bots. */
   ROOM_CAPACITY?: string;
+  /**
+   * P1.3a: termos graves do filtro do chat (vírgula ou quebra de linha; formato em
+   * server/src/room/chat-filter.ts). Ausente = sem filtro: a lista depende da aprovação do
+   * proprietário. Recomendado como *secret* (`wrangler secret put CHAT_FILTER_TERMS`).
+   */
+  CHAT_FILTER_TERMS?: string;
   // ---- P1.2a: identidade (ADR-0010) ----
   /** "session" = admissão pela sessão (cookie __Host-vz_session) e API /api/session; qualquer outro valor = token manual da P1.0. */
   AUTH_MODE?: string;

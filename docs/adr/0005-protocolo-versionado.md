@@ -1,6 +1,6 @@
 # ADR-0005 — Protocolo multiplayer versionado: JSON, *snapshot* + eventos, época da sala
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 · **Revisão 1.2:** 2026-12-06 · **Revisão 1.3:** 2026-12-06 · **Fase:** P0.5
+**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 · **Revisão 1.2:** 2026-12-06 · **Revisão 1.3:** 2026-12-06 · **Revisão 1.4:** 2026-12-07 · **Fase:** P0.5
 
 > **Revisão 1.1** ([registro](../p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura)):
 > - **Idempotência:** os *nonces* guardados só no anexo da conexão não deduplicavam após reconexão. Passam a valer **sessão do cliente + sequência**, com um marco persistido ao fechar a conexão e garantias de reenvio explícitas.
@@ -19,6 +19,12 @@
 > - Cliente v2 anterior à P1.1 não conhece o evento `look`: o validador o recusa, o `rs` fica com buraco e o cliente se recupera pelo *resync* (já previsto). Nenhum cliente antigo trava.
 > - **Marco:** além de `lastQ`, o registro do marco (`marks`, SQLite do DO) passa a guardar o **ponto de retomada** (posição e crédito) na mesma linha, sem gravação extra. Antes, esse ponto ficava só na memória do objeto e se perdia se ele hibernasse durante a queda: o avatar voltava ao *spawn* (achado no E2E da P1.1, CA-09). A retomada continua limitada a 60 s e à mesma página (`cs`). **O ponto é de uso único:** toda entrada admitida (`hello`) apaga os pontos guardados daquela identidade, em memória e no SQLite (`UPDATE … WHERE back IS NOT NULL`: grava só se houver ponto). E o ponto só vale se for recente e não futuro, se estiver num tile caminhável e se tiver crédito entre 0 e o teto. Sem isso, um ponto de outra página ou anterior a um deploy sem *hook* voltaria depois de a pessoa ter andado para longe, um teleporte fora do orçamento de deslocamento.
 > - Contrato verificado por *golden files* (`tests/protocol/`): uma mensagem canônica de cada tipo, inválidas com o código de erro e a transcrição de uma sessão real.
+>
+> **Revisão 1.4** (2026-12-07, P1.3a, [registro](../p1.3a-chat-publico.md)) — **aditiva dentro do v2, `PROTO` continua 2:**
+> - `chat` implementado como na tabela: C→S `{t:'chat', text, q}` (só essas chaves; `text` ≤ 600 unidades UTF-16 no fio, ≤ 200 grafemas depois da limpeza). S→C efêmera `{t:'chat', id, from, name, text, ts, q?}`: **`name` é novo** (o nickname do anexo, para o cliente não depender da lista de presença ao desenhar), `id` = `<época>-<contador base 36>`, `ts` do relógio da sala, `q` só no eco ao autor. O validador recusa `from`/`name`/`ts`/`id` vindos do cliente.
+> - `error` ganha `wait?` (ms, inteiro, modo lento) e `notice` ganha `until?` (fim do modo lento, relógio da sala). Códigos novos de `error` com `re:'chat'`: `chat_empty`, `chat_too_long`, `chat_invalid`, `chat_blocked`, `slow_mode`; `duplicate` quando `q ≤ lastQ` (o cliente trata como confirmado).
+> - Garantias como na tabela de reenvio: com marco, exatamente uma vez (reenvio com a mesma `q`); `lastQ = null`, no máximo uma vez ("não enviada", reenvio manual com `q` nova).
+> - Cliente v2 anterior à P1.3a não conhece `chat`: recusa o evento sem `rs`, sem *resync* nem travamento (efêmera).
 
 ## Decisão
 
@@ -137,7 +143,7 @@ São três mecanismos com finalidades distintas:
 | S→C | `move` | Estado | `ep, rs, id, from, path[] \| {p, d}, t0, ts?, a?, h?` | `a`, `h` (v2): início antes do envio e trechos intermediários do lote |
 | S→C | `move.reject` | Direcionada | `p, d, cut?` | `cut: true` = corte por crédito (não é suspeita) |
 | C→S | `chat` | — | `text, q` | ≤ 200 caracteres |
-| S→C | `chat` | Efêmera | `id, from, text, ts, q?` | `q` só no eco para o autor. Sempre texto puro no cliente |
+| S→C | `chat` | Efêmera | `id, from, name, text, ts, q?` | `q` só no eco para o autor. Sempre texto puro no cliente |
 | C→S/S→C | `emote` | — / Efêmera | `id` / `id, from, emote` | Lista fechada; sem `q` |
 | C→S | `sit`, `stand`, `interact` | — | `seat \| id, q` | |
 | S→C | `sit`, `stand`, `interact` | Estado | `ep, rs, who, seat \| id` | O primeiro a chegar ao assento vence |

@@ -36,6 +36,11 @@ export interface Avatar {
   remote?: boolean;
   /** Nickname exibido acima da cabeça (multiplayer); já passado por `displayName`. Sem nome, sem rótulo. */
   name?: string;
+  /**
+   * P1.3a: balão de chat acima do nickname. `until` no relógio de `performance.now()` (ms); o
+   * renderizador não desenha depois disso. `id` muda a cada mensagem (o texto só é refeito então).
+   */
+  bubble?: { id: string; text: string; until: number };
 }
 
 export const AVATAR_RADIUS = 0.25; // meia largura da caixa de colisão, em tiles

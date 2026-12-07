@@ -1,8 +1,10 @@
 # ADR-0007 — Camadas de persistência: D1, SQLite do DO, anexo do WebSocket e memória
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 (marco de idempotência, custos por conexão e índices) · **Revisão 1.2:** 2026-12-06 (P1.2a: primeiras tabelas do D1) · **Fase:** P0.5
+**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 (marco de idempotência, custos por conexão e índices) · **Revisão 1.2:** 2026-12-06 (P1.2a: primeiras tabelas do D1) · **Revisão 1.3:** 2026-12-07 (P1.3a: chat) · **Fase:** P0.5
 
 > **P1.2a:** a migration `server/migrations/0001_identidade.sql` criou `users`, `identities`, `sessions` e `looks`, além de `counters` (cotas por janela conferidas na mesma transação: cadastros por dia e por rede/hora, com a rede em HMAC, e salvamentos de aparência por dia) e `flags` (interruptores sem deploy). A aparência vai ao D1 só quando a pessoa salva no editor; nada do tempo real grava no D1. O custo real por operação está no [orçamento](../infrastructure-budget.md), seção Identidade (P1.2a).
+>
+> **P1.3a ([registro](../p1.3a-chat-publico.md)):** o chat recente do próprio usuário fica no anexo com teto de **20 mensagens / 2.400 unidades UTF-16** (não ~40: com emojis compostos, 40 × 200 grafemas poderia passar dos 16 KB). Ao fechar a conexão, vai na coluna `chat` da **mesma linha** do marco em `marks` (sem gravação extra). A retenção de 72 h é aplicada **sem alarme**: cada gravação de marco apaga antes os marcos vencidos (5 min sem chat, 72 h com chat). Uma sala sem novas conexões guarda as linhas antigas até a próxima gravação — aceito, porque a sala é a única leitora e o custo é zero. Nada vai ao D1 por mensagem. `recentChat()` reúne anexos + SQLite (15 min, até 50) para o contexto de denúncia da P1.4.
 
 ## Decisão
 

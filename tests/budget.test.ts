@@ -3,7 +3,7 @@
 // arquitetura precisam continuar valendo se alguém mudar uma premissa.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { alwaysOnGbSeconds, ASSUMPTIONS, estimate, FREE, IDENTITY, identityUsage, lookupCeilingReads, LOOK_LIMITS, lookScenarios, NOT_MODELED, PROFILES, report, shares, withLook } from '../tools/budget/model';
+import { alwaysOnGbSeconds, ASSUMPTIONS, CHAT, estimate, FREE, IDENTITY, identityUsage, lookupCeilingReads, LOOK_LIMITS, lookScenarios, NOT_MODELED, PROFILES, report, shares, withChat, withLook } from '../tools/budget/model';
 import { RULES } from '../server/src/auth/guard';
 import { DEFAULT_DAILY_CAP, DEFAULT_LOOK_ACCOUNT_DAILY, DEFAULT_LOOK_GLOBAL_DAILY, DEFAULT_NET_HOURLY_CAP } from '../server/src/auth/api';
 import { LIMITS } from '../server/src/room/core';
@@ -110,5 +110,25 @@ describe('orçamento de infraestrutura', () => {
     const worst = IDENTITY.dailyCap * IDENTITY.signupWrites + IDENTITY.lookGlobalDaily * IDENTITY.lookWrites;
     expect(worst / FREE.d1RowsWritten).toBeLessThan(0.25);
     expect(lookupCeilingReads() / FREE.d1RowsRead).toBeLessThan(0.1);
+  });
+
+  it('chat (P1.3a): os tetos do modelo são os do código; nada grava no D1 nem cria linha no SQLite por mensagem', async () => {
+    const { CHAT_LIMITS, CHAT_SLOW } = await import('../src/net/chat-text');
+    expect(CHAT.serverPerMin).toBeCloseTo(CHAT_LIMITS.minRate * 60, 6);
+    expect(CHAT.slowPerMin).toBeCloseTo(60_000 / CHAT_SLOW.gapMs, 6);
+    expect(CHAT.slowTrigger).toBe(CHAT_SLOW.trigger);
+    expect(CHAT.d1RowsPerMsg + CHAT.doRowsPerMsg).toBe(0);
+    const base = withChat(25, 24, 0);
+    const peak = withChat(25, 24, CHAT.serverPerMin);
+    expect(peak.d1RowsWritten).toBe(base.d1RowsWritten);
+    expect(peak.doRowsWritten).toBe(base.doRowsWritten);
+  });
+
+  it('chat (P1.3a): 25 jogadores por 24 h com movimento + aparência + chat intenso cabem na franquia; até o teto do servidor cabe', () => {
+    const intense = shares(withChat(25, 24, 3));
+    expect(Math.max(...Object.values(intense))).toBeLessThan(1);
+    const cap = shares(withChat(25, 24, CHAT.serverPerMin));
+    expect(Math.max(...Object.values(cap))).toBeLessThan(1);
+    expect(intense['D1 linhas grav.']).toBe(shares(withChat(25, 24, 0))['D1 linhas grav.']);
   });
 });

@@ -1,6 +1,6 @@
 // Adaptador em memória do RoomCore (testes e simulação). Imita o runtime: conexões com anexo,
 // close assíncrono que notifica a sala, marcos em "SQLite" (Map) e relógio injetado.
-import type { Attachment, Conn, Host, ResumePoint, RoomCore } from './core';
+import { CHAT_RETENTION_MS, type Attachment, type ChatRecord, type Conn, type Host, type ResumePoint, type RoomCore } from './core';
 import { createRoom, lookTools } from './factory';
 
 export class MemoryConn implements Conn {
@@ -27,31 +27,38 @@ export class MemoryConn implements Conn {
 
 export class MemoryRoom {
   conns: MemoryConn[] = [];
-  marks = new Map<string, { lastQ: number; at: number; back: ResumePoint | null }>();
+  marks = new Map<string, { lastQ: number; at: number; back: ResumePoint | null; chat: ChatRecord | null }>();
   core: RoomCore;
   /** Linhas "gravadas" ao invalidar pontos de retomada (medição de custo). */
   backClears = 0;
   /** Maior anexo visto (bytes JSON), para a medição. */
   maxAttachment = 0;
-  constructor(public now: () => number, opts: { probes?: boolean; capacity?: number; seed?: number } = {}) {
+  /** Linhas de log emitidas pela sala (teste: nenhum texto de chat vaza para a observabilidade). */
+  logs: string[] = [];
+  constructor(public now: () => number, opts: { probes?: boolean; capacity?: number; seed?: number; chatTerms?: string } = {}) {
     let r = opts.seed ?? 1;
     this.core = this.build(opts, () => ((r = (r * 1103515245 + 12345) % 2 ** 31) / 2 ** 31));
   }
-  private opts: { probes?: boolean; capacity?: number } = {};
+  private opts: { probes?: boolean; capacity?: number; chatTerms?: string } = {};
   private rand: () => number = Math.random;
-  private build(opts: { probes?: boolean; capacity?: number }, rand: () => number): RoomCore {
+  private build(opts: { probes?: boolean; capacity?: number; chatTerms?: string }, rand: () => number): RoomCore {
     this.opts = opts;
     this.rand = rand;
     const host: Host = {
       now: () => this.now(),
       conns: () => this.conns.filter((c) => !c.closed),
       random: () => this.rand(),
-      saveMark: (user, cs, lastQ, at, back) => this.marks.set(`${user}|${cs}`, { lastQ, at, back: back ? structuredClone(back) : null }),
+      saveMark: (user, cs, lastQ, at, back, chat) => {
+        for (const [k, m] of this.marks) if (m.at < at - CHAT_RETENTION_MS || (!m.chat && m.at < at - 5 * 60_000)) this.marks.delete(k);
+        this.marks.set(`${user}|${cs}`, { lastQ, at, back: back ? structuredClone(back) : null, chat: chat ? structuredClone(chat) : null });
+      },
+      loadChat: (since) => [...this.marks].filter(([, m]) => m.chat && m.at >= since).map(([k, m]) => ({ user: k.split('|')[0], ...m.chat! })),
       clearBacks: (user) => { for (const [k, m] of this.marks) if (k.startsWith(`${user}|`) && m.back) { m.back = null; this.backClears++; } },
       loadMark: (user, cs, since) => { const m = this.marks.get(`${user}|${cs}`); return m && m.at >= since ? { lastQ: m.lastQ, back: m.back } : null; },
       ...lookTools(),
+      log: (event, data) => { this.logs.push(JSON.stringify({ event, ...data })); },
     };
-    return createRoom(host, { probes: opts.probes ?? true, capacity: opts.capacity });
+    return createRoom(host, { probes: opts.probes ?? true, capacity: opts.capacity, chatTerms: opts.chatTerms });
   }
 
   /** Simula hibernação/despejo: perde a memória, reconstrói a partir dos anexos (nova época). */

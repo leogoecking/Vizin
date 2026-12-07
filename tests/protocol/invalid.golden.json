@@ -10,6 +10,12 @@
   "look não objeto": "bad_fields",
   "look gigante": "bad_fields",
   "probe q 0": "bad_fields",
+  "chat sem q": "bad_fields",
+  "chat com autor falsificado": "bad_fields",
+  "chat com nickname falsificado": "bad_fields",
+  "chat com horário do cliente": "bad_fields",
+  "chat não texto": "bad_fields",
+  "chat longo demais no fio": "bad_fields",
   "grande demais (> 2 KB)": "too_large",
   "JSON quebrado": "bad_json"
 }

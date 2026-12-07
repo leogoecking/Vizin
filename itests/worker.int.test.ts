@@ -244,6 +244,37 @@ describe('RoomDO real: protocolo e persistência', () => {
     c2.ws.close();
   });
 
+  it('chat (P1.3a) no DO real: identidade da sala, eco com q, marco com chat no SQLite sobrevive à desconexão; conteúdo fora dos logs', async () => {
+    const a = raw(tok('gil'));
+    const b = raw(tok('hana'));
+    await until(() => a.open && b.open);
+    a.ws.send(helloMsg('chat-cs-gil-0001'));
+    b.ws.send(helloMsg('chat-cs-hana-001'));
+    await until(() => [a, b].every((c) => c.msgs.some((m) => typeof m !== 'string' && m.t === 'welcome')));
+    const secret = 'segredo-do-chat-itest 🎶 <b>x</b>';
+    a.ws.send(encode({ t: 'chat', text: secret, q: 3 }));
+    a.ws.send(encode({ t: 'chat', text: secret, q: 3 })); // duplicada
+    const chatOf = (c: typeof a) => c.msgs.filter((m): m is Extract<ServerMsg, { t: 'chat' }> => typeof m !== 'string' && m.t === 'chat');
+    await until(() => chatOf(b).length === 1 && chatOf(a).length === 1, 3000, 'chat difundido');
+    expect(chatOf(b)[0]).toMatchObject({ from: 'gil', text: secret });
+    expect(chatOf(b)[0].q).toBeUndefined();
+    expect(chatOf(a)[0].q).toBe(3);
+    await until(() => a.msgs.some((m) => typeof m !== 'string' && m.t === 'error' && m.code === 'duplicate'), 3000, 'duplicate');
+    await sleep(300);
+    expect(chatOf(b)).toHaveLength(1);
+    a.ws.close(1000);
+    await until(() => a.close !== null);
+    await sleep(300);
+    const a2 = raw(tok('gil'));
+    await until(() => a2.open);
+    a2.ws.send(helloMsg('chat-cs-gil-0001'));
+    await until(() => a2.msgs.some((m) => typeof m !== 'string' && m.t === 'welcome'));
+    const w = a2.msgs.find((m) => typeof m !== 'string' && m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
+    expect(w.lastQ).toBe(3); // a linha do marco (com a coluna chat) foi gravada e lida no SQLite real
+    a2.ws.close(); b.ws.close();
+    expect(srv.log.join('\n')).not.toContain('segredo-do-chat-itest');
+  });
+
   it('o segredo nunca aparece nos logs do wrangler', () => {
     expect(srv.log.join('\n')).not.toContain(srv.secret);
   });

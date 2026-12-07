@@ -4,6 +4,7 @@
 import type { Vec2 } from '../core/iso';
 import type { Motion } from '../core/motion';
 import { q3 } from '../core/motion';
+import { CHAT_WIRE_MAX } from './chat-text';
 
 /**
  * v2 (revisão da movimentação): `move.key`/`move.to` podem trazer `a` (a entrada aconteceu `a` ms
@@ -79,7 +80,13 @@ export type ClientMsg =
    * P1.1: aparência nova (saneada no servidor com `sanitizeLook`). `q` = idempotência por `cs`
    * (ADR-0005): `q ≤ lastQ` é duplicada e só é confirmada de novo, sem efeito.
    */
-  | { t: 'look'; look: unknown; q: number };
+  | { t: 'look'; look: unknown; q: number }
+  /**
+   * P1.3a: chat público da sala (efêmero, ADR-0005 rev. 1.4). Só o texto vem do cliente: autor,
+   * nickname e horário são do servidor. `q` = idempotência por `cs` (não idempotente: exatamente
+   * uma vez com o marco, no máximo uma vez sem ele).
+   */
+  | { t: 'chat'; text: string; q: number };
 
 /**
  * Entrada anterior ainda não enviada (v2), da mais antiga para a mais nova: [há quantos ms antes
@@ -104,8 +111,15 @@ export type ServerMsg =
   /** P1.1: aparência de um avatar mudou (estado, sequenciado; já saneada). */
   | { t: 'look'; ep: string; rs: number; id: string; look: unknown }
   | { t: 'ack'; q: number }
-  | { t: 'error'; code: string; q?: number; /** tipo da mensagem que causou o erro */ re?: string }
-  | { t: 'notice'; code: string; text?: string };
+  /** `wait` (P1.3a): espera mínima em ms antes de tentar de novo (modo lento). */
+  | { t: 'error'; code: string; q?: number; /** tipo da mensagem que causou o erro */ re?: string; wait?: number }
+  /** `until` (P1.3a): até quando o aviso vale, no relógio do servidor (ex.: modo lento). */
+  | { t: 'notice'; code: string; text?: string; until?: number }
+  /**
+   * P1.3a: mensagem de chat (efêmera: sem `ep`/`rs`, sem reenvio). `id` único do evento
+   * (deduplicação visual); `from`/`name`/`ts` definidos pelo servidor; `q` só no eco para o autor.
+   */
+  | { t: 'chat'; id: string; from: string; name: string; text: string; ts: number; q?: number };
 
 export type StateMsg = Extract<ServerMsg, { t: 'join' | 'leave' | 'move' | 'look' }>;
 export const isStateMsg = (m: ServerMsg): m is StateMsg => m.t === 'join' || m.t === 'leave' || m.t === 'move' || m.t === 'look';
@@ -201,6 +215,10 @@ export function parseClient(text: string): Parsed<ClientMsg> {
     case 'look':
       if (!onlyKeys(o, ['t', 'look', 'q']) || !int(o.q, 1, 2 ** 31) || !lookFits(o.look)) return bad();
       return { ok: true, msg: o as ClientMsg };
+    case 'chat':
+      // forma só; limpeza, tamanho visível e conteúdo vazio são decididos pela sala (cleanChatText)
+      if (!onlyKeys(o, ['t', 'text', 'q']) || !int(o.q, 1, 2 ** 31) || typeof o.text !== 'string' || o.text.length > CHAT_WIRE_MAX) return bad();
+      return { ok: true, msg: o as ClientMsg };
     default:
       return bad('unknown_type');
   }
@@ -234,8 +252,9 @@ export function parseServer(text: string): Parsed<ServerMsg> {
     case 'move.reject': return ok(motionOk(o.m) && DIRS.has(o.dir as string) && typeof o.cut === 'boolean');
     case 'look': return ok(seq() && str(o.id, 64) && isObj(o.look) && JSON.stringify(o.look).length <= MAX_LOOK_JSON);
     case 'ack': return ok(int(o.q, 0, 2 ** 31));
-    case 'error': return ok(str(o.code, 40));
-    case 'notice': return ok(str(o.code, 40));
+    case 'error': return ok(str(o.code, 40) && (o.q === undefined || int(o.q, 0, 2 ** 31)) && (o.wait === undefined || int(o.wait, 0, 864e5)));
+    case 'notice': return ok(str(o.code, 40) && (o.until === undefined || fin(o.until, 0, 1e14)));
+    case 'chat': return ok(str(o.id, 40) && str(o.from, 64) && str(o.name, 40) && typeof o.text === 'string' && o.text.length <= CHAT_WIRE_MAX && fin(o.ts, 0, 1e14) && (o.q === undefined || int(o.q, 1, 2 ** 31)));
     default: return { ok: false, error: 'unknown_type' };
   }
 }

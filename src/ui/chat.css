@@ -1,0 +1,89 @@
+/* Chat público (P1.3a): discreto, canto inferior esquerdo; Night Urban Cozy (azul-noite, creme, lima). */
+.vz-chat {
+  position: fixed; left: 16px; bottom: 16px; z-index: 12;
+  width: min(380px, calc(100vw - 32px - 220px));
+  min-width: 260px;
+  display: flex; flex-direction: column; gap: 6px;
+  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  color: #f4e9d7;
+  pointer-events: none; /* só os blocos visíveis recebem clique: o mundo continua clicável em volta */
+}
+.vz-chat > * { pointer-events: auto; }
+
+.vz-chat-logwrap {
+  background: rgb(17 24 39 / 0.84); backdrop-filter: blur(6px);
+  border: 1px solid rgb(244 233 215 / 0.1); border-radius: 14px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+  overflow: hidden;
+}
+.vz-chat-logwrap[hidden] { display: none; }
+.vz-chat-log {
+  list-style: none; margin: 0; padding: 8px 10px;
+  max-height: min(260px, 38vh); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgb(244 233 215 / 0.2) transparent;
+}
+.vz-chat-msg { position: relative; padding: 3px 0; overflow-wrap: anywhere; word-break: break-word; }
+.vz-chat-time { color: rgb(244 233 215 / 0.4); font-size: 11px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.vz-chat-name { color: #76ced4; font-weight: 600; margin-right: 6px; }
+.vz-chat-msg.self .vz-chat-name { color: #b6ef99; }
+.vz-chat-text { white-space: pre-wrap; }
+.vz-chat-msg.sending { opacity: 0.65; }
+.vz-chat-msg.failed .vz-chat-text { text-decoration: line-through; text-decoration-color: rgb(240 113 103 / 0.7); }
+.vz-chat-state { margin-left: 6px; color: rgb(244 233 215 / 0.5); font-size: 11px; }
+.vz-chat-msg.failed .vz-chat-state { color: #f2a99f; }
+.vz-chat-empty { color: rgb(244 233 215 / 0.5); padding: 4px 0; }
+.vz-chat-mute, .vz-chat-retry, .vz-chat-unmute {
+  margin-left: 6px; padding: 0 6px; border-radius: 6px; cursor: pointer;
+  border: 1px solid rgb(244 233 215 / 0.15); background: transparent; color: rgb(244 233 215 / 0.65);
+  font: inherit; font-size: 11px; line-height: 18px;
+}
+/* "silenciar" não ocupa linha: aparece por cima, à direita, ao passar o mouse ou com foco do teclado */
+.vz-chat-mute { position: absolute; right: 0; top: 3px; opacity: 0; transition: opacity 0.15s; background: #1b2232; }
+.vz-chat-msg:hover .vz-chat-mute, .vz-chat-mute:focus-visible { opacity: 1; }
+.vz-chat-retry { color: #b6ef99; border-color: rgb(182 239 153 / 0.35); }
+.vz-chat-muted { padding: 6px 10px 8px; border-top: 1px solid rgb(244 233 215 / 0.08); font-size: 11px; color: rgb(244 233 215 / 0.55); }
+.vz-chat-muted[hidden] { display: none; }
+
+.vz-chat-note {
+  align-self: flex-start; padding: 5px 10px; border-radius: 10px; font-size: 12px;
+  background: rgb(37 43 53 / 0.92); border: 1px solid rgb(245 184 107 / 0.35); color: #f5d7aa;
+}
+.vz-chat-note[hidden] { display: none; }
+
+.vz-chat-form {
+  display: flex; align-items: center; gap: 6px; padding: 5px;
+  background: rgb(20 26 38 / 0.82); backdrop-filter: blur(6px);
+  border: 1px solid rgb(244 233 215 / 0.12); border-radius: 14px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
+.vz-chat[data-typing] .vz-chat-form { border-color: rgb(118 206 212 / 0.55); background: rgb(20 26 38 / 0.94); }
+.vz-chat[data-slow] .vz-chat-form { border-color: rgb(245 184 107 / 0.45); }
+.vz-chat-toggle {
+  position: relative; flex: none; width: 32px; height: 32px; border-radius: 10px; cursor: pointer;
+  border: 0; background: rgb(244 233 215 / 0.07); color: inherit; font-size: 15px;
+}
+.vz-chat-toggle[aria-expanded='true'] { background: rgb(118 206 212 / 0.18); }
+.vz-chat-badge {
+  position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: #b6ef99; color: #142016; font: 700 10px/16px system-ui, sans-serif;
+}
+.vz-chat-input {
+  flex: 1; min-width: 0; height: 32px; padding: 0 8px; border-radius: 9px;
+  border: 0; outline: none; background: transparent; color: #f4e9d7; font: inherit; font-size: 14px;
+}
+.vz-chat-input::placeholder { color: rgb(244 233 215 / 0.45); }
+.vz-chat-count { flex: none; font-size: 11px; color: rgb(244 233 215 / 0.4); font-variant-numeric: tabular-nums; }
+.vz-chat-count[data-over='1'] { color: #f07167; }
+.vz-chat:not([data-typing]) .vz-chat-count, .vz-chat:not([data-typing]) .vz-chat-send { display: none; }
+.vz-chat-send {
+  flex: none; height: 30px; padding: 0 12px; border-radius: 9px; cursor: pointer; border: 0;
+  background: #b6ef99; color: #142016; font: 700 13px/1 system-ui, sans-serif;
+}
+.vz-chat button:focus-visible, .vz-chat-input:focus-visible { outline: 2px solid #76ced4; outline-offset: 1px; }
+
+/* Telas estreitas: chat de ponta a ponta embaixo; o botão do visual sobe para não cobrir o campo. */
+@media (max-width: 640px) {
+  .vz-chat { left: 8px; right: 8px; bottom: 8px; width: auto; min-width: 0; }
+  body:has(.vz-chat) .vz-me { bottom: 64px; right: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .vz-chat-mute { transition: none; } }

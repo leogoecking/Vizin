@@ -202,14 +202,15 @@ Princípios aplicados:
 | Borda | Regra de *rate limiting* do Cloudflare por IP em `/api/auth/*` e `/ws/*`, **se disponível no plano gratuito** (verificar na P1.8) |
 | Worker | Limite em memória por rede (IPv4 / IPv6 /64, em HMAC) e por sessão, **antes de qualquer consulta ao D1**, com cache negativo de cookies desconhecidos (best-effort, por isolate; não é garantia contra ataque distribuído). Bloqueio proporcional e suspeita → Turnstile com `hostname`/`action`. **Garantias globais atômicas no D1:** 200 cadastros/dia, 30 por rede/hora, interruptor e cotas de aparência ([P1.2a §5](p1.2a-identidade-acesso.md#5-proteção-contra-abuso)) |
 | Admissão | Sessão válida + `Origin` + lista de permissão (alpha) + modo de orçamento **antes** de acordar o DO |
-| Sala | *Token buckets* por tipo ([orçamento §5](infrastructure-budget.md#5-limites-iniciais)); pontos de suspeita; modo lento automático com mais de 30 msg/min na sala |
+| Sala | *Token buckets* por tipo ([orçamento §5](infrastructure-budget.md#5-limites-iniciais)); pontos de suspeita; modo lento automático com mais de 30 msg/min na sala. **P1.3a:** chat a 1 a cada 1,5 s (rajada 3) e 20/min, modo lento de 1 a cada 10 s por ≥ 60 s, avaliado sem timer ([P1.3a §3](p1.3a-chat-publico.md#3-limites)) |
 | Cliente (cortesia, não proteção) | O cliente oficial limita o próprio movimento abaixo do *bucket* da sala (2,5/s, rajada 5) e consolida intenções, para que jogadores legítimos nunca recebam `rate_limited` ([P1.0 §8](p1.0-multiplayer-poc.md#8-hardening-pós-staging-movimentação-repetitiva)). Os limites da sala não mudam e continuam valendo para clientes modificados |
-| Conta | Teto diário de mensagens (6.000); contas novas (< 24 h) com chat mais lento e URLs recusadas |
+| Conta | Teto diário de mensagens (6.000); contas novas (< 24 h) com chat mais lento e URLs recusadas — **ainda não implementados** (pendentes após a P1.3a) |
 | Social | 20 pedidos de amizade por dia; 3 denúncias por hora por conta (as excedentes vão para a fila sem notificar) |
 
 ## 10. Filtro de conteúdo
 
 - **Lista curta de termos graves** em português (ofensas raciais, homofóbicas, transfóbicas e capacitistas mais explícitas e ameaças), com variações. A mensagem é recusada e o autor avisado. **👤 Proprietário** aprova a lista e o tom.
+- **P1.3a:** o mecanismo está pronto e **vazio por padrão** (`CHAT_FILTER_TERMS`, secret do Worker; formatos `palavra`, `palavra*`, `~palavra`; ignora acentos, maiúsculas, "leet" e repetições). A lista em si continua pendente de aprovação e não é versionada. A recusa registra só o usuário, nunca o texto.
 - **Palavrões comuns não são filtrados** ("resenha" tem palavrão). Uma opção de usuário "esconder palavrões" fica para pós-MVP.
 - **Sem moderação automática por IA no MVP:** custo, privacidade e falsos positivos.
 
