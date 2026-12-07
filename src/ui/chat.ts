@@ -5,6 +5,13 @@ import './chat.css';
 import { CHAT_MAX, bubbleMs, graphemeCount } from '../net/chat-text';
 import type { SessionEvent } from '../net/session';
 import { ChatLimiter, ChatModel, chatKey, failureText, isControlTarget, isTypingTarget, type ChatEntry } from './chat-model';
+import { EmojiPicker } from './emoji-picker';
+import type { KeyValue } from './emoji-model';
+
+/** localStorage, se o navegador deixar (modo privado/bloqueado: os recentes valem só nesta página). */
+function localStore(): KeyValue | null {
+  try { return window.localStorage; } catch { return null; }
+}
 
 export interface ChatDeps {
   /** Envia pela sessão; devolve o id local ou o código da recusa antecipada. */
@@ -40,6 +47,7 @@ export class ChatPanel {
   private readonly count = el('span', 'vz-chat-count');
   private readonly toggle = el('button', 'vz-chat-toggle');
   private readonly limiter: ChatLimiter;
+  readonly emoji: EmojiPicker;
   private drawn = -1;
   private unread = 0;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -81,9 +89,15 @@ export class ChatPanel {
     this.input.addEventListener('input', () => this.updateCount());
     const go = el('button', 'vz-chat-send', 'Enviar');
     go.type = 'submit';
-    form.append(this.toggle, this.input, this.count, go);
+    this.emoji = new EmojiPicker({
+      input: this.input,
+      store: localStore(),
+      onLimit: () => this.say(`Limite de ${CHAT_MAX} caracteres.`),
+      onOpen: () => deps.onFocus(), // soltar teclas e parar o avatar, como ao focar o campo
+    });
+    form.append(this.toggle, this.input, this.emoji.button, this.count, go);
     form.addEventListener('submit', (e) => { e.preventDefault(); this.submit(); });
-    this.root.append(this.logWrap, this.note, form);
+    this.root.append(this.logWrap, this.note, this.emoji.panel, form);
     document.body.append(this.root);
     this.updateCount();
     this.renderToggle();
@@ -92,6 +106,13 @@ export class ChatPanel {
     window.addEventListener('keydown', (e) => {
       const typing = document.activeElement === this.input;
       if (!typing && isTypingTarget(e.target)) return; // outro campo (ex.: tela de entrada)
+      // seletor de emojis aberto: Esc fecha só ele (o foco fica/volta no campo)
+      if (this.emoji.isOpen && e.key === 'Escape' && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.emoji.close();
+        return;
+      }
       const action = chatKey({ key: e.key, typing, historyOpen: this.historyOpen, blocked: deps.blocked(), text: this.input.value, composing: e.isComposing, onControl: !typing && isControlTarget(e.target) });
       if (action === 'none') return;
       e.preventDefault();
@@ -107,7 +128,8 @@ export class ChatPanel {
     this.input.focus();
   }
 
-  get typing(): boolean { return document.activeElement === this.input; }
+  /** Digitando: no campo ou com o seletor de emojis aberto (WASD não move, atalhos não disparam). */
+  get typing(): boolean { return document.activeElement === this.input || this.emoji.isOpen; }
 
   setHistory(open: boolean): void {
     this.historyOpen = open;
@@ -138,13 +160,14 @@ export class ChatPanel {
 
   private submit(): void {
     const raw = this.input.value;
-    if (!raw.trim()) { this.input.blur(); return; }
+    if (!raw.trim()) { this.emoji.close(); this.input.blur(); return; }
     const wait = this.limiter.waitMs();
     if (wait > 0) { this.say(this.limiter.slowUntil > this.deps.now() ? failureText('slow_mode', wait) : `Calma aí — dá para mandar de novo em ${Math.ceil(wait / 1000)} s.`); return; }
     const me = this.deps.self();
     const r = this.deps.send(raw);
     if (!r.ok) { this.say(failureText(r.code)); return; }
     this.limiter.sent();
+    this.emoji.close();
     this.input.value = '';
     this.updateCount();
     this.model.addOwn(r.local, me?.id ?? '', me?.name ?? 'Você', r.text, Date.now());
