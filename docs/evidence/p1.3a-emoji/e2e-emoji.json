@@ -1,0 +1,91 @@
+{
+  "kind": "LOCAL (wrangler dev/workerd + D1 local + 2 Chromium headless via agent-browser: desktop 1280×800 e iPhone 14 emulado; mesma máquina)",
+  "startedAt": "2026-12-07T16:04:21.951Z",
+  "desktopInsert": {
+    "layout": {
+      "btnRightOfInput": true,
+      "panelAboveForm": true,
+      "panel": {
+        "x": 16,
+        "y": 458.15625,
+        "width": 380,
+        "height": 275.84375,
+        "top": 458.15625,
+        "right": 396,
+        "bottom": 734,
+        "left": 16
+      },
+      "viewport": [
+        1280,
+        800
+      ],
+      "firstTab": "carinhas",
+      "focusKept": true
+    },
+    "afterPick": {
+      "value": "oi😀 tudo bem",
+      "caret": 4,
+      "count": "12/200"
+    },
+    "typedAfter": {
+      "value": "oi😀!wasd tudo bem",
+      "caret": 9,
+      "count": "17/200"
+    },
+    "posUnchanged": true
+  },
+  "recents": {
+    "shown": [
+      "❤️‍🔥",
+      "🇧🇷",
+      "😀"
+    ],
+    "localStorage": [
+      "❤️‍🔥",
+      "🇧🇷",
+      "😀"
+    ]
+  },
+  "keyboard": {
+    "firstFocused": "❤️‍🔥",
+    "arrowRightTo": "🇧🇷",
+    "inserted": "🇧🇷oi😀!wasd tudo bem🇧🇷❤️‍🔥",
+    "posUnchanged": true,
+    "editorOpened": false
+  },
+  "delivered": {
+    "text": "🇧🇷oi😀!wasd tudo bem🇧🇷❤️‍🔥",
+    "onBia": true,
+    "bubbleOnBia": true
+  },
+  "limit": {
+    "count": "200/200",
+    "note": "Limite de 200 caracteres."
+  },
+  "mobile": {
+    "coarse": false,
+    "viewportW": 390,
+    "panel": {
+      "x": 8,
+      "y": 486.15625,
+      "width": 374,
+      "height": 295.84375,
+      "top": 486.15625,
+      "right": 382,
+      "bottom": 782,
+      "left": 8
+    },
+    "cell": {
+      "w": 43,
+      "h": 42
+    },
+    "keyboardNotForced": false,
+    "sent": "🍕🧋",
+    "arrivedOnAna": true
+  },
+  "regression": {
+    "wasdMovesAfterClose": true
+  },
+  "ok": true,
+  "finishedAt": "2026-12-07T16:05:30.279Z"
+}

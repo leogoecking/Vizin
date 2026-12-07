@@ -319,7 +319,7 @@ function cycleColor(channel: 'primary' | 'secondary', slots: Slot[]) {
 const hud = document.getElementById('hud')!;
 const LEGACY_KEYS = new Set(['KeyV', 'KeyG', 'KeyE', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0']);
 window.addEventListener('keydown', (e) => {
-  if (editor || isTypingTarget(e.target)) return; // P1.3a: digitando (chat), atalhos não disparam
+  if (editor || isTypingTarget(e.target) || chat?.typing) return; // P1.3a: digitando (chat ou seletor de emojis), atalhos não disparam
   const L = player.look;
   if (!LEGACY && roomUI) {
     if (e.code === 'KeyE') { roomUI.interact(); return; }
