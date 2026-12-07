@@ -6,6 +6,7 @@ import {
   Rectangle,
   RenderTexture,
   Sprite,
+  Text,
   Texture,
   TextureSource,
 } from 'pixi.js';
@@ -296,6 +297,56 @@ class AvatarView {
   }
 }
 
+/** Altura do rótulo acima dos pés, em px de mundo (a cabeça fica em ~−56). */
+const LABEL_Y = -60;
+const LABEL_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+/**
+ * Nickname acima da cabeça. Texto puro desenhado no canvas pelo Pixi (nunca HTML): não há injeção.
+ * Fica numa camada acima da iluminação (o mapa de luz não o escurece) e é contra-escalado pelo
+ * zoom, então tem tamanho constante na tela e segue câmera e movimento pela posição do avatar.
+ * Texto e fundo só são refeitos quando o nome muda; por quadro, só posição e escala.
+ */
+class NameLabel {
+  readonly root = new Container();
+  private readonly bg = new Graphics();
+  private readonly text: Text;
+  private name = '';
+  private k = 0;
+  /** Tamanho do fundo, em px CSS (constante na tela). */
+  w = 0;
+  readonly h = 16;
+
+  constructor(self: boolean) {
+    this.text = new Text({
+      text: '',
+      style: { fontFamily: LABEL_FONT, fontSize: 11, fontWeight: '600', fill: self ? PAL.verdeLima : PAL.creme, letterSpacing: 0.2 },
+    });
+    this.text.anchor.set(0.5, 1);
+    this.root.addChild(this.bg, this.text);
+  }
+
+  /** Devolve true se o texto foi refeito (para a estatística de recriação). */
+  update(name: string, x: number, y: number, k: number, lift = 0): boolean {
+    let changed = false;
+    if (name !== this.name) {
+      this.name = name;
+      this.text.text = name;
+      const w = (this.w = Math.ceil(this.text.width) + 10);
+      const h = this.h;
+      this.text.position.set(0, -3);
+      this.bg.clear().roundRect(-Math.ceil(w / 2), -h, w, h, 6).fill({ color: PAL.azulNoite, alpha: 0.72 })
+        .stroke({ color: PAL.creme, alpha: 0.14, width: 1 });
+      changed = true;
+    }
+    if (k !== this.k) { this.k = k; this.root.scale.set(1 / k); }
+    this.root.position.set(x, y + LABEL_Y - lift);
+    return changed;
+  }
+
+  get label(): string { return this.name; }
+}
+
 export class PixiRenderer implements WorldRenderer {
   readonly debug: DebugFlags = { footprints: false, paths: false, lighting: true, legibility: true };
   readonly stats: RenderStats = { syncMs: 0, lightMs: 0, drawMs: 0, zoom: 1, dpr: 1, backend: '' };
@@ -323,6 +374,10 @@ export class PixiRenderer implements WorldRenderer {
   private readonly wallItemViews: FurnitureView[] = [];
   private highlightId: string | null = null;
   private readonly avatarViews = new Map<string, AvatarView>();
+  private readonly labelLayer = new Container();
+  private readonly labels = new Map<string, NameLabel>();
+  /** Rótulos criados e textos refeitos desde o início (teste: nada se recria por quadro). */
+  readonly labelStats = { created: 0, retexts: 0, destroyed: 0 };
   private avatarArt!: AvatarArt;
   private shadowTex!: Texture;
   private hover!: Sprite;
@@ -508,7 +563,8 @@ export class PixiRenderer implements WorldRenderer {
     this.emissiveSprite.position.set(this.bounds.x, this.bounds.y);
 
     this.sorted.sortableChildren = true;
-    this.worldRoot.addChild(wallLayer, this.floorLayer, this.sorted, this.lightSprite, this.emissiveSprite, this.debugLayer);
+    this.labelLayer.sortableChildren = true;
+    this.worldRoot.addChild(wallLayer, this.floorLayer, this.sorted, this.lightSprite, this.emissiveSprite, this.labelLayer, this.debugLayer);
     this.app.stage.addChild(this.worldRoot);
 
     window.addEventListener('resize', () => this.onResize());
@@ -657,6 +713,7 @@ export class PixiRenderer implements WorldRenderer {
         this.avatarViews.delete(id);
       }
     }
+    this.updateLabels(world);
     for (const v of this.objectViews.values()) v.animate(this.time);
     for (const v of this.wallItemViews) v.animate(this.time);
     if (this.highlightId) {
@@ -680,6 +737,7 @@ export class PixiRenderer implements WorldRenderer {
     this.updateMarkers(world);
     this.updateDebug(world);
     this.updateCamera(world, dt);
+    this.placeLabels(world);
     const t1 = performance.now();
 
     // Iluminação
@@ -703,6 +761,66 @@ export class PixiRenderer implements WorldRenderer {
     this.stats.syncMs = ema(this.stats.syncMs, t1 - t0);
     this.stats.lightMs = ema(this.stats.lightMs, t2 - t1);
     this.stats.drawMs = ema(this.stats.drawMs, t3 - t2);
+  }
+
+  /** Cria/remove rótulos conforme os nomes no mundo (sem nome ou fora do mundo → sem rótulo). */
+  private updateLabels(world: World): void {
+    for (const a of world.avatars.values()) {
+      if (!a.name || this.labels.has(a.id)) continue;
+      const l = new NameLabel(a.id === this.playerId);
+      this.labels.set(a.id, l);
+      this.labelLayer.addChild(l.root);
+      this.labelStats.created++;
+    }
+    for (const [id, l] of this.labels) {
+      if (world.avatars.get(id)?.name) continue;
+      l.root.destroy({ children: true });
+      this.labels.delete(id);
+      this.labelStats.destroyed++;
+    }
+  }
+
+  /**
+   * Depois da câmera: posição e contra-escala do zoom. O rótulo do avatar mais à frente fica no
+   * lugar e por cima; um rótulo que colidiria com outro já colocado sobe (avatares no mesmo tile,
+   * como na porta de entrada, continuam com os dois nomes legíveis). ≤ 25 rótulos: O(n²) barato.
+   */
+  private placeLabels(world: World): void {
+    const k = this.cssScale;
+    const items: Array<{ l: NameLabel; a: Avatar; x: number; y: number; z: number }> = [];
+    for (const [id, l] of this.labels) {
+      const a = world.avatars.get(id)!;
+      const v = this.avatarViews.get(id);
+      const p = v ? { x: v.main.x, y: v.main.y } : gridToScreen(a.pos.x, a.pos.y);
+      items.push({ l, a, x: Math.round(p.x), y: Math.round(p.y), z: v ? v.main.zIndex : 0 });
+    }
+    items.sort((p, q) => q.z - p.z);
+    const placed: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
+    for (const it of items) {
+      if (it.l.update(it.a.name!, it.x, it.y, k)) this.labelStats.retexts++;
+      // retângulo em px de mundo (o rótulo tem tamanho constante em px CSS)
+      const hw = it.l.w / 2 / k, hh = (it.l.h + 2) / k;
+      let lift = 0;
+      for (let tries = 0; tries < items.length; tries++) {
+        const y1 = it.y + LABEL_Y - lift, y0 = y1 - hh;
+        const hit = placed.find((r) => it.x - hw < r.x1 && it.x + hw > r.x0 && y0 < r.y1 && y1 > r.y0);
+        if (!hit) { placed.push({ x0: it.x - hw, x1: it.x + hw, y0, y1 }); break; }
+        lift = it.y + LABEL_Y - hit.y0;
+      }
+      if (lift) it.l.update(it.a.name!, it.x, it.y, k, lift);
+      it.l.root.zIndex = it.z;
+    }
+  }
+
+  /** Rótulos visíveis, em coordenadas de cliente (E2E/depuração). */
+  nameLabels(): Array<{ id: string; text: string; x: number; y: number; visible: boolean; w: number; h: number }> {
+    const rect = this.app.canvas.getBoundingClientRect();
+    const k = this.cssScale;
+    return [...this.labels].map(([id, l]) => ({
+      id, text: l.label, visible: l.root.visible && !l.root.destroyed,
+      x: rect.left + this.worldRoot.position.x + l.root.x * k, y: rect.top + this.worldRoot.position.y + l.root.y * k,
+      w: l.root.width * k, h: l.root.height * k, // tamanho na tela (px CSS): constante em qualquer zoom
+    }));
   }
 
   /** Cor ambiente atual do mapa de luz (noite padrão ou a variação mais clara em avaliação). */

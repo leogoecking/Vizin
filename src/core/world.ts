@@ -34,6 +34,8 @@ export interface Avatar {
   external?: { moving: boolean };
   /** Avatar de outro jogador (P1.1, N1): criado, movido e removido só pela camada de rede. */
   remote?: boolean;
+  /** Nickname exibido acima da cabeça (multiplayer); já passado por `displayName`. Sem nome, sem rótulo. */
+  name?: string;
 }
 
 export const AVATAR_RADIUS = 0.25; // meia largura da caixa de colisão, em tiles
@@ -77,6 +79,11 @@ export class World {
   /** Aparência de um remoto mudou (já saneada). */
   setLook(id: string, look: AvatarLook): void {
     this.get(id).look = look;
+  }
+
+  /** Nickname exibido (local ou remoto); `displayName` aplicado por quem chama. */
+  setName(id: string, name: string | undefined): void {
+    this.get(id).name = name;
   }
 
   removeAvatar(id: string): boolean {

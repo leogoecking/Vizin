@@ -594,6 +594,7 @@ export class NetSession {
     if (peer) {
       peer.remote.reset(m, a.dir, this.renderT());
       peer.look = a.look;
+      peer.name = a.name;
       return;
     }
     this.peers.set(a.id, { id: a.id, name: a.name, look: a.look, remote: new RemoteAvatar(this.opt.map, m, a.dir) });
