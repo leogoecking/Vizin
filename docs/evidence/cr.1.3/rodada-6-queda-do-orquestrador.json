@@ -1,0 +1,16 @@
+{
+ "instancia": "i-c0sy93p1",
+ "motivo_fim": "queda-do-orquestrador",
+ "segundos": 45.2,
+ "qemu_vivo_antes": true,
+ "qemu_morreu_com_o_orquestrador": true,
+ "sobras_antes_da_varredura": 1,
+ "varridos": [
+  "dir:i-c0sy93p1"
+ ],
+ "passos": [],
+ "descarte": {
+  "ok": true
+ },
+ "erros": []
+}

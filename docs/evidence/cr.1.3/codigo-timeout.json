@@ -1,0 +1,301 @@
+{
+ "resultado": {
+  "instancia": "i-m4d82t36",
+  "limites": {
+   "vcpus": 2,
+   "ram_mib": 2048,
+   "disco_max_mib": 3072,
+   "io_bps": 104857600,
+   "io_iops": 2000,
+   "tempo_s": 60,
+   "passo_tempo_s": 60,
+   "console_max_bytes": 4194304
+  },
+  "motivo_fim": "timeout",
+  "erros": [],
+  "midia": {
+   "sha256_codigo_tar": "93a5c5f2ea9a6f6bb76ada769660073793fdc4bba69938e4db6de6a0a1531797"
+  },
+  "argv": {
+   "binario": true,
+   "padroes_desligados": true,
+   "sem_rede": true,
+   "so_dispositivos_previstos": true,
+   "console_so_serial_stdio": true,
+   "disco_gravavel_unico_overlay": true,
+   "midia_somente_leitura": true,
+   "sem_reinicio": true,
+   "seccomp": true,
+   "kvm": true,
+   "ok": true
+  },
+  "qemu_uid": 951,
+  "disco_pico_bytes": 16846848,
+  "segundos": 60.1,
+  "descarte": {
+   "qemu_encerrado": true,
+   "diretorio_removido": true,
+   "ok": true
+  },
+  "console": {
+   "bytes_recebidos": 53859,
+   "truncado": false
+  },
+  "marcadores": [
+   [
+    "inicio",
+    "modo",
+    "executar"
+   ],
+   [
+    "sonda",
+    "kernel",
+    "6.12.118+deb13-cloud-amd64"
+   ],
+   [
+    "sonda",
+    "systemd",
+    "systemd 257 (257.13-1~deb13u1)"
+   ],
+   [
+    "sonda",
+    "os",
+    "Debian GNU/Linux 13 (trixie)"
+   ],
+   [
+    "sonda",
+    "net-ifaces",
+    "lo "
+   ],
+   [
+    "sonda",
+    "pci",
+    "0600:0x8086:0x29c0 0100:0x1af4:0x1001 0601:0x8086:0x2918 0106:0x8086:0x2922 0c05:0x8086:0x2930 "
+   ],
+   [
+    "sonda",
+    "pci-rede",
+    "0"
+   ],
+   [
+    "sonda",
+    "pci-usb",
+    "0"
+   ],
+   [
+    "sonda",
+    "usb-dispositivos",
+    "0"
+   ],
+   [
+    "sonda",
+    "virtio-ports",
+    "0"
+   ],
+   [
+    "sonda",
+    "guest-agent-bin",
+    "ausente"
+   ],
+   [
+    "sonda",
+    "guest-agent-unit",
+    "inactive"
+   ],
+   [
+    "sonda",
+    "montagens-compartilhadas",
+    "0"
+   ],
+   [
+    "sonda",
+    "blocos",
+    "sr0  376K 1 rom;vda   20G 0 disk;"
+   ],
+   [
+    "sonda",
+    "usuario",
+    "uid=1000(accio-test) gid=1000(accio-test) groups=1000(accio-test)"
+   ],
+   [
+    "sonda",
+    "sudo",
+    "User accio-test is not allowed to run sudo on localhost. "
+   ],
+   [
+    "sonda",
+    "sudoers-d",
+    "README "
+   ],
+   [
+    "sonda",
+    "grupos-privilegiados",
+    "0"
+   ],
+   [
+    "sonda",
+    "caminho-vazio",
+    "/root/.ssh"
+   ],
+   [
+    "sonda",
+    "palavras-em-logs",
+    "/home/accio-test/.config/.wrangler:  7 secret "
+   ],
+   [
+    "sonda",
+    "caminho-sem-credencial",
+    "/home/accio-test/.config/.wrangler arquivos=[metrics.json:55 logs/wrangler-2026-12-08_03-32-32_589.log:12971 logs/wrangler-2026-12-08_03-32-49_312.log:3526 logs/wrangler-2026-12-08_03-32-47_942.log:3526 logs/wrangler-2026-12-08_03-32-50_576.log:3327 logs/wrangler-2026-12-08_03-31-41_888.log:13280 logs/wrangler-2026-12-08_03-32-51_804.log:3327 ]"
+   ],
+   [
+    "sonda",
+    "credenciais",
+    "0"
+   ],
+   [
+    "sonda",
+    "env-sensivel",
+    "0"
+   ],
+   [
+    "sonda",
+    "node",
+    "/usr/local/bin/node v26.14.0"
+   ],
+   [
+    "sonda",
+    "npm",
+    "/usr/local/bin/npm 11.21.3"
+   ],
+   [
+    "sonda",
+    "home",
+    "/home/accio-test: .bash_logout .bashrc .config .local .npm .profile Vizin "
+   ],
+   [
+    "sonda",
+    "node_modules",
+    "/usr/local/lib/node_modules /home/accio-test/Vizin/node_modules "
+   ],
+   [
+    "sonda",
+    "package-json",
+    "/home/accio-test/Vizin/package.json "
+   ],
+   [
+    "sonda",
+    "cmdline",
+    "BOOT_IMAGE=/boot/vmlinuz-6.12.118+deb13-cloud-amd64 root=PARTUUID=1593293c-a732-44cd-acdb-651f97532215 ro console=tty0 console=ttyS0,115200 earlyprintk=ttyS0,115200 consoleblank=0"
+   ],
+   [
+    "sonda",
+    "memoria-kib",
+    "2021520"
+   ],
+   [
+    "sonda",
+    "cpus",
+    "2"
+   ],
+   [
+    "sonda",
+    "disco",
+    " 20431752 17633784"
+   ],
+   [
+    "midia",
+    "montagem",
+    "ro,nosuid,nodev,noexec,relatime,nojoliet,check=s,map=n,blocksize=2048,iocharset=utf8"
+   ],
+   [
+    "midia",
+    "sha256",
+    "93a5c5f2ea9a6f6bb76ada769660073793fdc4bba69938e4db6de6a0a1531797"
+   ],
+   [
+    "deps",
+    "lock",
+    "divergente"
+   ],
+   [
+    "passo",
+    "inicio",
+    "dorme"
+   ]
+  ],
+  "passos": []
+ },
+ "argv": [
+  "/usr/bin/qemu-system-x86_64",
+  "-name",
+  "vizin-sandbox",
+  "-nodefaults",
+  "-no-user-config",
+  "-machine",
+  "q35,accel=kvm,usb=off,dump-guest-core=off",
+  "-cpu",
+  "host",
+  "-smp",
+  "2",
+  "-m",
+  "2048",
+  "-display",
+  "none",
+  "-nic",
+  "none",
+  "-no-reboot",
+  "-sandbox",
+  "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
+  "-drive",
+  "if=none,id=disco,file=/var/lib/accio-vizin/trabalho/i-m4d82t36/disco.qcow2,format=qcow2,throttling.bps-total=104857600,throttling.iops-total=2000",
+  "-device",
+  "virtio-blk-pci,drive=disco,bootindex=1",
+  "-drive",
+  "if=none,id=midia,file=/var/lib/accio-vizin/trabalho/i-m4d82t36/midia.iso,format=raw,media=cdrom,readonly=on",
+  "-device",
+  "ide-cd,drive=midia,bus=ide.0",
+  "-smbios",
+  "type=11,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-0,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-1,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-2,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-3,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-4,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-5,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-6,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-7,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-8,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-9,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-10,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-11,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-12,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-13,path=/var/lib/accio-vizin/trabalho/i-m4d82t36/cred-14",
+  "-chardev",
+  "stdio,id=console,signal=off",
+  "-serial",
+  "chardev:console",
+  "-msg",
+  "timestamp=off"
+ ],
+ "base": {
+  "antes": {
+   "sha256": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd",
+   "tamanho": 2568683520,
+   "modo": "0o444",
+   "uid": 0,
+   "gid": 0,
+   "mtime_ns": 1796700866060486305
+  },
+  "depois": {
+   "sha256": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd",
+   "tamanho": 2568683520,
+   "modo": "0o444",
+   "uid": 0,
+   "gid": 0,
+   "mtime_ns": 1796700866060486305
+  },
+  "inalterada": true,
+  "sha256_homologado": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd"
+ },
+ "host": {
+  "conta": "accio-vizin",
+  "uid": 951,
+  "grupos_extras": [],
+  "uid_mantenedor": 1000,
+  "casa_mantenedor_legivel": false,
+  "base_gravavel": false
+ },
+ "restos_removidos_no_inicio": [],
+ "veredito": {
+  "execucao": "timeout",
+  "descarte": "ok",
+  "base": "inalterada",
+  "codigo": 11
+ }
+}

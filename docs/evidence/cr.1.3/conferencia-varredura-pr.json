@@ -1,0 +1,1 @@
+{"procedencia": true, "sha": true, "estado": true, "integridade": true, "ok": true, "campanha": 5, "resultado": "incomplete", "checks": {"semgrep-ce": "incomplete", "gitleaks": "incomplete", "osv-npm": "passed"}}

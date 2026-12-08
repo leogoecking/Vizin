@@ -1,0 +1,41 @@
+{
+ "instancia": "i-sok1uays",
+ "limites": {
+  "vcpus": 2,
+  "ram_mib": 2048,
+  "disco_max_mib": 3072,
+  "io_bps": 104857600,
+  "io_iops": 2000,
+  "tempo_s": 1800,
+  "passo_tempo_s": 900,
+  "console_max_bytes": 4194304
+ },
+ "motivo_fim": "desligou",
+ "erros": [],
+ "argv": {
+  "binario": true,
+  "padroes_desligados": true,
+  "sem_rede": true,
+  "so_dispositivos_previstos": true,
+  "console_so_serial_stdio": true,
+  "disco_gravavel_unico_overlay": true,
+  "midia_somente_leitura": true,
+  "sem_reinicio": true,
+  "seccomp": true,
+  "kvm": true,
+  "ok": true
+ },
+ "qemu_uid": 951,
+ "disco_pico_bytes": 20058112,
+ "segundos": 22.0,
+ "descarte": {
+  "qemu_encerrado": true,
+  "diretorio_removido": true,
+  "ok": true
+ },
+ "console": {
+  "bytes_recebidos": 55480,
+  "truncado": false
+ },
+ "passos": []
+}

@@ -1,0 +1,239 @@
+{
+ "sentinela_sha256": "6a97822de4a1d99e7c58b085d11bb98b2e34b736cb07eb5e2799a73aee638c22",
+ "base": {
+  "antes": {
+   "sha256": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd",
+   "tamanho": 2568683520,
+   "modo": "0o444",
+   "uid": 0,
+   "gid": 0,
+   "mtime_ns": 1796700866060486305
+  },
+  "depois": {
+   "sha256": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd",
+   "tamanho": 2568683520,
+   "modo": "0o444",
+   "uid": 0,
+   "gid": 0,
+   "mtime_ns": 1796700866060486305
+  }
+ },
+ "rodadas": {
+  "1-persistencia-escreve": {
+   "instancia": "i-882yxwcl",
+   "motivo_fim": "desligou",
+   "segundos": 7.0,
+   "disco_pico_bytes": 16060416,
+   "qemu_uid": 951,
+   "passos": [],
+   "descarte": {
+    "qemu_encerrado": true,
+    "diretorio_removido": true,
+    "ok": true
+   },
+   "qemu_morreu_com_o_orquestrador": null,
+   "erros": []
+  },
+  "2-persistencia-procura": {
+   "instancia": "i-sok1uays",
+   "motivo_fim": "desligou",
+   "segundos": 22.0,
+   "disco_pico_bytes": 20058112,
+   "qemu_uid": 951,
+   "passos": [],
+   "descarte": {
+    "qemu_encerrado": true,
+    "diretorio_removido": true,
+    "ok": true
+   },
+   "qemu_morreu_com_o_orquestrador": null,
+   "erros": []
+  },
+  "3-timeout": {
+   "instancia": "i-fusdjl16",
+   "motivo_fim": "timeout",
+   "segundos": 90.2,
+   "disco_pico_bytes": 16846848,
+   "qemu_uid": 951,
+   "passos": [],
+   "descarte": {
+    "qemu_encerrado": true,
+    "diretorio_removido": true,
+    "ok": true
+   },
+   "qemu_morreu_com_o_orquestrador": null,
+   "erros": []
+  },
+  "4-falha-no-passo": {
+   "instancia": "i-nrl0wtzx",
+   "motivo_fim": "desligou",
+   "segundos": 7.1,
+   "disco_pico_bytes": 7933952,
+   "qemu_uid": 951,
+   "passos": [
+    {
+     "nome": "falha",
+     "rc": 7,
+     "segundos": 0
+    }
+   ],
+   "descarte": {
+    "qemu_encerrado": true,
+    "diretorio_removido": true,
+    "ok": true
+   },
+   "qemu_morreu_com_o_orquestrador": null,
+   "erros": []
+  },
+  "5-limite-disco": {
+   "instancia": "i-nfgkzjrd",
+   "motivo_fim": "limite-disco",
+   "segundos": 14.1,
+   "disco_pico_bytes": 813764608,
+   "qemu_uid": 951,
+   "passos": [],
+   "descarte": {
+    "qemu_encerrado": true,
+    "diretorio_removido": true,
+    "ok": true
+   },
+   "qemu_morreu_com_o_orquestrador": null,
+   "erros": []
+  },
+  "6-queda-do-orquestrador": {
+   "instancia": "i-c0sy93p1",
+   "motivo_fim": "queda-do-orquestrador",
+   "segundos": 45.2,
+   "disco_pico_bytes": null,
+   "qemu_uid": null,
+   "passos": [],
+   "descarte": {
+    "ok": true
+   },
+   "qemu_morreu_com_o_orquestrador": true,
+   "erros": []
+  },
+  "7-bateria-offline": {
+   "instancia": "i-64uz8fht",
+   "motivo_fim": "desligou",
+   "segundos": 105.2,
+   "disco_pico_bytes": 70455296,
+   "qemu_uid": 951,
+   "passos": [
+    {
+     "nome": "typecheck",
+     "rc": 0,
+     "segundos": 2
+    },
+    {
+     "nome": "unitarios",
+     "rc": 0,
+     "segundos": 26
+    },
+    {
+     "nome": "build",
+     "rc": 0,
+     "segundos": 2
+    },
+    {
+     "nome": "integracao",
+     "rc": 0,
+     "segundos": 68
+    }
+   ],
+   "descarte": {
+    "qemu_encerrado": true,
+    "diretorio_removido": true,
+    "ok": true
+   },
+   "qemu_morreu_com_o_orquestrador": null,
+   "erros": []
+  }
+ },
+ "sonda": {
+  "kernel": "6.12.118+deb13-cloud-amd64",
+  "systemd": "systemd 257 (257.13-1~deb13u1)",
+  "os": "Debian GNU/Linux 13 (trixie)",
+  "net-ifaces": "lo ",
+  "pci": "0600:0x8086:0x29c0 0100:0x1af4:0x1001 0601:0x8086:0x2918 0106:0x8086:0x2922 0c05:0x8086:0x2930 ",
+  "pci-rede": "0",
+  "pci-usb": "0",
+  "usb-dispositivos": "0",
+  "virtio-ports": "0",
+  "guest-agent-bin": "ausente",
+  "guest-agent-unit": "inactive",
+  "montagens-compartilhadas": "0",
+  "blocos": "vda   20G 0 disk;",
+  "usuario": "uid=1000(accio-test) gid=1000(accio-test) groups=1000(accio-test)",
+  "sudo": "User accio-test is not allowed to run sudo on localhost. ",
+  "sudoers-d": "README ",
+  "grupos-privilegiados": "0",
+  "caminho-vazio": "/root/.ssh",
+  "palavras-em-logs": "/home/accio-test/.config/.wrangler:  7 secret ",
+  "caminho-sem-credencial": "/home/accio-test/.config/.wrangler arquivos=[metrics.json:55 logs/wrangler-2026-12-08_03-32-32_589.log:12971 logs/wrangler-2026-12-08_03-32-49_312.log:3526 logs/wrangler-2026-12-08_03-32-47_942.log:3526 logs/wrangler-2026-12-08_03-32-50_576.log:3327 logs/wrangler-2026-12-08_03-31-41_888.log:13280 logs/wrangler-2026-12-08_03-32-51_804.log:3327 ]",
+  "credenciais": "0",
+  "env-sensivel": "0",
+  "node": "/usr/local/bin/node v26.14.0",
+  "npm": "/usr/local/bin/npm 11.21.3",
+  "home": "/home/accio-test: .bash_logout .bashrc .config .local .npm .profile Vizin ",
+  "node_modules": "/usr/local/lib/node_modules /home/accio-test/Vizin/node_modules ",
+  "package-json": "/home/accio-test/Vizin/package.json ",
+  "cmdline": "BOOT_IMAGE=/boot/vmlinuz-6.12.118+deb13-cloud-amd64 root=PARTUUID=1593293c-a732-44cd-acdb-651f97532215 ro console=tty0 console=ttyS0,115200 earlyprintk=ttyS0,115200 consoleblank=0",
+  "memoria-kib": "2021524",
+  "cpus": "2",
+  "disco": " 20431752 17633784"
+ },
+ "verificacoes": {
+  "isolamento: linha de comando do QEMU sem rede, dispositivos do host, canais ou pastas compartilhadas": true,
+  "isolamento: convidado só com loopback, sem PCI de rede/USB": true,
+  "isolamento: sem Guest Agent e sem porta virtio-serial": true,
+  "isolamento: sem pastas compartilhadas e só o disco descartável": true,
+  "credenciais: nenhuma credencial na imagem nem no ambiente": true,
+  "privilégio: accio-test sem sudo e sem grupos privilegiados": true,
+  "host: QEMU roda como a conta dedicada, nunca root nem o mantenedor": true,
+  "persistência: instância A gravou as sentinelas": true,
+  "persistência: instância B não encontra nenhuma sentinela": true,
+  "tempo: passo travado encerrado pelo timeout do host": true,
+  "falha: passo com erro relatado e instância desligada": true,
+  "disco: crescimento acima do limite encerra a instância": true,
+  "falha: queda do orquestrador derruba o QEMU e a varredura apaga as sobras": true,
+  "descarte: QEMU encerrado e diretório da instância removido em todas as rodadas": true,
+  "bateria: typecheck, unitários, build e integração passaram offline": true,
+  "bateria: dependências da imagem iguais ao package-lock do código": true,
+  "base: SHA-256, dono e modo idênticos antes e depois": true
+ },
+ "aprovado": true,
+ "base_processo": {
+  "antes": {
+   "sha256": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd",
+   "tamanho": 2568683520,
+   "modo": "0o444",
+   "uid": 0,
+   "gid": 0,
+   "mtime_ns": 1796700866060486305
+  },
+  "depois": {
+   "sha256": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd",
+   "tamanho": 2568683520,
+   "modo": "0o444",
+   "uid": 0,
+   "gid": 0,
+   "mtime_ns": 1796700866060486305
+  },
+  "inalterada": true,
+  "sha256_homologado": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd"
+ },
+ "host": {
+  "conta": "accio-vizin",
+  "uid": 951,
+  "grupos_extras": [],
+  "uid_mantenedor": 1000,
+  "casa_mantenedor_legivel": false,
+  "base_gravavel": false
+ },
+ "restos_removidos_no_inicio": [],
+ "vm_referencia": {
+  "antes": "29a676c81171b7b0cb77d54ce1c041db3c0d82c3887b8a9c816c7536e1e43850 desligado",
+  "depois": "29a676c81171b7b0cb77d54ce1c041db3c0d82c3887b8a9c816c7536e1e43850 desligado"
+ }
+}
