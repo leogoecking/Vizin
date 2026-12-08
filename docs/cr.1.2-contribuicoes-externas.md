@@ -12,15 +12,17 @@ A triagem termina num parecer para decisão humana. Nada muda no tracker, e nada
 
 ## 2. Inventário das capacidades (verificado LOCAL)
 
+Versões exatas e sistema do host ficam no registro local privado do mantenedor; aqui fica só o que a homologação exige. Depois de atualizar qualquer componente, repita a validação (§5.0).
+
 | Componente | Versão | O que oferece aqui | Limite relevante |
 |---|---|---|---|
-| **AI-Jail** | 3.5.0 (`ai-jail-bin`) | Bubblewrap mais Landlock, seccomp e rlimits. Tem `--private-home` (HOME em tmpfs), egresso filtrado por proxy CONNECT (`--no-network --allow-host`), `--no-agent-state`, `--no-docker`/`--no-ssh`/`--no-github` (padrão desligado), `--egress-log` e `--map` somente leitura. | O próprio projeto diz que **não é barreira contra código hostil** e recomenda uma VM descartável para isso. `--lockdown` descarta `--map`, `--rw-map` e `--env` (visto no `--dry-run`), por isso não serve para o Claude. Recusa `--rw-map` sobreposto a um `--map`. |
-| **Bubblewrap** | 0.13.1 | É a base do AI-Jail e do executor do AccioQA. | Rodar o Bubblewrap dentro do AI-Jail falha: `loopback: Failed to create NETLINK_ROUTE socket: Operation not permitted` (seccomp do AI-Jail). Ver §3. |
+| **AI-Jail** | homologada (registro local) | Bubblewrap mais Landlock, seccomp e rlimits. Tem `--private-home` (HOME em tmpfs), egresso filtrado por proxy CONNECT (`--no-network --allow-host`), `--no-agent-state`, `--no-docker`/`--no-ssh`/`--no-github` (padrão desligado), `--egress-log` e `--map` somente leitura. | O próprio projeto diz que **não é barreira contra código hostil** e recomenda uma VM descartável para isso. `--lockdown` descarta `--map`, `--rw-map` e `--env` (visto no `--dry-run`), por isso não serve para o Claude. Recusa `--rw-map` sobreposto a um `--map`. |
+| **Bubblewrap** | homologada (registro local) | É a base do AI-Jail e do executor do AccioQA. | Rodar o Bubblewrap dentro do AI-Jail falha: `loopback: Failed to create NETLINK_ROUTE socket: Operation not permitted` (seccomp do AI-Jail). Ver §3. |
 | **AccioQA** | `e8e38fa` (árvore limpa), CLI `0.1.0-dev` | Campanhas locais isoladas por Bubblewrap (`bubblewrap-v4`): rede própria sem saída, `/etc` sintético, HOME temporário, cópia descartável por etapa. Catálogo com `source.semgrep@1` (Semgrep CE 1.188.0, regras próprias), `source.gitleaks@1` (Gitleaks 8.30.1, relatório redigido e sanitizado) e `npm.osv@1` (OSV-Scanner 2.7.1, base offline). | Não roda dentro do AI-Jail (§3). As regras Semgrep são estreitas: 9 regras, 2 para TS/JS. O Gitleaks marca o escopo como incompleto quando há arquivos grandes ou fragmentados. O resultado nunca vale como aprovação (`quality_approved: false`). |
-| **AI-Memory** | 3.7.4 | Hooks do Claude Code em `~/.claude/settings.json` capturam prompts e trechos de ferramentas, enviam ao servidor `127.0.0.1:49374` e, se ele estiver fora, gravam no spool local (`~/.local/share/ai-memory/hook-spool`). O `backfill` importa transcripts de `~/.claude/projects`. | Captura tudo por padrão (modo *denylist*). Qualquer sessão com hooks que leia conteúdo externo pode levá-lo à memória. |
+| **AI-Memory** | homologada (registro local) | Hooks do Claude Code em `~/.claude/settings.json` capturam prompts e trechos de ferramentas, enviam ao servidor `127.0.0.1:49374` e, se ele estiver fora, gravam no spool local (`~/.local/share/ai-memory/hook-spool`). O `backfill` importa transcripts de `~/.claude/projects`. | Captura tudo por padrão (modo *denylist*). Qualquer sessão com hooks que leia conteúdo externo pode levá-lo à memória. |
 | **issue-audit** | `goecking-skills@64d9f6d`, `SKILL.md` sha256 `4652a362…b72666c` | Método de triagem: separa observação, causa e pedido, trata texto da issue como material e não faz mudança remota. | Skill global (symlink em `~/.claude/skills`). A triagem usa a cópia de `origin/main` (remoto do mesmo dono da Vizin), com o SHA-256 fixado em `SKILL_SHA256`, não a árvore de trabalho. |
-| Claude Code | 2.1.339 | `--tools`, `--strict-mcp-config`, `--setting-sources user`, `--no-session-persistence`, `permissions.deny`, `disableAllHooks`. | `--bare` dispensaria hooks e CLAUDE.md, mas só aceita `ANTHROPIC_API_KEY`, e a máquina usa login OAuth. |
-| `gh` | 2.106.0 | API do GitHub pelo token do operador, **somente no host**. | — |
+| Claude Code | homologada (registro local) | `--tools`, `--strict-mcp-config`, `--setting-sources user`, `--no-session-persistence`, `permissions.deny`, `disableAllHooks`. | `--bare` dispensaria hooks e CLAUDE.md, mas só aceita `ANTHROPIC_API_KEY`, e a máquina usa login OAuth. |
+| `gh` | homologada (registro local) | API do GitHub pelo token do operador, **somente no host**. | — |
 
 **Configuração do repositório lida (GET, sem alteração):**
 - Ruleset `protect-main` ativo.
@@ -133,7 +135,7 @@ tools/contrib/auditoria.sh triar   ~/.local/share/vizin-contrib/casos/pr-45-<UTC
 
 ## 7. Evidências (LOCAL, 2026-12-08)
 
-Em [`docs/evidence/cr.1.2/`](evidence/cr.1.2/), com `$HOME` e o dono do repositório anonimizados:
+Em [`docs/evidence/cr.1.2/`](evidence/cr.1.2/), com `$HOME` e o dono do repositório anonimizados. Em 2026-12-08, a versão do Bubblewrap e o kernel do host foram redigidos em `validacao-varredura.json` (campo `ambiente`); os resultados não mudaram e o original fica no registro local privado:
 
 | Arquivo | Conteúdo |
 |---|---|

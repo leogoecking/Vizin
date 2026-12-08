@@ -1,7 +1,7 @@
 {
  "campanha": 4,
  "sha": "5654f5c015486955131386c86c093dfb6be2de27",
- "ambiente": "bubblewrap-v4/linux/amd64/bubblewrap 0.13.1/7.3.6-11-omarchy/71ff7a6e248d9a0718344c957ec709cb6f0b18631682fa404d7cff2af3ff341d/vizin-contrib-scanners-v1",
+ "ambiente": "bubblewrap-v4/linux/amd64/bubblewrap <versão>/<kernel do host>/71ff7a6e248d9a0718344c957ec709cb6f0b18631682fa404d7cff2af3ff341d/vizin-contrib-scanners-v1",
  "estado": "completed",
  "etapas": {
   "semgrep-ce": {
