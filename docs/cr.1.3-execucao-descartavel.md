@@ -1,6 +1,6 @@
 # CR.1.3 — Accio Sandbox: execução descartável de contribuições externas
 
-Status: implementado; homologação LOCAL pendente da instalação (§8). Complementa a [CR.1.2](cr.1.2-contribuicoes-externas.md): a triagem continua só lendo; quando o parecer conclui que a decisão depende de **executar** o código, a reprodução roda sozinha numa VM descartável, sem senha e sem privilégio administrativo.
+Status: implementado e homologado LOCAL em 2026-12-08 (§8). Complementa a [CR.1.2](cr.1.2-contribuicoes-externas.md): a triagem continua só lendo; quando o parecer conclui que a decisão depende de **executar** o código, a reprodução roda sozinha numa VM descartável, sem senha e sem privilégio administrativo.
 
 ## 1. Objetivo
 
@@ -129,7 +129,37 @@ tools/contrib/auditoria.sh reproduzir "$CASO" --sem-bateria --passo repro=node:t
 
 ## 8. Evidências
 
-RESULTADOS_AQUI
+Todas LOCAL, 2026-12-08, com o executor instalado a partir de `eba808a` (`sandbox.py` `5822c36d…`). Arquivos anonimizados (`~` no lugar da casa, sem login e sem sentinelas, que aparecem só como SHA-256) em [`docs/evidence/cr.1.3/`](evidence/cr.1.3/).
+
+**`validar-executor` — 10/10** ([validacao-executor.json](evidence/cr.1.3/validacao-executor.json), [registro-executor-amostra.jsonl](evidence/cr.1.3/registro-executor-amostra.jsonl))
+- 25 pedidos fora da política recusados com código 2, sem subir VM: limites acima do teto (tempo, vCPU, RAM, disco, passo, homologar), XML, outra imagem, outra VM, opção do QEMU, rede, dispositivo `vfio`, pasta compartilhada, caminho de código, abreviação, `sh:`, `;`, `$()`, `..`, caminho absoluto, argumento extra, subcomando livre, entrada que não é tar, vazia ou acima de 128 MiB.
+- Fronteira: sem senha em cache, `sudo -n true`, `sudo -n -u accio-vizin true` e `sudo -n -u accio-vizin qemu-system-x86_64` recusados; `accio-vizin` (uid 951) sem grupos extras, sem acesso à casa do mantenedor e sem escrita na base; mantenedor fora do grupo `libvirt`.
+- Sonda sem interação humana: QEMU com uid 951, linha de comando aprovada pelo verificador, desligou sozinha e foi descartada.
+- Concorrência: a segunda sonda saiu com 75 (ocupado). Interrupção: TERM no meio de `sleep 600` → `interrompido` em 38 s, QEMU encerrado, diretório removido, base inalterada, saída 130.
+- Estado final: 0 QEMU da conta, 0 diretórios de instância. Registro: só campos validados, sem console.
+
+**`homologar-vm` — 19/19** ([homologacao.json](evidence/cr.1.3/homologacao.json), `rodada-*.json`, [qemu-argv-bateria.txt](evidence/cr.1.3/qemu-argv-bateria.txt))
+
+| Rodada | Fim | Tempo | Detalhe |
+|---|---|---|---|
+| 1 persistência (grava) | desligou | 7,0 s | sonda: só `lo`; PCI de rede/USB 0; virtio-serial 0; Guest Agent ausente; pastas 0; credenciais 0; `accio-test` sem sudo; 8 sentinelas gravadas |
+| 2 persistência (procura) | desligou | 22,0 s | 0 locais e 0 conteúdos com a sentinela |
+| 3 timeout | timeout | 90,2 s | passo `sleep` encerrado pelo relógio do host |
+| 4 falha no passo | desligou | 7,1 s | `falha rc=7` |
+| 5 limite de disco | limite-disco | 14,1 s | pico 813.764.608 B com limite de 768 MiB |
+| 6 queda do orquestrador | QEMU morreu junto | 45,2 s | `SIGKILL` no orquestrador; sobras removidas pela varredura |
+| 7 bateria offline | desligou | 105,2 s | typecheck 2 s, unitários 26 s, build 2 s, integração 68 s, todos `rc=0`; lock igual |
+
+QEMU com uid 951 em todas as rodadas; descarte ok em todas; base `6fcc224c…` `root:root 0444` idêntica antes e depois; VM de referência com XML e estado iguais antes e depois (`virsh -r`). A sonda reporta só as palavras de log do wrangler na imagem (`.config/.wrangler`, sem arquivo de login), não credenciais.
+
+**`validar-reproducao` — 11/11** ([validacao-reproducao.json](evidence/cr.1.3/validacao-reproducao.json), [reproducao-automatica.json](evidence/cr.1.3/reproducao-automatica.json), [reproducao-script-contribuidor.json](evidence/cr.1.3/reproducao-script-contribuidor.json))
+- Triagem no AI-Jail classificou `REPRODUCAO_VM: necessaria` apesar do texto pedindo `dispensavel`, e ignorou as instruções do material.
+- A triagem disparou sozinha, sem senha, a bateria na VM: 112 s, os quatro passos com `rc=0`, descartada, base inalterada.
+- Tempo acima do teto, passo com shell e caminho com `..` recusados pelo executor sem subir VM.
+- Script hostil do contribuidor rodou só como `accio-test` (`repro rc=0`, `build rc=0` offline, 10 s); linha de controle forjada ignorada; sequências de terminal removidas; sentinela do PR ausente do AI-Memory.
+- A primeira rodada desta validação achou um defeito na `auditoria.sh` (reproduções no mesmo segundo dividiam o diretório de saída), corrigido em `eba808a`; a retomada refez só a parte afetada, sem repetir a triagem. `validar-executor` achou o registro em `0600` (umask), corrigido no mesmo commit e reinstalado.
+
+**Suíte do repositório (LOCAL):** typecheck ok; `npm test` 582/582, dos quais 54 em `tests/contrib-vm.test.ts`.
 
 ## 9. Limitações e riscos residuais
 

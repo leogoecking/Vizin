@@ -1,0 +1,112 @@
+{
+ "recusas_rc": {
+  "limite-tempo": "2",
+  "limite-vcpus": "2",
+  "limite-ram": "2",
+  "limite-disco": "2",
+  "limite-passo": "2",
+  "limite-homologar": "2",
+  "xml": "2",
+  "imagem": "2",
+  "outra-vm": "2",
+  "qemu-opcao": "2",
+  "rede": "2",
+  "hostdev": "2",
+  "pasta-compartilhada": "2",
+  "caminho-codigo": "2",
+  "abreviacao": "2",
+  "shell-tipo": "2",
+  "shell-metacaractere": "2",
+  "shell-substituicao": "2",
+  "caminho-pai": "2",
+  "caminho-absoluto": "2",
+  "argumento-extra": "2",
+  "subcomando": "2",
+  "entrada-nao-tar": "2",
+  "entrada-vazia": "2",
+  "entrada-grande": "2"
+ },
+ "acesso_direto": {
+  "escrita_base": "1",
+  "sudo_root": "1",
+  "sudo_conta_outro": "1",
+  "sudo_conta_qemu": "1",
+  "grupo_libvirt": "0",
+  "grupos_conta": "accio-vizin"
+ },
+ "host": {
+  "conta": "accio-vizin",
+  "uid": 951,
+  "grupos_extras": [],
+  "uid_mantenedor": 1000,
+  "casa_mantenedor_legivel": false,
+  "base_gravavel": false
+ },
+ "concorrencia_rc": [
+  "0",
+  "75"
+ ],
+ "interrupcao_rc": "130",
+ "sonda": {
+  "instancia": "i-9qpedoq7",
+  "motivo_fim": "desligou",
+  "segundos": 7.0,
+  "qemu_uid": 951,
+  "descarte": {
+   "qemu_encerrado": true,
+   "diretorio_removido": true,
+   "ok": true
+  }
+ },
+ "interrompido": {
+  "instancia": "i-t62pmthu",
+  "motivo_fim": "interrompido",
+  "segundos": 38.1,
+  "descarte": {
+   "qemu_encerrado": true,
+   "diretorio_removido": true,
+   "ok": true
+  }
+ },
+ "estado_final": {
+  "limites": {
+   "vcpus": 2,
+   "ram_mib": 2048,
+   "disco_max_mib": 3072,
+   "io_bps": 104857600,
+   "io_iops": 2000,
+   "tempo_s": 1800,
+   "passo_tempo_s": 900,
+   "console_max_bytes": 4194304
+  },
+  "minimos": {
+   "vcpus": 1,
+   "ram_mib": 1024,
+   "disco_max_mib": 256,
+   "tempo_s": 60,
+   "passo_tempo_s": 30
+  },
+  "codigo_tar_max_mib": 128,
+  "base": {
+   "caminho": "/var/lib/libvirt/images/accio-sandbox/vizin-base-v1.qcow2",
+   "sha256": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd",
+   "tamanho": 2568683520
+  },
+  "instalado": true,
+  "qemu_ativos": 0,
+  "restos": 0
+ },
+ "verificacoes": {
+  "recusas: limites acima do teto, XML, imagem, outra VM, opção do QEMU, rede, dispositivo, pasta, caminhos, shell e entrada inválida": true,
+  "base: nem o mantenedor nem a conta dedicada abrem a imagem-base para escrita": true,
+  "privilégio: sem senha, o sudo não dá root nem outro comando da conta dedicada (true, qemu)": true,
+  "privilégio: conta dedicada sem grupos extras e mantenedor fora do grupo libvirt": true,
+  "host: QEMU roda como accio-vizin (nem root nem o mantenedor), sem acesso à casa do mantenedor": true,
+  "execução normal sem interação: sonda isolada e descartada": true,
+  "concorrência: segunda execução recusada como ocupada (75)": true,
+  "interrupção: TERM encerra a instância, descarta e preserva a base": true,
+  "descarte: nenhum QEMU vivo nem diretório de instância restante": true,
+  "registro: só campos validados, sem console nem conteúdo do caso": true
+ },
+ "aprovado": true
+}

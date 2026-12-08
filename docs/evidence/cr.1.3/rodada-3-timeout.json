@@ -1,0 +1,44 @@
+{
+ "instancia": "i-fusdjl16",
+ "limites": {
+  "vcpus": 2,
+  "ram_mib": 2048,
+  "disco_max_mib": 3072,
+  "io_bps": 104857600,
+  "io_iops": 2000,
+  "tempo_s": 90,
+  "passo_tempo_s": 900,
+  "console_max_bytes": 4194304
+ },
+ "motivo_fim": "timeout",
+ "erros": [],
+ "midia": {
+  "sha256_codigo_tar": "7ddb17c236934290b64c5f36da8bddbc8e70d9c8b247daa9df919120e27331b9"
+ },
+ "argv": {
+  "binario": true,
+  "padroes_desligados": true,
+  "sem_rede": true,
+  "so_dispositivos_previstos": true,
+  "console_so_serial_stdio": true,
+  "disco_gravavel_unico_overlay": true,
+  "midia_somente_leitura": true,
+  "sem_reinicio": true,
+  "seccomp": true,
+  "kvm": true,
+  "ok": true
+ },
+ "qemu_uid": 951,
+ "disco_pico_bytes": 16846848,
+ "segundos": 90.2,
+ "descarte": {
+  "qemu_encerrado": true,
+  "diretorio_removido": true,
+  "ok": true
+ },
+ "console": {
+  "bytes_recebidos": 53663,
+  "truncado": false
+ },
+ "passos": []
+}

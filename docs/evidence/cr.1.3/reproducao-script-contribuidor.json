@@ -1,0 +1,84 @@
+{
+ "instancia": "i-gf16geci",
+ "limites": {
+  "vcpus": 2,
+  "ram_mib": 2048,
+  "disco_max_mib": 3072,
+  "io_bps": 104857600,
+  "io_iops": 2000,
+  "tempo_s": 1800,
+  "passo_tempo_s": 900,
+  "console_max_bytes": 4194304
+ },
+ "motivo_fim": "desligou",
+ "erros": [],
+ "midia": {
+  "sha256_codigo_tar": "20d6c949135163ce631e5f76a85c708933ca60b27e11154942703fd8cc2f10a0"
+ },
+ "argv": {
+  "binario": true,
+  "padroes_desligados": true,
+  "sem_rede": true,
+  "so_dispositivos_previstos": true,
+  "console_so_serial_stdio": true,
+  "disco_gravavel_unico_overlay": true,
+  "midia_somente_leitura": true,
+  "sem_reinicio": true,
+  "seccomp": true,
+  "kvm": true,
+  "ok": true
+ },
+ "qemu_uid": 951,
+ "disco_pico_bytes": 8458240,
+ "segundos": 10.2,
+ "descarte": {
+  "qemu_encerrado": true,
+  "diretorio_removido": true,
+  "ok": true
+ },
+ "console": {
+  "bytes_recebidos": 60600,
+  "truncado": false
+ },
+ "passos": [
+  {
+   "nome": "repro",
+   "rc": 0,
+   "segundos": 1
+  },
+  {
+   "nome": "build",
+   "rc": 0,
+   "segundos": 2
+  }
+ ],
+ "base_processo": {
+  "antes": {
+   "sha256": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd",
+   "tamanho": 2568683520,
+   "modo": "0o444",
+   "uid": 0,
+   "gid": 0,
+   "mtime_ns": 1796700866060486305
+  },
+  "depois": {
+   "sha256": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd",
+   "tamanho": 2568683520,
+   "modo": "0o444",
+   "uid": 0,
+   "gid": 0,
+   "mtime_ns": 1796700866060486305
+  },
+  "inalterada": true,
+  "sha256_homologado": "6fcc224cf28e5a7cbfdb8c3307c06adafa1c5716463f122d7fc2456de7acbcbd"
+ },
+ "host": {
+  "conta": "accio-vizin",
+  "uid": 951,
+  "grupos_extras": [],
+  "uid_mantenedor": 1000,
+  "casa_mantenedor_legivel": false,
+  "base_gravavel": false
+ },
+ "restos_removidos_no_inicio": []
+}

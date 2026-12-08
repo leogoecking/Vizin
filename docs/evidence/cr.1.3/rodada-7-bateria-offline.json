@@ -1,0 +1,65 @@
+{
+ "instancia": "i-64uz8fht",
+ "limites": {
+  "vcpus": 2,
+  "ram_mib": 2048,
+  "disco_max_mib": 3072,
+  "io_bps": 104857600,
+  "io_iops": 2000,
+  "tempo_s": 1800,
+  "passo_tempo_s": 900,
+  "console_max_bytes": 4194304
+ },
+ "motivo_fim": "desligou",
+ "erros": [],
+ "midia": {
+  "sha256_codigo_tar": "224ebf67a64ea988ac3039c06a237aaa0b0663b975e4a43aa2736e37b1a02231"
+ },
+ "argv": {
+  "binario": true,
+  "padroes_desligados": true,
+  "sem_rede": true,
+  "so_dispositivos_previstos": true,
+  "console_so_serial_stdio": true,
+  "disco_gravavel_unico_overlay": true,
+  "midia_somente_leitura": true,
+  "sem_reinicio": true,
+  "seccomp": true,
+  "kvm": true,
+  "ok": true
+ },
+ "qemu_uid": 951,
+ "disco_pico_bytes": 70455296,
+ "segundos": 105.2,
+ "descarte": {
+  "qemu_encerrado": true,
+  "diretorio_removido": true,
+  "ok": true
+ },
+ "console": {
+  "bytes_recebidos": 70188,
+  "truncado": false
+ },
+ "passos": [
+  {
+   "nome": "typecheck",
+   "rc": 0,
+   "segundos": 2
+  },
+  {
+   "nome": "unitarios",
+   "rc": 0,
+   "segundos": 26
+  },
+  {
+   "nome": "build",
+   "rc": 0,
+   "segundos": 2
+  },
+  {
+   "nome": "integracao",
+   "rc": 0,
+   "segundos": 68
+  }
+ ]
+}
