@@ -15,8 +15,10 @@
 - [ ] Teste manual (descreva):
 
 ## Confirmações
+- [ ] Todos os commits têm `Signed-off-by` (`git commit -s`; DCO no CONTRIBUTING.md)
+- [ ] Concordo que o código entra sob a AGPL-3.0-only
 - [ ] Sem novas dependências (ou discutidas antes na issue: #…)
-- [ ] Arte nova é original e está no `ASSETS.json` correspondente
+- [ ] Não muda arte, paletas, salas nem a identidade visual (ou foi combinado antes na issue: #…)
 - [ ] Sem segredos, tokens ou dados pessoais no código, nos testes ou nas capturas
 - [ ] Não altera `wrangler.jsonc`, CI, `tools/contrib/` nem configurações de segurança (ou foi combinado antes)
 

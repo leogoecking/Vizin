@@ -130,11 +130,31 @@ npm run dev          # http://localhost:5173
 | Só com `?debug=1&scene=compare`: `V` `G` `E` `1`–`0` | Atalhos históricos de proposta, expressão, itens e cores |
 | Só com `?debug=1`: `B` `P` `H` | Footprints, caminhos, ocultar HUD |
 
-## Recursos gráficos e licenciamento
+## Recursos gráficos e dependências
 
 - **Arte:** toda a arte do protótipo é **original**. Os avatares de produção (`assets/avatar/`) foram desenhados pixel a pixel em `tools/art/urban/`, e cada PNG tem origem, autor e licença registrados em `assets/avatar/ASSETS.json`, verificados no CI. A arte de cenário (`assets/world/`) foi desenhada pixel a pixel em `tools/art/env/`, com manifesto próprio em `assets/world/ASSETS.json`, também verificado no CI. A sala de teste e as propostas históricas são geradas por código (`src/render/art/`). A amostra da P0.2.1 (`assets/samples/`) foi desenhada em `tools/samples/`. Não há sprites, fontes, texturas ou áudio de terceiros. As imagens em `docs/evidence/` são capturas e exportações desse mesmo código.
 - **Dependências:** o PixiJS (runtime) e suas dependências usam licenças MIT, ISC ou BSD. As ferramentas de desenvolvimento (Vite, Vitest, TypeScript) usam MIT ou Apache-2.0, e o `lightningcss` (usado só pelo Vite no build, não distribuído) usa MPL-2.0. Nenhum código de terceiros foi copiado para o repositório.
-- **Licença do projeto:** ainda **não definida**. Até o proprietário decidir, todos os direitos ficam reservados. Nenhuma licença de software foi adicionada. As opções em análise estão em [CR.1.4 §4](docs/cr.1.4-preparacao-comunidade.md#4-licença-opções-para-decisão-do-proprietário).
+- **Licença do projeto:** veja [Licenciamento](#licenciamento) abaixo.
+
+## Licenciamento
+
+A Vizin tem três partes com regras diferentes. Na dúvida sobre um arquivo, vale a primeira linha da tabela que o descreve.
+
+| Parte | Licença | O que inclui |
+|---|---|---|
+| **Arte e recursos gráficos** | **Todos os direitos reservados** (`LicenseRef-Vizin-AllRightsReserved`) | `assets/` inteiro (imagens, paletas, catálogos de arte e salas); os desenhos e paletas que geram a arte em código: `tools/art/urban/`, `tools/art/env/`, `tools/art/ramps.ts`, `tools/samples/` e `src/render/art/`; imagens em `docs/` (capturas, pranchas e evidências visuais) |
+| **Marca e identidade visual** | **Uso reservado** | O nome "Vizin", o slogan "Colaí na resenha. O mundo do seu jeito.", logotipos e a identidade visual descrita no [Art Bible](docs/art-bible.md) |
+| **Código-fonte** | **[GNU AGPL-3.0-only](LICENSE)** | Todo o resto: `src/` (exceto `src/render/art/`), `server/`, `tests/`, `itests/`, `bench/`, `tools/` (exceto as pastas de arte acima), configurações e o texto da documentação |
+
+**Executar e testar com a arte existente.** Mesmo com a arte reservada, qualquer pessoa pode clonar este repositório ou fazer fork dele com os recursos gráficos e usá-los para **executar, testar, depurar e preparar contribuições para a Vizin**, localmente ou na CI do próprio fork, inclusive gerando builds e capturas de tela para issues e PRs. Sem autorização por escrito do proprietário, não é permitido: publicar ou distribuir os recursos gráficos fora de forks deste repositório; usá-los em outro projeto, jogo ou serviço acessível a terceiros; ou criar obras derivadas da arte que não sejam contribuições à Vizin. Quem publicar um serviço baseado no código precisa trocar a arte e a identidade.
+
+**Marca, respeitando a AGPL.** Conforme a seção 7(e) da AGPL-3.0, a licença do código não concede direitos sobre o nome, o logotipo ou a identidade visual. A reserva da marca **não restringe** os direitos que a AGPL dá sobre o código: usar, estudar, modificar e redistribuir o código, manter avisos de autoria, identificadores e referências técnicas ao nome no código, e dizer com precisão que um trabalho é "baseado na Vizin". O que fica reservado é apresentar um projeto, fork ou serviço como a Vizin oficial, ou usar o nome, o logotipo e a identidade visual para identificá-lo.
+
+**Rede (AGPL, seção 13).** Quem rodar uma versão **modificada** do código como serviço acessível pela rede precisa oferecer aos usuários o código-fonte dessa versão, sob a AGPL-3.0-only.
+
+**Contribuições** entram sob a AGPL-3.0-only, com o [Certificado de Origem do Desenvolvedor](CONTRIBUTING.md#certificado-de-origem-do-desenvolvedor-dco) (`Signed-off-by` em cada commit, conferido pela CI). Arte para a Vizin só com combinação prévia ([CONTRIBUTING](CONTRIBUTING.md#arte-e-identidade)).
+
+Este resumo não substitui o texto da [licença](LICENSE).
 
 ## Contribuir
 

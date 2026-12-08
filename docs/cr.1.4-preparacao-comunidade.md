@@ -1,6 +1,6 @@
 # CR.1.4 — Preparação da Vizin para contribuições da comunidade
 
-**Status:** em revisão (PR exclusivo; sem merge nem deploy) · **Data:** 2026-12-08 · **Base:** `main` em `2e8d81f` (CR.1.2 e CR.1.3 homologadas e mergeadas)
+**Status:** em revisão no PR #18 (sem merge nem deploy); licença decidida pelo proprietário (§4) · **Data:** 2026-12-08 · **Base:** `main` em `2e8d81f` (CR.1.2 e CR.1.3 homologadas e mergeadas)
 
 ## 1. Escopo
 
@@ -13,9 +13,12 @@
 | [`SECURITY.md`](../SECURITY.md) | Relato privado (GitHub *Report a vulnerability*; alternativa sem detalhes), prazos, escopo, pesquisa de boa-fé |
 | [`.github/ISSUE_TEMPLATE/`](../.github/ISSUE_TEMPLATE/) | `bug.md` (rótulo `bug`), `sugestao.md` (rótulo `enhancement`), `config.yml` sem issue em branco |
 | [`.github/pull_request_template.md`](../.github/pull_request_template.md) | O que muda, por quê, testes da CI, confirmações (dependências, arte, segredos, áreas protegidas) |
-| [`AGENTS.md`](../AGENTS.md) | Uso **obrigatório** do workflow da CR.1.2/CR.1.3 para conteúdo externo; o que um agente comum não pode fazer; infraestrutura homologada; segredos; fluxo de trabalho |
+| [`AGENTS.md`](../AGENTS.md) | Uso **obrigatório** do workflow da CR.1.2/CR.1.3 para conteúdo externo, **inclusive títulos** de issues e PRs, nomes de branch e mensagens de commit; o que um agente comum não pode fazer; infraestrutura homologada; segredos; fluxo de trabalho com `git commit -s` |
+| [`LICENSE`](../LICENSE) | Texto oficial da GNU AGPL-3.0 (`gnu.org/licenses/agpl-3.0.txt`, 34.523 bytes, SHA-256 `0d96a4ff…079abcb0`), sem alteração |
+| `package.json` | `"license": "AGPL-3.0-only"` (mantido `"private": true`) |
+| [`.github/workflows/dco.yml`](../.github/workflows/dco.yml), [`tools/ci/dco.sh`](../tools/ci/dco.sh) | Verificação **DCO (Signed-off-by)** em todo PR para a `main` |
 
-**Não entra:** funcionalidades do jogo, infraestrutura homologada (`tools/contrib/`, executor, CI, `wrangler.jsonc`), cadastro público, dependências, configuração do repositório no GitHub e a escolha da licença (§4).
+**Não entra:** funcionalidades do jogo, infraestrutura homologada (`tools/contrib/`, executor, `ci.yml`, `wrangler.jsonc`), validadores e manifestos de arte, cadastro público, dependências e configuração do repositório no GitHub.
 
 ## 2. Pendência do proprietário: relato privado de vulnerabilidades
 
@@ -33,50 +36,44 @@ O `SECURITY.md` aponta para o relato privado do GitHub, mas ele está **desativa
 | Dependências de runtime (`package-lock.json`) | `pixi.js` e dependências: 9 MIT, 2 BSD-3-Clause, 1 ISC. Compatíveis com qualquer opção abaixo (exigem manter o aviso de copyright) |
 | Dependências de desenvolvimento | MIT, Apache-2.0, BSD, ISC, 0BSD, CC0; `lightningcss` (MPL-2.0) e `@img/sharp-*` (LGPL-3.0-or-later, via Wrangler). Nenhuma é distribuída no build nem copiada para o repositório; não restringem a licença da Vizin |
 
-Sem licença, uma contribuição externa também não vem com permissão explícita do autor para o projeto usá-la. Por isso o `CONTRIBUTING.md` avisa que PRs de código ou arte podem esperar a decisão.
+O levantamento acima é o estado **antes** da decisão do §4.
 
-## 4. Licença: opções para decisão do proprietário
+## 4. Licença: decisão do proprietário (2026-12-08)
 
-Nada foi aplicado. É uma comparação técnica, não aconselhamento jurídico. Código, arte e marca podem ter licenças diferentes; a decisão pode separar os três.
+Opções apresentadas: manter tudo reservado, MIT, Apache-2.0, AGPL-3.0 ou MPL-2.0 no código; arte reservada ou Creative Commons; DCO, CLA ou nenhum termo de entrada. O proprietário aprovou:
 
-### 4.1 Código
+| Parte | Decisão | Aplicação |
+|---|---|---|
+| Código-fonte | **AGPL-3.0-only**, texto oficial | `LICENSE`, `package.json`, README §Licenciamento |
+| Arte e recursos gráficos | **Todos os direitos reservados** | Sem mudança: manifestos `LicenseRef-Vizin-AllRightsReserved` e validadores mantidos |
+| Marca e identidade visual | **Uso reservado**, sem restringir os direitos da AGPL sobre o código | README §Licenciamento (AGPL seção 7(e)) |
+| Contribuições | **DCO**, `Signed-off-by` em cada commit, verificado na CI dos PRs | CONTRIBUTING (texto do DCO 1.1), `dco.yml`, `tools/ci/dco.sh`, modelo de PR |
 
-| Opção | O que permite | Prós | Contras |
-|---|---|---|---|
-| **A. Manter todos os direitos reservados** | Ler (o repositório é público); nada mais | Nenhuma mudança; máxima reserva | Contribuir fica juridicamente ambíguo; forks e reuso não são permitidos; afasta contribuidores |
-| **B. MIT** | Qualquer uso, inclusive fechado, mantendo o aviso | Simples, conhecida, mesma das dependências de runtime | Alguém pode publicar um clone comercial fechado do servidor |
-| **C. Apache-2.0** | Como a MIT, com concessão explícita de patentes e arquivo `NOTICE` | Proteção de patentes para quem usa e contribui | Um pouco mais burocrática; mesmo risco de clone fechado |
-| **D. AGPL-3.0** | Uso e modificação, mas quem roda uma versão modificada como serviço precisa publicar o código | Evita clones fechados de um jogo online; contribuições voltam ao projeto | Afasta parte de empresas e contribuidores; relicenciar depois exige permissão de todos os autores (ou CLA) |
-| **E. MPL-2.0** | Copyleft por arquivo: arquivos modificados ficam abertos, o resto pode ser fechado | Meio-termo | Não cobre uso em rede como a AGPL; menos comum em jogos |
+### 4.1 Escopo das licenças
 
-### 4.2 Arte (`assets/`) e identidade
+O recorte fica no [README](../README.md#licenciamento) e vale por caminho:
 
-| Opção | Efeito |
-|---|---|
-| **Manter `AllRightsReserved`** (atual) | A arte, a paleta e a identidade continuam exclusivas, mesmo com o código aberto. Nenhuma mudança nos validadores |
-| **CC BY-NC-ND 4.0** | Permite compartilhar a arte com crédito, sem uso comercial e sem modificação |
-| **CC BY-SA 4.0** ou **CC BY 4.0** | Permite remix e uso comercial; adequado se o objetivo for arte comunitária |
+- **Reservados (arte):** `assets/` inteiro; `tools/art/urban/`, `tools/art/env/`, `tools/art/ramps.ts`, `tools/samples/` e `src/render/art/` (desenhos e paletas em código que geram a arte); imagens em `docs/`.
+- **Reservados (marca):** nome "Vizin", slogan, logotipos e a identidade do Art Bible.
+- **AGPL-3.0-only:** todo o resto, inclusive os validadores, carregadores e o renderizador que usam a arte.
+- **Permissão para executar e testar:** qualquer pessoa pode clonar ou fazer fork com a arte e usá-la para executar, testar, depurar e preparar contribuições, localmente ou na CI do fork. Publicar a arte fora de forks deste repositório, usá-la em outro projeto ou serviço, ou derivar arte que não seja contribuição à Vizin exige autorização por escrito.
+- **Contribuições de arte:** o DCO cobre código; arte só entra com combinação prévia, caso a caso.
 
-O **nome e a marca "Vizin"** não são cobertos por licenças de direito autoral. Uma licença aberta no código não autoriza usar o nome; isso pode ser dito no README.
+### 4.2 Verificação do DCO
 
-### 4.3 Entrada de contribuições
+- Roda em `pull_request` para a `main`, com `permissions: contents: read`, sem segredos, `persist-credentials: false` e a mesma ação de checkout fixada por SHA do `ci.yml`.
+- Os SHAs de base e head entram por variável de ambiente, nunca interpolados no script.
+- `tools/ci/dco.sh` percorre `git rev-list --no-merges BASE..HEAD` e exige, em cada commit, um trailer `Signed-off-by` idêntico a `nome <e-mail>` do autor. Não imprime mensagens nem identidades (conteúdo de fora), só o SHA curto e "ok" ou "FALHA".
+- Limite conhecido: o script vem do próprio checkout do PR. Um PR que altere `tools/ci/` ou `.github/workflows/` pode enfraquecer a própria verificação; por isso essas áreas estão protegidas no CONTRIBUTING e no AGENTS, e a revisão do diff continua obrigatória.
 
-| Opção | Efeito |
-|---|---|
-| **DCO** (`Signed-off-by` em cada commit) | O autor declara que pode contribuir sob a licença do projeto. Leve; exige só `git commit -s` |
-| **CLA** | O autor concede ao projeto direitos amplos, inclusive de relicenciar. Útil com AGPL se houver plano de licença comercial; mais atrito |
-| **Nenhum** (*inbound = outbound*) | A contribuição entra sob a mesma licença do projeto, por convenção do GitHub. Funciona melhor com licença permissiva |
+### 4.3 Pendências do proprietário
 
-### 4.4 Recomendação
-
-Para um jogo online que quer receber contribuições sem permitir clones fechados do servidor: **código AGPL-3.0-only**, **arte mantida em `AllRightsReserved`** e **DCO** nos commits. Se a prioridade for o máximo de adoção e o mínimo de atrito: **MIT** no código, arte reservada e sem DCO. Nos dois casos, a arte continua reservada, e os validadores e testes não mudam.
-
-### 4.5 O que muda quando a decisão for tomada (outra CR)
-
-- `LICENSE` na raiz (e `NOTICE`, se Apache-2.0);
-- `"license"` no `package.json` (ex.: `"AGPL-3.0-only"`), mantendo `"private": true` para não publicar no npm;
-- README (seção de licenciamento), `CONTRIBUTING.md` (DCO ou CLA) e, se usar DCO, uma verificação de `Signed-off-by` no PR;
-- só se a arte mudar de licença: `licenses` nos dois `ASSETS.json`, a lista aceita em `src/avatar/assets.ts` e `src/world/assets.ts`, e os testes correspondentes.
+1. **Tornar a verificação obrigatória:** incluir "DCO (Signed-off-by)" nas verificações exigidas da proteção da `main` (*Settings → Rules*). Sem isso, a falha aparece no PR, mas não impede o merge.
+2. **Relato privado de vulnerabilidades** (§2).
+3. **Titular do copyright:** os documentos dizem "Projeto Vizin" e "autores da Vizin"; se quiser um aviso de copyright com o nome de uma pessoa ou empresa, ele deve ser escrito pelo proprietário.
+4. **Descrição nos manifestos de arte:** `assets/*/ASSETS.json` e os geradores em `tools/art/build-*.test.ts` ainda dizem "Todos os direitos reservados até o proprietário definir uma licença". O identificador e os validadores estão corretos; a frase pode ser atualizada numa mudança de arte (`npm run art:build` e `art:env`), fora desta CR.
+5. **Seção 13 da AGPL no serviço:** um link para o código-fonte na interface do jogo é boa prática para quem joga no staging; é mudança no jogo, fora desta CR.
+6. **Revisão jurídica:** o texto de permissão da arte e da marca é uma redação técnica, não aconselhamento jurídico.
 
 ## 5. Verificação
 
