@@ -16,7 +16,7 @@ Rodar código de issues e PRs externos (testes, build, script de reprodução) *
 
 | Item | Estado |
 |---|---|
-| Host | Omarchy, KVM (`/dev/kvm` `0666`), QEMU 11.1.3, `xorriso`, `python3` do sistema |
+| Host | Linux x86_64 com KVM (`/dev/kvm` `0666`), `qemu-system-x86_64`, `xorriso` e `python3` do sistema. Versões exatas e sistema do host ficam no registro local privado do mantenedor; aqui fica só o que a homologação exige. |
 | Imagem-base | `/var/lib/libvirt/images/accio-sandbox/vizin-base-v1.qcow2`, `root:root 0444`, SHA-256 `6fcc224c…acbcbd` fixado no executor. Debian 13, Node 26.14.0, npm 11.21.3, `accio-test` (uid 1000, sem sudo nem grupos privilegiados), checkout `/home/accio-test/Vizin` com `node_modules` |
 | Conta dedicada | `accio-vizin`: de sistema, sem senha, shell `nologin`, sem grupos extras; casa `/var/lib/accio-vizin` (`0711`), instâncias em `trabalho/` (`0700`) |
 | VM de referência | `accio-sandbox-001` no libvirt: **não é usada**; a homologação compara XML e estado antes e depois só com `virsh -r` |
@@ -186,7 +186,7 @@ QEMU com uid 951 em todas as rodadas; descarte ok em todas; base `6fcc224c…` `
 
 ## 9. Limitações e riscos residuais
 
-- **Fuga de VM** (falha no KVM/QEMU) cai na conta `accio-vizin`: sem sudo, sem grupos, sem acesso à casa do mantenedor; alcança o que é legível por todos no host. Mitigações: `-nodefaults`, só disco virtio, CD-ROM IDE e serial; seccomp do QEMU; sem rede. Não há SELinux/AppArmor no host.
+- **Fuga de VM** (falha no KVM/QEMU) cai na conta `accio-vizin`: sem sudo, sem grupos, sem acesso à casa do mantenedor, limitada ao que uma conta comum sem privilégios alcança. Mitigações: `-nodefaults`, só disco virtio, CD-ROM IDE e serial; seccomp do QEMU; sem rede; QEMU e kernel do host mantidos atualizados.
 - **CPU sem cota de cgroup:** sem libvirt nem gerenciador systemd da conta, o teto é o número de vCPUs (até ~200% com 2 vCPUs; antes, 150%) com prioridade reduzida (`nice 10`).
 - **RAM do processo:** a memória do convidado é fixa (2048 MiB); a sobrecarga do próprio QEMU não tem teto rígido.
 - **Root no convidado** pode forjar marcadores (o nonce é legível a root lá dentro). O resultado continua contido na VM; o host trata a saída como dado.
