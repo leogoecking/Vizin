@@ -1,0 +1,80 @@
+{
+ "campanha": 4,
+ "sha": "5654f5c015486955131386c86c093dfb6be2de27",
+ "ambiente": "bubblewrap-v4/linux/amd64/bubblewrap 0.13.1/7.3.6-11-omarchy/71ff7a6e248d9a0718344c957ec709cb6f0b18631682fa404d7cff2af3ff341d/vizin-contrib-scanners-v1",
+ "estado": "completed",
+ "etapas": {
+  "semgrep-ce": {
+   "status": "incomplete",
+   "escopo": {
+    "revision": "tracked-source-v1",
+    "status": "incomplete",
+    "expected": 173,
+    "rules": [
+     "accioqa.node.exec-concatenation",
+     "accioqa.node.tls-verification-disabled"
+    ],
+    "ignored": [
+     {
+      "file": "tools/net/mint-token.d.mts",
+      "reason": "scanner_not_reported"
+     }
+    ],
+    "errors": []
+   },
+   "achados": [
+    [
+     "accioqa.node.exec-concatenation",
+     "src/contrib-sintetico.ts",
+     4
+    ]
+   ]
+  },
+  "gitleaks": {
+   "status": "incomplete",
+   "escopo": {
+    "revision": "tracked-text-v2",
+    "status": "incomplete",
+    "entries": 696,
+    "staged": 278,
+    "excluded_format": 413,
+    "excluded_links": 0,
+    "excluded_lfs": 0,
+    "oversized": 5,
+    "fragmented": 2,
+    "limit_reached": false,
+    "diagnostics": "none_emitted",
+    "files_with_findings": 10
+   },
+   "achados_por_regra": {
+    "github-pat": 1,
+    "generic-api-key": 9
+   }
+  },
+  "osv-npm": {
+   "status": "passed",
+   "inventario": {
+    "status": "complete",
+    "lock_sha256": "c62ba4dc1d3eb4059fcf67a0640c2a265b0e4bc5c8d211d82c65b3526bfd80e0",
+    "expected": 227,
+    "scanned": 227,
+    "unresolved": 0
+   },
+   "achados": 0,
+   "snapshot": "2026-12-06T05:18:39Z"
+  }
+ },
+ "aninhado_rc": 1,
+ "aninhado_msg": "isolamento Bubblewrap indisponível: exit status 1",
+ "verificacoes": {
+  "varredura: três scanners executados no Bubblewrap do AccioQA": true,
+  "varredura: Gitleaks encontrou o token fictício (github-pat)": true,
+  "varredura: Semgrep apontou o exec com concatenação": true,
+  "varredura: OSV leu o package-lock inteiro": true,
+  "varredura: valor fictício ausente de relatórios e do registro": true,
+  "isolamento: AccioQA recusa rodar dentro do AI-Jail (Bubblewrap aninhado)": true,
+  "conferência: relatório do próprio AccioQA, íntegro, concluído e do commit varrido": true,
+  "conferência: SHA trocado e anexo alterado depois da varredura são recusados": true
+ },
+ "aprovado": true
+}
