@@ -186,10 +186,11 @@ describe('executor, instalação e integração com a CR.1.2', () => {
     expect(code).toMatch(/libc\.prctl\(1, signal\.SIGKILL\)/);          // PR_SET_PDEATHSIG no QEMU
     expect(code).toMatch(/RLIMIT_FSIZE/);
     expect(code).toMatch(/signal\.SIGTERM, signal\.SIGINT, signal\.SIGHUP/);
-    expect(code).toMatch(/bloco\[257:262\] != b"ustar"/);
+    expect(code).toMatch(/cab\[257:262\] != b"ustar"/);
     expect(code).toMatch(/allow_abbrev=False/);
     expect(code).not.toMatch(/import libvirt|qemu:\/\/\/|virsh|\[\s*"sudo"|\["mount"|"mount",|qemu-nbd|losetup|guestmount/);
-    const reg = code.match(/registrar\(\{\*\*log, "fim": motivo[\s\S]*?\}\)/)?.[0] ?? '';
+    const reg = code.match(/registrar\(\{\*\*log, "fim": res\.get[\s\S]*?\}\)/)?.[0] ?? '';
+    expect(reg).toMatch(/veredito/);
     expect(reg).not.toMatch(/console|marcadores|argv/i);
   });
 
@@ -256,5 +257,74 @@ describe('executor, instalação e integração com a CR.1.2', () => {
     for (const k of ['/root/.ssh', '/etc/shadow', '/run/credentials', 'sudo -n', 'detached: true', 'fetch(', 'VZ13|0000', '\\x1b]0;']) {
       expect(js, k).toContain(k);
     }
+  });
+});
+
+describe('executor: códigos de saída, trava e prazo da entrada (regressões da revisão do #17)', () => {
+  const ver = (cmd: string, res: unknown, base = true, pedidos: string[] | null = ['a', 'b']) =>
+    JSON.parse(py(`print(json.dumps(d.veredito(${JSON.stringify(cmd)}, json.loads(sys.stdin.read()), ${base ? 'True' : 'False'}, ${pedidos === null ? "None" : JSON.stringify(pedidos)})))`,
+      JSON.stringify(res)));
+  const ok = { ok: true };
+  const passos = (a: number, b: number) => [{ nome: 'a', rc: a, segundos: 1 }, { nome: 'b', rc: b, segundos: 1 }];
+  const casos: [string, string, Record<string, unknown>, boolean, string, string, number][] = [
+    ['sucesso', 'executar', { motivo_fim: 'desligou', passos: passos(0, 0), descarte: ok }, true, 'sucesso', 'ok', 0],
+    ['teste falhou', 'executar', { motivo_fim: 'desligou', passos: passos(0, 1), descarte: ok }, true, 'falha-nos-testes', 'ok', 10],
+    ['passo pedido não rodou', 'executar', { motivo_fim: 'desligou', passos: passos(0, 0).slice(0, 1), descarte: ok }, true, 'falha-nos-testes', 'ok', 10],
+    ['timeout', 'executar', { motivo_fim: 'timeout', passos: [], descarte: ok }, true, 'timeout', 'ok', 11],
+    ['limite de disco', 'executar', { motivo_fim: 'limite-disco', passos: [], descarte: ok }, true, 'limite-disco', 'ok', 12],
+    ['QEMU saiu com erro', 'executar', { motivo_fim: 'qemu-saiu-1', passos: [], descarte: ok }, true, 'falha-da-instancia', 'ok', 13],
+    ['preparação falhou', 'executar', { motivo_fim: 'desligou', passos: [], descarte: ok, marcadores: [['caso', 'preparado', 'nao']] }, true, 'falha-na-preparacao', 'ok', 14],
+    ['interrompido', 'executar', { motivo_fim: 'interrompido', passos: [], descarte: ok }, true, 'interrompido', 'ok', 130],
+    ['testes ok, descarte falhou', 'executar', { motivo_fim: 'desligou', passos: passos(0, 0), descarte: { ok: false } }, true, 'sucesso', 'falhou', 20],
+    ['timeout e descarte falhou', 'executar', { motivo_fim: 'timeout', passos: [], descarte: { ok: false } }, true, 'timeout', 'falhou', 20],
+    ['base alterada prevalece', 'executar', { motivo_fim: 'desligou', passos: passos(0, 0), descarte: { ok: false } }, false, 'sucesso', 'falhou', 21],
+    ['sonda', 'sonda', { motivo_fim: 'desligou', passos: [], descarte: ok }, true, 'sucesso', 'ok', 0],
+  ];
+  for (const [nome, cmd, res, base, execucao, descarte, codigo] of casos) {
+    it(`veredito: ${nome} → ${codigo}`, () => {
+      const v = ver(cmd, res, base, cmd === 'sonda' ? null : ['a', 'b']);
+      expect(v).toEqual({ execucao, descarte, base: base ? 'inalterada' : 'ALTERADA', codigo });
+    });
+  }
+  it('veredito da homologação: aprovada 0, reprovada 1, descarte falho 20', () => {
+    const h = (aprovado: boolean, d2: boolean) => ({ aprovado, rodadas: { a: { descarte: ok }, b: { descarte: { ok: d2 } } } });
+    expect(ver('homologar', h(true, true)).codigo).toBe(0);
+    expect(ver('homologar', h(false, true)).codigo).toBe(1);
+    expect(ver('homologar', h(true, false)).codigo).toBe(20);
+  });
+
+  it('a trava é tomada antes de ler o tar; ocupado não consome a entrada', () => {
+    const f = read(SB).match(/def executar_pedido[\s\S]*?\n    finally:/)?.[0] ?? '';
+    expect(f.indexOf('fd = travar()')).toBeGreaterThan(0);
+    expect(f.indexOf('fd = travar()')).toBeLessThan(f.indexOf('ler_tar('));
+    expect(f.indexOf('return OCUPADO')).toBeLessThan(f.indexOf('ler_tar('));
+  });
+
+  const tar = (envia: string, prazo: number, fecha: boolean) => py(`
+import os, tempfile, time
+from pathlib import Path
+r, w = os.pipe()
+os.dup2(r, 0)
+os.write(w, ${envia})
+${fecha ? 'os.close(w)' : ''}
+t0 = time.monotonic()
+destino = Path(tempfile.mkdtemp()) / "c.tar"
+try:
+    print(json.dumps({"ok": d.ler_tar(destino, ${prazo}), "s": time.monotonic() - t0}))
+except d.Recusa as e:
+    print(json.dumps({"recusa": str(e), "s": time.monotonic() - t0}))
+`);
+  it('entrada que não termina é recusada no prazo, sem esperar o remetente', () => {
+    const r = JSON.parse(tar('b"x" * 300', 1, false));
+    expect(r.recusa).toMatch(/entrada incompleta após 1 s/);
+    expect(r.s).toBeLessThan(3);
+  });
+  it('cabeçalho completo mas resto pendurado também é recusado no prazo', () => {
+    const r = JSON.parse(tar('(b"\\0" * 257 + b"ustar" + b"\\0" * 250) + b"y" * 100', 1, false));
+    expect(r.recusa).toMatch(/entrada incompleta/);
+  });
+  it('tar completo dentro do prazo é aceito', () => {
+    const r = JSON.parse(tar('b"\\0" * 257 + b"ustar" + b"\\0" * 250 + b"\\0" * 1024', 5, true));
+    expect(r.ok.bytes).toBe(1536);
   });
 });

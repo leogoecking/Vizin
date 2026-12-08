@@ -39,6 +39,7 @@ import pwd
 import re
 import resource
 import secrets
+import select
 import shutil
 import signal
 import stat
@@ -74,7 +75,20 @@ LIMITES = {
 }
 MINIMOS = {"vcpus": 1, "ram_mib": 1024, "disco_max_mib": 256, "tempo_s": 60, "passo_tempo_s": 30}
 CODIGO_TAR_MAX = 128 << 20
-RECUSA, FALHA, OCUPADO, INTERROMPIDO = 2, 1, 75, 130
+ENTRADA_PRAZO_S = 30        # o tar inteiro precisa chegar neste prazo (a trava já está tomada)
+
+# Códigos de saída: o resultado dos testes, o fim da instância, o descarte e a base não se confundem.
+SUCESSO = 0                 # instância desligou sozinha, todos os passos com rc 0, descarte ok, base intacta
+FALHA = 1                   # homologação reprovada
+RECUSA = 2                  # pedido recusado antes de subir VM (argumentos, entrada, base, instalação)
+FALHA_TESTES = 10           # algum passo com rc != 0 ou passo pedido que não rodou
+TIMEOUT = 11                # relógio do host esgotado
+LIMITE_DISCO = 12           # overlay passou do limite
+FALHA_INSTANCIA = 13        # QEMU saiu com erro ou falha do orquestrador
+FALHA_PREPARACAO = 14       # mídia ausente/divergente ou extração do código falhou
+DESCARTE_FALHOU = 20        # prevalece sobre os anteriores
+BASE_ALTERADA = 21          # prevalece sobre todos
+OCUPADO, INTERROMPIDO = 75, 130
 
 PARAR = threading.Event()   # sinal recebido: a instância termina como "interrompido"
 
@@ -335,22 +349,38 @@ def exigir_instalacao():
         exigir_de_root(f)
 
 
-def ler_tar(destino: Path) -> dict:
-    """codigo.tar vem pelo stdin (nada de caminho); só cabeçalho ustar e tamanho são conferidos."""
-    if sys.stdin.isatty():
+def ler_tar(destino: Path, prazo_s: float | None = None) -> dict:
+    """codigo.tar vem pelo stdin (nada de caminho), inteiro dentro do prazo; só cabeçalho ustar e
+    tamanho são conferidos. Quem chama já tem a trava: um remetente lento não segura outra execução."""
+    fd = sys.stdin.fileno()
+    if os.isatty(fd):
         raise Recusa("envie o tar pelo stdin")
+    fim = time.monotonic() + (ENTRADA_PRAZO_S if prazo_s is None else prazo_s)
+
+    def ler(n: int) -> bytes:
+        while True:
+            resta = fim - time.monotonic()
+            if resta <= 0 or not select.select([fd], [], [], resta)[0]:
+                raise Recusa(f"entrada incompleta após {ENTRADA_PRAZO_S if prazo_s is None else prazo_s} s")
+            if PARAR.is_set():
+                raise Recusa("interrompido durante o recebimento da entrada")
+            return os.read(fd, n)
+
     h, total = hashlib.sha256(), 0
     with open(destino, "xb") as f:
-        bloco = sys.stdin.buffer.read(512)
-        if len(bloco) < 512 or bloco[257:262] != b"ustar":
+        cab = b""
+        while len(cab) < 512 and (b := ler(512 - len(cab))):
+            cab += b
+        if len(cab) < 512 or cab[257:262] != b"ustar":
             raise Recusa("stdin não é um arquivo tar (cabeçalho ustar ausente)")
+        bloco = cab
         while bloco:
             total += len(bloco)
             if total > CODIGO_TAR_MAX:
                 raise Recusa(f"tar acima do teto de {CODIGO_TAR_MAX >> 20} MiB")
             h.update(bloco)
             f.write(bloco)
-            bloco = sys.stdin.buffer.read(1 << 20)
+            bloco = ler(1 << 20)
     return {"sha256": h.hexdigest(), "bytes": total}
 
 
@@ -629,6 +659,37 @@ def homologar(codigo_main: Path, lim_base: dict) -> dict:
 
 # ---------------------------------------------------------------- CLI
 
+def veredito(cmd: str, res: dict, base_inalterada: bool, passos_pedidos: list[str] | None = None) -> dict:
+    """Separa o que aconteceu com os testes, com a instância, com o descarte e com a base."""
+    if cmd == "homologar":
+        descarte_ok = all(r["descarte"]["ok"] for r in res["rodadas"].values())
+        execucao, codigo = ("aprovada", SUCESSO) if res["aprovado"] else ("reprovada", FALHA)
+    else:
+        descarte_ok = bool(res.get("descarte", {}).get("ok"))
+        motivo = res.get("motivo_fim")
+        passos = res.get("passos") or []
+        if motivo == "interrompido":
+            execucao, codigo = "interrompido", INTERROMPIDO
+        elif motivo == "timeout":
+            execucao, codigo = "timeout", TIMEOUT
+        elif motivo == "limite-disco":
+            execucao, codigo = "limite-disco", LIMITE_DISCO
+        elif motivo != "desligou":
+            execucao, codigo = "falha-da-instancia", FALHA_INSTANCIA
+        elif ["caso", "preparado", "nao"] in (res.get("marcadores") or []):
+            execucao, codigo = "falha-na-preparacao", FALHA_PREPARACAO
+        elif cmd == "executar" and ([p["nome"] for p in passos] != passos_pedidos or any(p["rc"] for p in passos)):
+            execucao, codigo = "falha-nos-testes", FALHA_TESTES
+        else:
+            execucao, codigo = "sucesso", SUCESSO
+    if not descarte_ok:
+        codigo = DESCARTE_FALHOU
+    if not base_inalterada:
+        codigo = BASE_ALTERADA
+    return {"execucao": execucao, "descarte": "ok" if descarte_ok else "falhou",
+            "base": "inalterada" if base_inalterada else "ALTERADA", "codigo": codigo}
+
+
 def executar_pedido(pedido: dict) -> tuple[int, dict]:
     os.umask(0o077)
     for s_ in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
@@ -640,14 +701,14 @@ def executar_pedido(pedido: dict) -> tuple[int, dict]:
     if "passos" in pedido:
         log["passos"] = [n for n, _ in pedido["passos"]]
     try:
+        fd = travar()                     # antes de ler a entrada: um remetente lento não segura a fila
+        if fd is None:
+            registrar({**log, "fim": "ocupado"})
+            return OCUPADO, {"erro": "outra execução da Accio Sandbox (Vizin) em andamento"}
         tar = None
         if pedido["cmd"] in ("executar", "homologar"):
             tar = entrada / "codigo.tar"
             log["codigo_tar"] = ler_tar(tar)
-        fd = travar()
-        if fd is None:
-            registrar({**log, "fim": "ocupado"})
-            return OCUPADO, {"erro": "outra execução da Accio Sandbox (Vizin) em andamento"}
         antes = base_conferida()
         restos = varrer_restos()
         if PARAR.is_set():
@@ -657,8 +718,6 @@ def executar_pedido(pedido: dict) -> tuple[int, dict]:
         if pedido["cmd"] == "homologar":
             corpo = homologar(tar, pedido["limites"])
             res = corpo["homologacao"]
-            motivo = "aprovado" if res["aprovado"] else "reprovado"
-            descarte = all(r["descarte"]["ok"] for r in res["rodadas"].values())
         else:
             params = {"deps": DEPS_IMAGEM, "path": PATH_IMAGEM,
                       "modo": "sonda" if pedido["cmd"] == "sonda" else "executar"}
@@ -666,20 +725,16 @@ def executar_pedido(pedido: dict) -> tuple[int, dict]:
                 params["passos"] = linhas_passos(pedido["passos"])
             corpo = executar(params, pedido["limites"], tar)
             res = corpo["resultado"]
-            motivo, descarte = res["motivo_fim"], res["descarte"]["ok"]
         depois = estado_base()
         corpo["base"] = {"antes": antes, "depois": depois, "inalterada": antes == depois, "sha256_homologado": BASE_SHA256}
         corpo["host"] = ambiente_host()
         corpo["restos_removidos_no_inicio"] = restos
-        registrar({**log, "fim": motivo, "descarte_ok": descarte, "base_inalterada": corpo["base"]["inalterada"],
+        v = corpo["veredito"] = veredito(pedido["cmd"], res, corpo["base"]["inalterada"],
+                                         [n for n, _ in pedido.get("passos", [])])
+        registrar({**log, "fim": res.get("motivo_fim") or v["execucao"], "veredito": v,
                    "base_sha256_depois": depois["sha256"],
                    "passos_rc": [[p["nome"], p["rc"]] for p in res.get("passos") or []]})
-        if not corpo["base"]["inalterada"]:
-            return FALHA, {**corpo, "erro": "ALERTA: a imagem-base mudou durante a execução"}
-        if PARAR.is_set():
-            return INTERROMPIDO, corpo
-        ok = descarte and (res["aprovado"] if pedido["cmd"] == "homologar" else True)
-        return (0 if ok else FALHA), corpo
+        return v["codigo"], corpo
     finally:
         shutil.rmtree(entrada, ignore_errors=True)
 

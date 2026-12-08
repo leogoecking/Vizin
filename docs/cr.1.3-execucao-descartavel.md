@@ -88,8 +88,8 @@ Atualizar o executor = rodar `instalar` de novo (o digest muda). Nada de serviç
 | RAM | 2048 MiB fixos | `-m 2048`, sem balão |
 | Disco | +3072 MiB no overlay | amostragem a cada 1 s (mata acima do limite) + `RLIMIT_FSIZE` (limite + 512 MiB) como teto rígido; E/S a 100 MiB/s e 2000 IOPS |
 | Tempo | 1800 s por instância (boot incluso); 900 s por passo | relógio do host + `timeout -k` no convidado |
-| Concorrência | 1 | `flock` em `/var/lib/accio-vizin/trava`; a segunda sai com 75 |
-| Entrada | tar de até 128 MiB | conferido no stdin |
+| Concorrência | 1 | `flock` em `/var/lib/accio-vizin/trava`, tomado **antes** de ler a entrada; a segunda sai com 75 na hora |
+| Entrada | tar de até 128 MiB, inteiro em 30 s | conferido no stdin; remetente lento ou incompleto é recusado (código 2) |
 | Console | 4 MiB | excedente drenado e descartado |
 
 Pedíveis para baixo em `reproduzir`: `--tempo-s`, `--passo-tempo-s`, `--disco-max-mib`, `--ram-mib`, `--vcpus`.
@@ -114,13 +114,32 @@ A triagem (`auditoria.sh triar CASO`) já dispara a bateria (typecheck, unitári
 tools/contrib/auditoria.sh reproduzir "$CASO" --sem-bateria --passo repro=node:tools/repro/x.mjs --passo build=npm:build
 ```
 
-1. Requisitos conferidos: manifesto do caso, parecer com `necessaria`, varredura (PR) e executor instalado.
+1. Requisitos conferidos: manifesto do caso, parecer com `necessaria`, executor instalado e, em PR, a varredura do AccioQA refeita pela conferência da CR.1.2 (`conferir_varredura`): campanha idêntica à guardada no AccioQA (procedência), anexos com o SHA-256 declarado (integridade), `state: completed` com os três scanners (estado) e `tested_sha` igual ao head do caso (SHA). Se algo não confere, nada é executado.
 2. Saída em `$CASO.vm-<UTC>/` (sem escrita após o fim): `resultado.json` (fim, limites, argv verificado, uid do QEMU, passos com `rc`, descarte, base), `qemu-argv.txt` e `console.txt` (**conteúdo não confiável**, saneado).
-3. O terminal mostra só o motivo do fim, o descarte e o `rc` de cada passo, vindos dos marcadores com nonce.
+3. O terminal mostra só o veredito (execução, código, descarte e base) e o `rc` de cada passo, vindos dos marcadores com nonce. O código de saída de `reproduzir` é o do executor (§7.2).
 4. `deps|lock|divergente`: o `package-lock.json` do caso difere do da imagem; sem rede não há `npm ci`, e falhas de dependência não são evidência contra o PR.
 5. Leia `console.txt` fora de sessão com captura de memória. Limpeza: `rm -rf "$CASO" "$CASO".vm-*`.
 
-### 7.2 O que este procedimento não faz
+### 7.2 Códigos de saída do executor
+
+Cada execução devolve `veredito = {execucao, descarte, base, codigo}`, também gravado no registro. O descarte e a base prevalecem sobre o resultado dos testes.
+
+| Código | `execucao` | Significado |
+|---|---|---|
+| 0 | `sucesso` | desligou sozinha, todos os passos com `rc=0`; descarte ok; base intacta (homologação: aprovada) |
+| 1 | `reprovada` | homologação com alguma verificação falha |
+| 2 | — | pedido recusado antes de subir VM (argumentos, entrada, base, instalação) |
+| 10 | `falha-nos-testes` | algum passo com `rc≠0` ou passo pedido que não rodou |
+| 11 | `timeout` | relógio do host esgotado |
+| 12 | `limite-disco` | overlay acima do limite |
+| 13 | `falha-da-instancia` | QEMU saiu com erro ou falha do orquestrador |
+| 14 | `falha-na-preparacao` | mídia ausente ou divergente, ou extração do código falhou |
+| 20 | qualquer | **descarte falhou** (prevalece sobre 0–14) |
+| 21 | qualquer | **imagem-base alterada** (prevalece sobre todos) |
+| 75 | — | outra execução em andamento |
+| 130 | `interrompido` | TERM/INT/HUP; instância descartada |
+
+### 7.3 O que este procedimento não faz
 
 - Não liga rede na VM, não instala dependências e não usa sudo dentro dela.
 - Não monta, copia nem inspeciona no host o disco de uma instância.

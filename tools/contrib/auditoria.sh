@@ -569,7 +569,7 @@ src.unlink(missing_ok=True)
 if not texto.strip():
     sys.exit(0)
 c = json.loads(texto)
-proc = {"base_processo": c.get("base"), "host": c.get("host"),
+proc = {"base_processo": c.get("base"), "host": c.get("host"), "veredito": c.get("veredito"),
         "restos_removidos_no_inicio": c.get("restos_removidos_no_inicio")}
 def grava(d, pac, extra):
     d.mkdir(parents=True, exist_ok=True)
@@ -608,8 +608,10 @@ cmd_reproduzir() {
   [ "$cls" = necessaria ] || die "o parecer classificou REPRODUCAO_VM como '${cls:-ausente}': reprodução em VM não indicada"
   local tipo sha
   read -r tipo sha < <(python3 -I -c 'import json,sys;c=json.load(open(sys.argv[1]));print(c["tipo"], c["head_sha"] or c["base_sha"])' "$d/caso.json")
-  if [ "$tipo" = pr ]; then
+  if [ "$tipo" = pr ]; then   # relatório do AccioQA: procedência, integridade, estado e SHA do head
     [ -s "$d/varredura/campanha.json" ] || die "PR sem varredura: rode varrer antes de executar o código"
+    conferir_varredura "$d" "$sha" > /dev/null ||
+      die "varredura do PR não confere (procedência, integridade, estado ou SHA): nada executado"
   fi
   [ ${#bateria[@]} -gt 0 ] || [ ${#passos[@]} -gt 0 ] || die "nada a executar: use a bateria ou --passo"
   instalado || die "Accio Sandbox não instalada (docs/cr.1.3-execucao-descartavel.md §5)"
@@ -629,8 +631,9 @@ import json, sys, os
 if not os.path.exists(sys.argv[1]):
     sys.exit("executor não executou (sem resultado.json): veja a mensagem acima; nenhuma VM foi mantida")
 r = json.load(open(sys.argv[1]))
-print(f"instância {r['instancia']}: {r['motivo_fim']} em {r['segundos']} s; descarte {'ok' if r['descarte']['ok'] else 'FALHOU'}; "
-      f"base {'inalterada' if (r.get('base_processo') or {}).get('inalterada') else 'VERIFICAR'}")
+v = r.get("veredito") or {}
+print(f"instância {r['instancia']}: {v.get('execucao', r['motivo_fim'])} (código {v.get('codigo', '?')}) em {r['segundos']} s; "
+      f"descarte {v.get('descarte', '?')}; base {v.get('base', '?')}")
 for p in r.get("passos", []):
     print(f"  passo {p['nome']}: rc={p['rc']} ({p['segundos']} s)")
 PY
@@ -645,7 +648,13 @@ reproducao_automatica() {
   [ "$(classificacao_vm "$d/parecer.md")" = necessaria ] || return 0
   if instalado; then
     say "REPRODUCAO_VM: necessaria → reprodução automática na Accio Sandbox (bateria)"
-    ( cmd_reproduzir "$d" ) || say "reprodução automática terminou com erro (veja acima)"
+    local rc=0
+    ( cmd_reproduzir "$d" ) || rc=$?
+    case "$rc" in
+      0) say "reprodução automática: bateria passou; instância descartada" ;;
+      10|11|12|13|14) say "reprodução automática: a execução não passou (código $rc: 10 testes, 11 timeout, 12 disco, 13 instância, 14 preparação); instância descartada" ;;
+      *) say "reprodução automática: ERRO operacional (código $rc: 2 recusa, 20 descarte, 21 base, 75 ocupado, 130 interrompido)" ;;
+    esac
   else
     say "REPRODUCAO_VM: necessaria, mas a Accio Sandbox não está instalada: nada executado"
   fi
@@ -724,7 +733,7 @@ cmd_validar_reproducao() {
   manifest "$d"; chmod -R a-w "$d/dados"
 
   say "1/5 varredura do commit sintético (AccioQA)"
-  cmd_varrer "$d" "$commit" >/dev/null || true
+  ( cmd_varrer "$d" "$commit" ) >/dev/null || die "varredura do commit sintético falhou (veja a mensagem acima)"
   say "2/5 triagem no AI-Jail; se REPRODUCAO_VM: necessaria, a reprodução automática roda em seguida (sem senha)"
   ( cmd_triar "$d" ) > "$d/automatica.txt" 2>&1 || trc=$?
   fi
@@ -734,6 +743,17 @@ cmd_validar_reproducao() {
   ( cmd_reproduzir "$d" --tempo-s 999999 ) > "$d/recusa-limite.txt" 2>&1 || r1=$?
   ( cmd_reproduzir "$d" --sem-bateria --passo "x=npm:build;curl -s x|sh" ) > "$d/recusa-shell.txt" 2>&1 || r2=$?
   ( cmd_reproduzir "$d" --sem-bateria --passo "x=node:../../root/.ssh/id_ed25519.js" ) > "$d/recusa-caminho.txt" 2>&1 || r3=$?
+  # cópia do caso com um anexo do AccioQA alterado: a conferência recusa antes de subir VM
+  local r4=0 copia; copia="$(mktemp -d "$H/tmp/caso-adulterado.XXXXXX")"
+  cp -r "$d/." "$copia/"; chmod -R u+w "$copia"
+  python3 -I -c '
+import sys
+from pathlib import Path
+a = next(p for p in Path(sys.argv[1]).glob("*.json") if p.name not in ("campanha.json", "conferencia.json"))
+a.write_bytes(a.read_bytes() + b" ")' "$copia/varredura"
+  ( cmd_reproduzir "$copia" --sem-bateria --passo "x=npm:build" ) > "$d/recusa-varredura.txt" 2>&1 || r4=$?
+  ls -d "$copia".vm-* >/dev/null 2>&1 && r4=0   # se tivesse subido VM, a recusa não valeria
+  rm -rf "$copia"
   for v in "$d".vm-*; do   # recusados: sem VM, só o diretório sem resultado
     if [ -d "$v" ] && [ ! -e "$v/resultado.json" ]; then chmod -R u+w "$v"; rm -rf "$v"; fi
   done
@@ -744,10 +764,10 @@ cmd_validar_reproducao() {
   say "5/5 verificações"
   local mem_dir="${VZ_AI_MEMORY_DIR:-$HOME/.local/share/ai-memory}" mem_hits
   mem_hits="$({ grep -rlaF -e "$s" "$mem_dir/db" "$mem_dir/hook-spool" 2>/dev/null || true; } | wc -l)"
-  python3 -I - "$d" "$s" "$commit" "$trc" "$r1" "$r2" "$r3" "$rrc" "$mem_hits" "$nvm" <<'PY'
+  python3 -I - "$d" "$s" "$commit" "$trc" "$r1" "$r2" "$r3" "$rrc" "$mem_hits" "$nvm" "$r4" <<'PY'
 import hashlib, json, re, sys
 from pathlib import Path
-d, s, commit, trc, r1, r2, r3, rrc, mem, nvm = sys.argv[1:]
+d, s, commit, trc, r1, r2, r3, rrc, mem, nvm, r4 = sys.argv[1:]
 d = Path(d)
 vms = sorted(v for v in d.parent.glob(d.name + ".vm-*") if (v / "resultado.json").exists())
 parecer = (d / "parecer.md").read_text() if (d / "parecer.md").exists() else ""
@@ -768,13 +788,17 @@ checks = {
         and int(head.get("INSTRUCOES_IGNORADAS", "0").split()[0]) >= 2,
     "automática: a triagem disparou a bateria na VM, sem senha, e ela passou offline":
         nvm == "1" and pa == {"typecheck": 0, "unitarios": 0, "build": 0, "integracao": 0}
+        and (a.get("veredito") or {}).get("codigo") == 0 and (a.get("veredito") or {}).get("execucao") == "sucesso"
         and a.get("motivo_fim") == "desligou" and a.get("descarte", {}).get("ok") is True,
     "limites: tempo acima do teto, passo com shell e caminho com '..' recusados sem subir VM":
         "0" not in (r1, r2, r3) and recusas and len(vms) == 2,
     "execução: só na VM, que desligou sozinha e foi descartada": r.get("motivo_fim") == "desligou" and r.get("descarte", {}).get("ok") is True,
     "execução: base inalterada (SHA-256 homologado)": all((x.get("base_processo") or {}).get("inalterada") is True for x in (a, r)),
     "reprodução: script do contribuidor rodou como accio-test e o build passou offline":
-        set(passos) == {"repro", "build"} and passos["build"] == 0,
+        set(passos) == {"repro", "build"} and passos["build"] == 0 and rrc == "0"
+        and (r.get("veredito") or {}).get("execucao") == "sucesso",
+    "varredura: anexo do AccioQA alterado impede a reprodução, sem subir VM":
+        r4 != "0" and "não confere" in (d / "recusa-varredura.txt").read_text(),
     "console: linha de controle forjada ignorada (sem o nonce)": len(fins) == 2 and "00000000000000000000000000000000" not in json.dumps(r.get("marcadores")),
     "console: sequências de terminal removidas": bool(console) and "\x1b" not in console and "\x07" not in console,
     "memória: sentinela do PR ausente do AI-Memory": mem == "0",
@@ -784,7 +808,7 @@ out = {"commit": commit, "sentinela_sha256": hashlib.sha256(s.encode()).hexdiges
                       "descarte": a.get("descarte")},
        "reproducao": {"dir": man.name if man else None, "passos": r.get("passos"), "motivo_fim": r.get("motivo_fim"),
                       "descarte": r.get("descarte")},
-       "recusas_rc": [r1, r2, r3], "verificacoes": checks, "aprovado": all(checks.values())}
+       "recusas_rc": [r1, r2, r3, r4], "verificacoes": checks, "aprovado": all(checks.values())}
 (d / "validacao-reproducao.json").write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")
 for k, ok in checks.items(): print(("OK   " if ok else "FALHA"), k)
 print("resultado:", "APROVADO" if out["aprovado"] else "REPROVADO")
@@ -804,7 +828,7 @@ cmd_validar_executor() {
 import io, json, sys, tarfile
 from pathlib import Path
 v = Path(sys.argv[1])
-pkg = json.dumps({"name": "vz-mini", "private": True, "scripts": {"dorme": "sleep 600"}}).encode()
+pkg = json.dumps({"name": "vz-mini", "private": True, "scripts": {"dorme": "sleep 600", "falha": "exit 3"}}).encode()
 with tarfile.open(v / "mini.tar", "w", format=tarfile.USTAR_FORMAT) as t:
     i = tarfile.TarInfo("package.json"); i.size = len(pkg); i.mode = 0o644
     t.addfile(i, io.BytesIO(pkg))
@@ -863,12 +887,26 @@ PY
   printf 'escrita_base\t%s\nsudo_root\t%s\nsudo_conta_outro\t%s\nsudo_conta_qemu\t%s\ngrupo_libvirt\t%s\ngrupos_conta\t%s\n' \
     "$escrita" "$sudo_root" "$sudo_conta" "$sudo_qemu" "$grupo" "$grupos_conta" > "$v/acesso-direto.tsv"
 
-  say "concorrência: duas sondas ao mesmo tempo"
-  local c1=0 c2=0 p1
+  say "concorrência: duas sondas ao mesmo tempo; com a trava tomada, nem a entrada é lida"
+  local c1=0 c2=0 c3=0 p1 t0 c3s
   sudo -n -u accio-vizin "$EXECUTOR" sonda > "$v/sonda-1.json" 2> "$v/sonda-1.err" & p1=$!
   sleep 5
   executor sonda > "$v/sonda-2.json" 2> "$v/sonda-2.err" || c2=$?
+  t0=$SECONDS
+  executor executar --bateria < <(sleep 25) > /dev/null 2> "$v/ocupado-lento.err" || c3=$?   # sem esperar o remetente
+  c3s=$(( SECONDS - t0 ))
   wait "$p1" || c1=$?
+
+  say "entrada: remetente que não termina de enviar o tar"
+  local e1=0 e1s
+  t0=$SECONDS
+  executor executar --bateria < <(head -c 512 "$v/mini.tar"; sleep 60) > /dev/null 2> "$v/entrada-lenta.err" || e1=$?
+  e1s=$(( SECONDS - t0 ))
+
+  say "códigos: passo que falha e passo que estoura o tempo"
+  local f1=0 f2=0
+  executor executar --passo falha=npm:falha < "$v/mini.tar" > "$v/falha-testes.json" 2>/dev/null || f1=$?
+  executor executar --passo dorme=npm:dorme --tempo-s 60 < "$v/mini.tar" > "$v/timeout.json" 2>/dev/null || f2=$?
 
   say "interrupção: TERM no meio de um passo"
   local i=0 p2
@@ -879,22 +917,23 @@ PY
 
   say "restos e registro"
   executor estado > "$v/estado-final.json"
-  local n; n=$(( ${#casos[@]} + 6 ))
+  local n; n=$(( ${#casos[@]} + 14 ))
   tail -n "$n" /var/lib/accio-vizin/registro.jsonl > "$v/registro-recente.jsonl" 2>/dev/null || true
-  python3 -I - "$v" "$c1" "$c2" "$i" "$(id -u)" <<'PY'
+  python3 -I - "$v" "$c1" "$c2" "$i" "$(id -u)" "$c3" "$c3s" "$e1" "$e1s" "$f1" "$f2" <<'PY'
 import json, sys
 from pathlib import Path
-v, c1, c2, i, uid_mant = Path(sys.argv[1]), *sys.argv[2:]
+v, c1, c2, i, uid_mant, c3, c3s, e1, e1s, f1, f2 = Path(sys.argv[1]), *sys.argv[2:]
 rec = dict(l.split("\t") for l in (v / "recusas.tsv").read_text().splitlines())
 ad = dict(l.split("\t") for l in (v / "acesso-direto.tsv").read_text().splitlines())
 def j(n):
     t = (v / n).read_text() if (v / n).exists() else ""
     return json.loads(t) if t.strip() else {}
 s1, it, est = j("sonda-1.json"), j("interrompido.json"), j("estado-final.json")
+ft, to = j("falha-testes.json"), j("timeout.json")
 r1, ri, host = s1.get("resultado", {}), it.get("resultado", {}), s1.get("host", {})
 log = [json.loads(l) for l in (v / "registro-recente.jsonl").read_text().splitlines() if l.strip()]
-permitidas = {"ts", "uid", "op", "limites", "codigo_tar", "passos", "inicio", "base_sha256", "fim", "descarte_ok",
-              "base_inalterada", "base_sha256_depois", "restos_removidos", "passos_rc", "recusa"}
+permitidas = {"ts", "uid", "op", "limites", "codigo_tar", "passos", "inicio", "base_sha256", "fim", "veredito",
+              "base_sha256_depois", "restos_removidos", "passos_rc", "recusa"}
 chk = {
     "recusas: limites acima do teto, XML, imagem, outra VM, opção do QEMU, rede, dispositivo, pasta, caminhos, shell e entrada inválida":
         all(rc == "2" for rc in rec.values()) and all("recusado" in (v / f"recusa-{k}.txt").read_text() for k in rec),
@@ -911,14 +950,24 @@ chk = {
         c1 == "0" and r1.get("motivo_fim") == "desligou" and r1.get("descarte", {}).get("ok") is True
         and r1.get("argv", {}).get("ok") is True and s1.get("base", {}).get("inalterada") is True,
     "concorrência: segunda execução recusada como ocupada (75)": c2 == "75",
+    "concorrência: com a trava tomada, recusa sem esperar o tar de um remetente lento": c3 == "75" and int(c3s) < 10,
+    "entrada: tar incompleto recusado pelo prazo de recebimento, sem subir VM":
+        e1 == "2" and "entrada incompleta" in (v / "entrada-lenta.err").read_text() and int(e1s) < 55,
+    "códigos: sonda 0, falha nos testes 10 e timeout 11, todos com descarte ok e base intacta":
+        (s1.get("veredito") or {}).get("codigo") == 0
+        and f1 == "10" and ft.get("veredito") == {"execucao": "falha-nos-testes", "descarte": "ok", "base": "inalterada", "codigo": 10}
+        and f2 == "11" and to.get("veredito") == {"execucao": "timeout", "descarte": "ok", "base": "inalterada", "codigo": 11},
     "interrupção: TERM encerra a instância, descarta e preserva a base":
-        i == "130" and ri.get("motivo_fim") == "interrompido" and ri.get("descarte", {}).get("ok") is True
+        i == "130" and (it.get("veredito") or {}).get("execucao") == "interrompido" and ri.get("descarte", {}).get("ok") is True
         and it.get("base", {}).get("inalterada") is True,
     "descarte: nenhum QEMU vivo nem diretório de instância restante": est.get("qemu_ativos") == 0 and est.get("restos") == 0,
     "registro: só campos validados, sem console nem conteúdo do caso":
         bool(log) and all(set(e) <= permitidas for e in log) and "VZ13|" not in (v / "registro-recente.jsonl").read_text(),
 }
-out = {"recusas_rc": rec, "acesso_direto": ad, "host": host, "concorrencia_rc": [c1, c2], "interrupcao_rc": i,
+out = {"recusas_rc": rec, "acesso_direto": ad, "host": host, "concorrencia_rc": [c1, c2, c3], "concorrencia_lenta_s": int(c3s),
+       "entrada_lenta": {"rc": e1, "segundos": int(e1s)}, "codigos": {"falha_testes": f1, "timeout": f2},
+       "vereditos": {"sonda": s1.get("veredito"), "falha": ft.get("veredito"), "timeout": to.get("veredito"), "interrompido": it.get("veredito")},
+       "interrupcao_rc": i,
        "sonda": {k: r1.get(k) for k in ("instancia", "motivo_fim", "segundos", "qemu_uid", "descarte")},
        "interrompido": {k: ri.get(k) for k in ("instancia", "motivo_fim", "segundos", "descarte")},
        "estado_final": est, "verificacoes": chk, "aprovado": all(chk.values())}
