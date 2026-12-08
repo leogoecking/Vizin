@@ -258,6 +258,7 @@ Detalhadas na [estratégia de qualidade](quality-strategy.md#6-segurança):
 - `npm audit` com política de falha para vulnerabilidades altas em dependências de produção;
 - revisão de segurança (skill `security-review`) antes de cada alpha.
 - invariantes da CI e do procedimento de contribuições externas (`tests/contrib-security.test.ts`, CR.1.2).
+- política da VM descartável de contribuições externas (`tests/contrib-vm.test.ts`, CR.1.3).
 
 **Contribuições externas (CR.1.2).** Issues e PRs de terceiros passam por [`tools/contrib/auditoria.sh`](../tools/contrib/auditoria.sh):
 - **coleta:** só GET no host, para uma quarentena fora do checkout;
@@ -265,6 +266,8 @@ Detalhadas na [estratégia de qualidade](quality-strategy.md#6-segurança):
 - **triagem:** `issue-audit` num Claude dentro do AI-Jail, sem shell, rede (exceto a API do modelo), hooks nem memória.
 
 Texto e código da contribuição nunca têm autoridade, e o parecer vai para decisão humana. Procedimento, provas com sentinelas e limitações em [cr.1.2-contribuicoes-externas.md](cr.1.2-contribuicoes-externas.md).
+
+**Execução descartável (CR.1.3).** Quando o parecer marca `REPRODUCAO_VM: necessaria`, a triagem dispara a bateria fixa numa VM QEMU/KVM descartável, sem senha: o QEMU roda na conta dedicada sem privilégios `accio-vizin` (nunca root nem o mantenedor), liberada no sudoers só para o executor instalado e preso pelo SHA-256; overlay da imagem-base somente leitura (SHA-256 conferido antes e depois), sem rede, dispositivos do host, Guest Agent ou pastas compartilhadas, seccomp do QEMU, código só como `accio-test` sem privilégios, mídia ISO somente leitura, console serial tratado como não confiável, limites de CPU, RAM, disco, E/S, concorrência e tempo, e descarte em qualquer saída. Detalhes e homologação em [cr.1.3-execucao-descartavel.md](cr.1.3-execucao-descartavel.md).
 
 ## 15. Decisões que dependem de avaliação jurídica ou do proprietário
 

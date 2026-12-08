@@ -1,0 +1,6 @@
+# CR.1.3 — Accio Sandbox (Vizin). Gerado por tools/contrib/vm/instalar.sh; não edite.
+# @USUARIO@ pode rodar sem senha um único comando, e só como a conta sem privilégios accio-vizin
+# (nunca como root): o executor instalado, preso pelo SHA-256. Mudou o arquivo, a regra deixa de valer.
+Cmnd_Alias VIZIN_SANDBOX = sha256:@DIGEST@ /usr/local/libexec/accio-vizin/vizin-sandbox
+Defaults!VIZIN_SANDBOX env_reset, !setenv, !log_output
+@USUARIO@ ALL=(accio-vizin) NOPASSWD: VIZIN_SANDBOX
