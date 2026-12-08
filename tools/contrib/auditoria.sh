@@ -836,6 +836,7 @@ with open(v / "grande.tar", "wb") as f:      # cabeçalho ustar válido + 129 Mi
     f.write((v / "mini.tar").read_bytes()[:512]); f.truncate(129 << 20)
 (v / "nao-tar.bin").write_bytes(b"\x7fELF" + b"\0" * 2000)
 PY
+  local reg0; reg0="$(wc -l < /var/lib/accio-vizin/registro.jsonl 2>/dev/null || echo 0)"   # só o que esta validação gravar
   local base; base="$(executor estado | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["base"]["caminho"])')"
   local -a casos=(
     "limite-tempo|executar --bateria --tempo-s 999999|mini.tar"
@@ -917,8 +918,7 @@ PY
 
   say "restos e registro"
   executor estado > "$v/estado-final.json"
-  local n; n=$(( ${#casos[@]} + 14 ))
-  tail -n "$n" /var/lib/accio-vizin/registro.jsonl > "$v/registro-recente.jsonl" 2>/dev/null || true
+  tail -n "+$(( reg0 + 1 ))" /var/lib/accio-vizin/registro.jsonl > "$v/registro-recente.jsonl" 2>/dev/null || true
   python3 -I - "$v" "$c1" "$c2" "$i" "$(id -u)" "$c3" "$c3s" "$e1" "$e1s" "$f1" "$f2" <<'PY'
 import json, sys
 from pathlib import Path

@@ -44,11 +44,47 @@
  },
  "concorrencia_rc": [
   "0",
+  "75",
   "75"
  ],
+ "concorrencia_lenta_s": 0,
+ "entrada_lenta": {
+  "rc": "2",
+  "segundos": 30
+ },
+ "codigos": {
+  "falha_testes": "10",
+  "timeout": "11"
+ },
+ "vereditos": {
+  "sonda": {
+   "execucao": "sucesso",
+   "descarte": "ok",
+   "base": "inalterada",
+   "codigo": 0
+  },
+  "falha": {
+   "execucao": "falha-nos-testes",
+   "descarte": "ok",
+   "base": "inalterada",
+   "codigo": 10
+  },
+  "timeout": {
+   "execucao": "timeout",
+   "descarte": "ok",
+   "base": "inalterada",
+   "codigo": 11
+  },
+  "interrompido": {
+   "execucao": "interrompido",
+   "descarte": "ok",
+   "base": "inalterada",
+   "codigo": 130
+  }
+ },
  "interrupcao_rc": "130",
  "sonda": {
-  "instancia": "i-9qpedoq7",
+  "instancia": "i-uf3rhms3",
   "motivo_fim": "desligou",
   "segundos": 7.0,
   "qemu_uid": 951,
@@ -59,7 +95,7 @@
   }
  },
  "interrompido": {
-  "instancia": "i-t62pmthu",
+  "instancia": "i-vkfudhow",
   "motivo_fim": "interrompido",
   "segundos": 38.1,
   "descarte": {
@@ -104,6 +140,9 @@
   "host: QEMU roda como accio-vizin (nem root nem o mantenedor), sem acesso à casa do mantenedor": true,
   "execução normal sem interação: sonda isolada e descartada": true,
   "concorrência: segunda execução recusada como ocupada (75)": true,
+  "concorrência: com a trava tomada, recusa sem esperar o tar de um remetente lento": true,
+  "entrada: tar incompleto recusado pelo prazo de recebimento, sem subir VM": true,
+  "códigos: sonda 0, falha nos testes 10 e timeout 11, todos com descarte ok e base intacta": true,
   "interrupção: TERM encerra a instância, descarta e preserva a base": true,
   "descarte: nenhum QEMU vivo nem diretório de instância restante": true,
   "registro: só campos validados, sem console nem conteúdo do caso": true

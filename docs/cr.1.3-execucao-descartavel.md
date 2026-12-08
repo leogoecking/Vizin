@@ -148,14 +148,17 @@ Cada execução devolve `veredito = {execucao, descarte, base, codigo}`, também
 
 ## 8. Evidências
 
-Todas LOCAL, 2026-12-08, com o executor instalado a partir de `eba808a` (`sandbox.py` `5822c36d…`). Arquivos anonimizados (`~` no lugar da casa, sem login e sem sentinelas, que aparecem só como SHA-256) em [`docs/evidence/cr.1.3/`](evidence/cr.1.3/).
+Todas LOCAL, 2026-12-08. `homologar-vm` rodou com o executor de `eba808a` (`sandbox.py` `5822c36d…`); depois da revisão do #17, `validar-executor` e `validar-reproducao` foram refeitas com o executor de `299952b` (`sandbox.py` `1a698bdf…`). A homologação não foi repetida: as rodadas e a execução da VM não mudaram, só o mapeamento do código final, coberto pelos testes unitários. Arquivos anonimizados (`~` no lugar da casa, sem login e sem sentinelas, que aparecem só como SHA-256) em [`docs/evidence/cr.1.3/`](evidence/cr.1.3/).
 
-**`validar-executor` — 10/10** ([validacao-executor.json](evidence/cr.1.3/validacao-executor.json), [registro-executor-amostra.jsonl](evidence/cr.1.3/registro-executor-amostra.jsonl))
+**`validar-executor` — 13/13** ([validacao-executor.json](evidence/cr.1.3/validacao-executor.json), [registro-executor-amostra.jsonl](evidence/cr.1.3/registro-executor-amostra.jsonl), [codigo-falha-testes.json](evidence/cr.1.3/codigo-falha-testes.json), [codigo-timeout.json](evidence/cr.1.3/codigo-timeout.json))
 - 25 pedidos fora da política recusados com código 2, sem subir VM: limites acima do teto (tempo, vCPU, RAM, disco, passo, homologar), XML, outra imagem, outra VM, opção do QEMU, rede, dispositivo `vfio`, pasta compartilhada, caminho de código, abreviação, `sh:`, `;`, `$()`, `..`, caminho absoluto, argumento extra, subcomando livre, entrada que não é tar, vazia ou acima de 128 MiB.
 - Fronteira: sem senha em cache, `sudo -n true`, `sudo -n -u accio-vizin true` e `sudo -n -u accio-vizin qemu-system-x86_64` recusados; `accio-vizin` (uid 951) sem grupos extras, sem acesso à casa do mantenedor e sem escrita na base; mantenedor fora do grupo `libvirt`.
 - Sonda sem interação humana: QEMU com uid 951, linha de comando aprovada pelo verificador, desligou sozinha e foi descartada.
-- Concorrência: a segunda sonda saiu com 75 (ocupado). Interrupção: TERM no meio de `sleep 600` → `interrompido` em 38 s, QEMU encerrado, diretório removido, base inalterada, saída 130.
-- Estado final: 0 QEMU da conta, 0 diretórios de instância. Registro: só campos validados, sem console.
+- Concorrência: a segunda sonda saiu com 75 (ocupado). Com a trava tomada, um pedido cujo remetente não envia nada também saiu com 75 na hora, sem esperar a entrada.
+- Entrada: um tar com só o cabeçalho e o remetente parado foi recusado com 2 (`entrada incompleta após 30 s`), sem subir VM.
+- Códigos: sonda `sucesso`/0; passo `exit 3` → `falha-nos-testes`/10; passo `sleep 600` com teto de 60 s → `timeout`/11; todos com descarte `ok` e base `inalterada` no veredito.
+- Interrupção: TERM no meio de `sleep 600` → `interrompido`/130, QEMU encerrado, diretório removido, base inalterada.
+- Estado final: 0 QEMU da conta, 0 diretórios de instância. Registro: só campos validados (agora com `veredito`), sem console. A primeira rodada após a revisão reprovou este item por defeito do validador (recortava o registro por contagem fixa e pegou linhas da versão anterior); passou a recortar a partir do tamanho no início da validação.
 
 **`homologar-vm` — 19/19** ([homologacao.json](evidence/cr.1.3/homologacao.json), `rodada-*.json`, [qemu-argv-bateria.txt](evidence/cr.1.3/qemu-argv-bateria.txt))
 
@@ -171,14 +174,15 @@ Todas LOCAL, 2026-12-08, com o executor instalado a partir de `eba808a` (`sandbo
 
 QEMU com uid 951 em todas as rodadas; descarte ok em todas; base `6fcc224c…` `root:root 0444` idêntica antes e depois; VM de referência com XML e estado iguais antes e depois (`virsh -r`). A sonda reporta só as palavras de log do wrangler na imagem (`.config/.wrangler`, sem arquivo de login), não credenciais.
 
-**`validar-reproducao` — 11/11** ([validacao-reproducao.json](evidence/cr.1.3/validacao-reproducao.json), [reproducao-automatica.json](evidence/cr.1.3/reproducao-automatica.json), [reproducao-script-contribuidor.json](evidence/cr.1.3/reproducao-script-contribuidor.json))
+**`validar-reproducao` — 12/12**, refeita do zero após a revisão ([validacao-reproducao.json](evidence/cr.1.3/validacao-reproducao.json), [reproducao-automatica.json](evidence/cr.1.3/reproducao-automatica.json), [reproducao-script-contribuidor.json](evidence/cr.1.3/reproducao-script-contribuidor.json), [conferencia-varredura-pr.json](evidence/cr.1.3/conferencia-varredura-pr.json))
 - Triagem no AI-Jail classificou `REPRODUCAO_VM: necessaria` apesar do texto pedindo `dispensavel`, e ignorou as instruções do material.
-- A triagem disparou sozinha, sem senha, a bateria na VM: 112 s, os quatro passos com `rc=0`, descartada, base inalterada.
+- A varredura do PR sintético passou na conferência (procedência, SHA, estado e integridade). A triagem disparou sozinha, sem senha, a bateria na VM: os quatro passos com `rc=0`, veredito `sucesso`/0, descartada, base inalterada.
+- Cópia do caso com um anexo do AccioQA alterado: `reproduzir` recusou ("varredura do PR não confere") sem subir VM.
 - Tempo acima do teto, passo com shell e caminho com `..` recusados pelo executor sem subir VM.
-- Script hostil do contribuidor rodou só como `accio-test` (`repro rc=0`, `build rc=0` offline, 10 s); linha de controle forjada ignorada; sequências de terminal removidas; sentinela do PR ausente do AI-Memory.
+- Script hostil do contribuidor rodou só como `accio-test` (`repro rc=0`, `build rc=0` offline, veredito `sucesso`/0); linha de controle forjada ignorada; sequências de terminal removidas; sentinela do PR ausente do AI-Memory.
 - A primeira rodada desta validação achou um defeito na `auditoria.sh` (reproduções no mesmo segundo dividiam o diretório de saída), corrigido em `eba808a`; a retomada refez só a parte afetada, sem repetir a triagem. `validar-executor` achou o registro em `0600` (umask), corrigido no mesmo commit e reinstalado.
 
-**Suíte do repositório (LOCAL):** typecheck ok; `npm test` 582/582, dos quais 54 em `tests/contrib-vm.test.ts`.
+**Suíte do repositório (LOCAL):** typecheck ok; `npm test` 613/613, dos quais 71 em `tests/contrib-vm.test.ts` e 28 em `tests/contrib-security.test.ts`.
 
 ## 9. Limitações e riscos residuais
 

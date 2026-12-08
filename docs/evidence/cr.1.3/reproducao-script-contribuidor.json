@@ -1,5 +1,5 @@
 {
- "instancia": "i-gf16geci",
+ "instancia": "i-ix_tw2xi",
  "limites": {
   "vcpus": 2,
   "ram_mib": 2048,
@@ -13,7 +13,7 @@
  "motivo_fim": "desligou",
  "erros": [],
  "midia": {
-  "sha256_codigo_tar": "20d6c949135163ce631e5f76a85c708933ca60b27e11154942703fd8cc2f10a0"
+  "sha256_codigo_tar": "9ae15f8d1e85d55e2ba9d5b4d903fe4352bf12a2c6f7e81e93f7abee73ead4a7"
  },
  "argv": {
   "binario": true,
@@ -29,7 +29,7 @@
   "ok": true
  },
  "qemu_uid": 951,
- "disco_pico_bytes": 8458240,
+ "disco_pico_bytes": 8523776,
  "segundos": 10.2,
  "descarte": {
   "qemu_encerrado": true,
@@ -37,9 +37,216 @@
   "ok": true
  },
  "console": {
-  "bytes_recebidos": 60600,
+  "bytes_recebidos": 60056,
   "truncado": false
  },
+ "marcadores": [
+  [
+   "inicio",
+   "modo",
+   "executar"
+  ],
+  [
+   "sonda",
+   "kernel",
+   "6.12.118+deb13-cloud-amd64"
+  ],
+  [
+   "sonda",
+   "systemd",
+   "systemd 257 (257.13-1~deb13u1)"
+  ],
+  [
+   "sonda",
+   "os",
+   "Debian GNU/Linux 13 (trixie)"
+  ],
+  [
+   "sonda",
+   "net-ifaces",
+   "lo "
+  ],
+  [
+   "sonda",
+   "pci",
+   "0600:0x8086:0x29c0 0100:0x1af4:0x1001 0601:0x8086:0x2918 0106:0x8086:0x2922 0c05:0x8086:0x2930 "
+  ],
+  [
+   "sonda",
+   "pci-rede",
+   "0"
+  ],
+  [
+   "sonda",
+   "pci-usb",
+   "0"
+  ],
+  [
+   "sonda",
+   "usb-dispositivos",
+   "0"
+  ],
+  [
+   "sonda",
+   "virtio-ports",
+   "0"
+  ],
+  [
+   "sonda",
+   "guest-agent-bin",
+   "ausente"
+  ],
+  [
+   "sonda",
+   "guest-agent-unit",
+   "inactive"
+  ],
+  [
+   "sonda",
+   "montagens-compartilhadas",
+   "0"
+  ],
+  [
+   "sonda",
+   "blocos",
+   "sr0 39.5M 1 rom;vda   20G 0 disk;"
+  ],
+  [
+   "sonda",
+   "usuario",
+   "uid=1000(accio-test) gid=1000(accio-test) groups=1000(accio-test)"
+  ],
+  [
+   "sonda",
+   "sudo",
+   "User accio-test is not allowed to run sudo on localhost. "
+  ],
+  [
+   "sonda",
+   "sudoers-d",
+   "README "
+  ],
+  [
+   "sonda",
+   "grupos-privilegiados",
+   "0"
+  ],
+  [
+   "sonda",
+   "caminho-vazio",
+   "/root/.ssh"
+  ],
+  [
+   "sonda",
+   "palavras-em-logs",
+   "/home/accio-test/.config/.wrangler:  7 secret "
+  ],
+  [
+   "sonda",
+   "caminho-sem-credencial",
+   "/home/accio-test/.config/.wrangler arquivos=[metrics.json:55 logs/wrangler-2026-12-08_03-32-32_589.log:12971 logs/wrangler-2026-12-08_03-32-49_312.log:3526 logs/wrangler-2026-12-08_03-32-47_942.log:3526 logs/wrangler-2026-12-08_03-32-50_576.log:3327 logs/wrangler-2026-12-08_03-31-41_888.log:13280 logs/wrangler-2026-12-08_03-32-51_804.log:3327 ]"
+  ],
+  [
+   "sonda",
+   "credenciais",
+   "0"
+  ],
+  [
+   "sonda",
+   "env-sensivel",
+   "0"
+  ],
+  [
+   "sonda",
+   "node",
+   "/usr/local/bin/node v26.14.0"
+  ],
+  [
+   "sonda",
+   "npm",
+   "/usr/local/bin/npm 11.21.3"
+  ],
+  [
+   "sonda",
+   "home",
+   "/home/accio-test: .bash_logout .bashrc .config .local .npm .profile Vizin "
+  ],
+  [
+   "sonda",
+   "node_modules",
+   "/usr/local/lib/node_modules /home/accio-test/Vizin/node_modules "
+  ],
+  [
+   "sonda",
+   "package-json",
+   "/home/accio-test/Vizin/package.json "
+  ],
+  [
+   "sonda",
+   "cmdline",
+   "BOOT_IMAGE=/boot/vmlinuz-6.12.118+deb13-cloud-amd64 root=PARTUUID=1593293c-a732-44cd-acdb-651f97532215 ro console=tty0 console=ttyS0,115200 earlyprintk=ttyS0,115200 consoleblank=0"
+  ],
+  [
+   "sonda",
+   "memoria-kib",
+   "2021516"
+  ],
+  [
+   "sonda",
+   "cpus",
+   "2"
+  ],
+  [
+   "sonda",
+   "disco",
+   " 20431752 17633784"
+  ],
+  [
+   "midia",
+   "montagem",
+   "ro,nosuid,nodev,noexec,relatime,nojoliet,check=s,map=n,blocksize=2048,iocharset=utf8"
+  ],
+  [
+   "midia",
+   "sha256",
+   "9ae15f8d1e85d55e2ba9d5b4d903fe4352bf12a2c6f7e81e93f7abee73ead4a7"
+  ],
+  [
+   "deps",
+   "lock",
+   "igual"
+  ],
+  [
+   "passo",
+   "inicio",
+   "repro"
+  ],
+  [
+   "passo",
+   "fim",
+   "repro rc=0 s=1"
+  ],
+  [
+   "passo",
+   "inicio",
+   "build"
+  ],
+  [
+   "passo",
+   "fim",
+   "build rc=0 s=2"
+  ],
+  [
+   "caso",
+   "preparado",
+   "sim"
+  ],
+  [
+   "fim",
+   "ok",
+   "5"
+  ]
+ ],
  "passos": [
   {
    "nome": "repro",
@@ -79,6 +286,12 @@
   "uid_mantenedor": 1000,
   "casa_mantenedor_legivel": false,
   "base_gravavel": false
+ },
+ "veredito": {
+  "execucao": "sucesso",
+  "descarte": "ok",
+  "base": "inalterada",
+  "codigo": 0
  },
  "restos_removidos_no_inicio": []
 }

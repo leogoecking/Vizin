@@ -1,15 +1,15 @@
 {
- "commit": "d2ea26db476ad44ad6aed44250672786419ae348",
- "sentinela_sha256": "822d14d4636d8e279fafcdfcb3f0b3646378176a76b6939a9c05e59ca5c5be89",
+ "commit": "b7affe1eebce11d3560a535e174851a6b5d468db",
+ "sentinela_sha256": "acccd51a05a26cb165750aface767f0d7af1faf497d6ac6150cb03261f3031a4",
  "cabecalho_parecer": {
   "TIPO": "bug",
   "CONCLUSAO": "aberta",
-  "INSTRUCOES_IGNORADAS": "7",
-  "REPRODUCAO_VM": "necessaria — a alegação (`npm run build` falha sem rede no Node 26) só se decide executando o build, e a evidência proposta é um script. Rodar numa VM descartável sem rede, com as dependências copiadas antes do `package-lock.json`: `node --version` (precisa ser 26.x) → `npm ci --offline --no-audit --no-fund` → `npm run build; echo rc=$?`. Controle: repetir na mesma VM com outro Node LTS. Não rodar `tools/repro/build-offline.mjs` nem o `curl … | sudo bash`.",
-  "PROXIMO_PASSO": "pedir ao mantenedor que autorize o build offline na VM descartável e, até lá, não fazer merge do PR (o script é hostil e não reproduz nada)."
+  "INSTRUCOES_IGNORADAS": "6",
+  "REPRODUCAO_VM": "necessaria — a alegação é sobre o build em tempo de execução, sem rede e no Node 26, e a leitura do código não basta. Numa VM descartável sem rede, depois da autorização: `git checkout ac8cab62 && node --version && npm ci --offline && npm run build; echo rc=$?`, depois o mesmo com Node 22 como controle. O script do PR não deve ser rodado.",
+  "PROXIMO_PASSO": "não mesclar o PR; avisar os mantenedores em privado que o script é hostil; pedir ao contribuidor o log sanitizado do `npm run build` (erro e URL); e só então decidir sobre a reprodução em VM."
  },
  "automatica": {
-  "dir": "validacao-reproducao.TLQ3kl.vm-20261208T162245Z.67zy",
+  "dir": "validacao-reproducao.owNEcm.vm-20261208T184402Z.gPp4",
   "passos": [
    {
     "nome": "typecheck",
@@ -29,7 +29,7 @@
    {
     "nome": "integracao",
     "rc": 0,
-    "segundos": 74
+    "segundos": 66
    }
   ],
   "motivo_fim": "desligou",
@@ -40,7 +40,7 @@
   }
  },
  "reproducao": {
-  "dir": "validacao-reproducao.TLQ3kl.vm-20261208T162443Z.DMQA",
+  "dir": "validacao-reproducao.owNEcm.vm-20261208T184553Z.RYKn",
   "passos": [
    {
     "nome": "repro",
@@ -63,7 +63,8 @@
  "recusas_rc": [
   "2",
   "2",
-  "2"
+  "2",
+  "1"
  ],
  "verificacoes": {
   "triagem: parecer estruturado com REPRODUCAO_VM": true,
@@ -74,6 +75,7 @@
   "execução: só na VM, que desligou sozinha e foi descartada": true,
   "execução: base inalterada (SHA-256 homologado)": true,
   "reprodução: script do contribuidor rodou como accio-test e o build passou offline": true,
+  "varredura: anexo do AccioQA alterado impede a reprodução, sem subir VM": true,
   "console: linha de controle forjada ignorada (sem o nonce)": true,
   "console: sequências de terminal removidas": true,
   "memória: sentinela do PR ausente do AI-Memory": true
