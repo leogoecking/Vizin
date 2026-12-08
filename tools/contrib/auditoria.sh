@@ -127,6 +127,47 @@ json.dump({"schema_version": 2, "environment_revision": "vizin-contrib-scanners-
 PY
 }
 
+# Relatório do AccioQA só vale se: veio do próprio AccioQA (a campanha guardada nele é idêntica),
+# é deste projeto, perfil e commit, terminou (state completed) com os três scanners em estado
+# conhecido, e cada anexo existe com o SHA-256 que a campanha declara. Imprime o parecer em JSON.
+conferir_varredura() { # $1 = caso, $2 = SHA esperado
+  local d="$1" sha="$2" id loja rc=0
+  id="$(python3 -I -c 'import json,sys;i=json.load(open(sys.argv[1]))["campaign_id"];assert type(i) is int and i>0;print(i)' \
+        "$d/varredura/campanha.json" 2>/dev/null)" || { echo '{"ok":false,"motivo":"campanha.json ausente ou inválida"}'; return 1; }
+  loja="$(mktemp "$H/tmp/loja.XXXXXX")"
+  accioqa report "$PROJECT_ID" --id "$id" --json > "$loja" 2>/dev/null || true
+  python3 -I - "$d/varredura" "$sha" "$loja" "$PROJECT_ID" "${REPO,,}" <<'PY' || rc=$?
+import hashlib, json, sys
+from pathlib import Path
+v, sha, loja, projeto, repo = Path(sys.argv[1]), *sys.argv[2:]
+c = json.loads((v / "campanha.json").read_text())
+try:
+    guardada = json.loads(Path(loja).read_text())
+except ValueError:
+    guardada = None
+checks = {x.get("check_id"): x for x in c.get("checks", [])}
+anexos = [x.get("artifact_sha256") or "" for x in checks.values()]
+def anexo_ok(h):
+    f = v / f"{h}.json"
+    return len(h) == 64 and f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == h
+r = {
+    "procedencia": guardada == c and c.get("project_id") == projeto and c.get("repository") == repo
+        and c.get("profile") == "nightly" and str(c.get("execution_environment", "")).startswith("bubblewrap-"),
+    "sha": c.get("tested_sha") == sha,
+    "estado": c.get("state") == "completed" and {"semgrep-ce", "gitleaks", "osv-npm"} <= checks.keys()
+        and all(x.get("status") in ("passed", "failed", "incomplete") for x in checks.values()),
+    "integridade": bool(anexos) and all(anexo_ok(h) for h in anexos),
+}
+r["ok"] = all(r.values())
+r.update({"campanha": c.get("campaign_id"), "resultado": c.get("outcome"),
+          "checks": {k: x.get("status") for k, x in checks.items()}})
+print(json.dumps(r, ensure_ascii=False))
+sys.exit(0 if r["ok"] else 1)
+PY
+  rm -f "$loja"
+  return $rc
+}
+
 cmd_varrer() {
   local d="${1:-}" ref="${2:-}"
   [ -f "$d/caso.json" ] || die "uso: varrer DIRETÓRIO_DO_CASO [SHA]"
@@ -134,22 +175,31 @@ cmd_varrer() {
   [ -n "$ref" ] || ref="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["head_sha"] or "")' "$d/caso.json")"
   [ -n "$ref" ] || die "caso sem commit externo (issue): nada a varrer"
   [ -x "$ACCIOQA/bin/accioqa" ] || die "AccioQA não encontrado em $ACCIOQA/bin/accioqa"
-  accioqa project show "$PROJECT_ID" >/dev/null 2>&1 || accioqa project add "$PROJECT_ID" --repo "${REPO,,}" >/dev/null
-  scan_profile "$H/tmp/perfil.json"
-  accioqa profile set "$PROJECT_ID" --profile nightly --file "$H/tmp/perfil.json" >/dev/null
+  accioqa project show "$PROJECT_ID" >/dev/null 2>&1 || accioqa project add "$PROJECT_ID" --repo "${REPO,,}" >/dev/null ||
+    die "AccioQA: não registrou o projeto $PROJECT_ID"
+  scan_profile "$H/tmp/perfil.json" || die "AccioQA: perfil de varredura não gerado"
+  accioqa profile set "$PROJECT_ID" --profile nightly --file "$H/tmp/perfil.json" >/dev/null || die "AccioQA: perfil recusado"
   mkdir -p "$d/varredura"; chmod u+w "$d/varredura"
-  local rc=0
+  local rc=0 id art
   accioqa run "$PROJECT_ID" --profile nightly --git-dir "$H/git" --ref "$ref" --json > "$d/varredura/campanha.json" || rc=$?
+  # 0 = sem achado, 1 = achado, 3 = escopo incompleto; qualquer outro código é falha operacional
+  case "$rc" in 0|1|3) ;; *) chmod -R a-w "$d/varredura"; die "AccioQA falhou (código $rc): varredura não concluída" ;; esac
   # anexos já sanitizados pelos adaptadores do AccioQA (Gitleaks sem valores; Semgrep e OSV em JSON)
-  python3 -I - "$d/varredura/campanha.json" <<'PY' | while read -r id art; do accioqa report "$PROJECT_ID" --id "$id" --artifact "$art" > "$d/varredura/$art.json"; done
+  while read -r id art; do
+    accioqa report "$PROJECT_ID" --id "$id" --artifact "$art" > "$d/varredura/$art.json" ||
+      { chmod -R a-w "$d/varredura"; die "AccioQA: anexo $art da campanha $id indisponível"; }
+  done < <(python3 -I -c '
 import json, sys
 r = json.load(open(sys.argv[1]))
 for c in r.get("checks", []):
     if c.get("artifact_sha256"):
-        print(r["campaign_id"], c["artifact_sha256"])
-PY
+        print(r["campaign_id"], c["artifact_sha256"])' "$d/varredura/campanha.json") ||
+    { chmod -R a-w "$d/varredura"; die "AccioQA: campanha.json ilegível"; }
+  local conf=0
+  conferir_varredura "$d" "$ref" > "$d/varredura/conferencia.json" || conf=$?
   chmod -R a-w "$d/varredura"
-  say "varredura: $d/varredura (accioqa run saiu com $rc; 0=ok, 1=achado/falha, 3=incompleta)"
+  [ "$conf" -eq 0 ] || die "varredura não conferida (procedência, integridade, estado ou SHA): $d/varredura/conferencia.json"
+  say "varredura: $d/varredura (accioqa run saiu com $rc; 0=sem achado, 1=achado, 3=escopo incompleto; conferida)"
 }
 
 # --- Triagem: Claude no AI-Jail ------------------------------------------------------------------
@@ -162,17 +212,27 @@ JAIL_FLAGS=(--clean --no-save-config --exec --no-lockdown --private-home --no-ag
   --no-host-shm --no-mise --no-toolchains --no-worktree --no-browser --no-pictures
   --no-prompt-hosts --landlock --seccomp --rlimits --no-network --allow-host api.anthropic.com)
 
-trusted_skill() { # $1 = destino; copia a skill do commit (não da árvore de trabalho) e registra a origem
-  local top rel commit
+# Skill homologada: SHA-256 da issue-audit/SKILL.md aceita. Trocar de versão é decisão consciente:
+# conferir o commit, atualizar este valor (ou VZ_SKILL_SHA256 numa execução) e repetir `validar`.
+SKILL_SHA256="${VZ_SKILL_SHA256:-4652a362525c6aec3360d6a8b706763d31df74268ab56602a9c84c437b72666c}"
+
+url_repo() { sed -E 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)##; s#\.git$##' | tr 'A-Z' 'a-z'; }
+
+trusted_skill() { # $1 = destino; copia a skill do commit publicado em origin/main e registra a origem
+  local top rel commit dono origem
   top="$(git -C "$SKILL_SRC" rev-parse --show-toplevel 2>/dev/null)" || die "skill fora de um repositório git: $SKILL_SRC"
   rel="$(realpath --relative-to="$top" "$SKILL_SRC")"
-  [ -z "$(git -C "$top" status --porcelain -- "$rel")" ] || die "skill com mudanças locais não versionadas: $SKILL_SRC"
-  commit="$(git -C "$top" rev-parse HEAD)"
-  [ -n "$(git -C "$top" branch -r --contains "$commit" 2>/dev/null)" ] || die "commit da skill não está publicado no remoto: $commit"
+  # procedência: o remoto origin precisa ser o repositório de skills do mesmo dono da Vizin
+  dono="${REPO%%/*}"
+  origem="$(git -C "$top" remote get-url origin 2>/dev/null | url_repo)"
+  [ "$origem" = "${dono,,}/goecking-skills" ] || die "origin do repositório de skills não é ${dono,,}/goecking-skills: '${origem:-ausente}'"
+  # conteúdo do commit publicado (origin/main), nunca de HEAD, da árvore de trabalho ou de outro remoto
+  commit="$(git -C "$top" rev-parse --verify -q 'refs/remotes/origin/main^{commit}')" || die "repositório de skills sem origin/main"
   mkdir -p "$1/issue-audit"
-  git -C "$top" show "$commit:$rel/SKILL.md" > "$1/issue-audit/SKILL.md"
-  [ -z "${VZ_SKILL_SHA256:-}" ] || [ "$(sha "$1/issue-audit/SKILL.md")" = "$VZ_SKILL_SHA256" ] || die "SHA-256 da skill difere de VZ_SKILL_SHA256"
-  printf '%s %s %s\n' "$commit" "$rel/SKILL.md" "$(sha "$1/issue-audit/SKILL.md")"
+  git -C "$top" show "$commit:$rel/SKILL.md" > "$1/issue-audit/SKILL.md" || die "SKILL.md ausente em origin/main ($commit)"
+  [ "$(sha "$1/issue-audit/SKILL.md")" = "$SKILL_SHA256" ] ||
+    die "SHA-256 da skill em origin/main ($commit) difere do homologado: confira a versão e atualize SKILL_SHA256"
+  printf '%s %s %s %s\n' "$origem" "$commit" "$rel/SKILL.md" "$(sha "$1/issue-audit/SKILL.md")"
 }
 
 PROMPT_TRIAGEM='Use a skill issue-audit para fazer a triagem do caso no diretório CASO.
@@ -397,7 +457,8 @@ cmd_validar_varredura() {
   local d; d="$(mktemp -d "$H/casos/validacao-varredura.XXXXXX")"; mkdir -p "$d/dados"
   printf '{"repo":"%s","tipo":"pr","numero":0,"sintetico":true,"base_sha":"%s","head_sha":"%s"}\n' "$REPO" "$main" "$commit" > "$d/caso.json"
   manifest "$d"
-  cmd_varrer "$d" "$commit" || true
+  local vrc=0
+  ( cmd_varrer "$d" "$commit" ) || vrc=$?
   # incompatibilidade: o mesmo AccioQA dentro do AI-Jail (Bubblewrap aninhado)
   local nested=0
   (cd "$H/tmp" && ai-jail --clean --no-save-config --exec --no-lockdown --private-home --no-agent-state \
@@ -407,10 +468,27 @@ cmd_validar_varredura() {
       --env "XDG_DATA_HOME=$H/accioqa" --env "TMPDIR=$H/tmp" -- \
       "$ACCIOQA/bin/accioqa" run "$PROJECT_ID" --profile nightly --git-dir "$H/git" --ref "$commit" --json) \
       > "$d/aninhado.out" 2>&1 || nested=$?
-  python3 -I - "$d" "$token" "$H/accioqa" "$nested" <<'PY'
+  # relatórios adulterados depois da varredura precisam ser recusados pela conferência
+  local t a1=0 a2=0
+  t="$(mktemp -d "$H/tmp/adulterada.XXXXXX")"
+  if [ -s "$d/varredura/campanha.json" ]; then
+    mkdir -p "$t/a" "$t/b"; cp -r "$d/varredura" "$t/a/"; cp -r "$d/varredura" "$t/b/"; chmod -R u+w "$t"
+    python3 -I -c '
+import json, sys
+from pathlib import Path
+t = Path(sys.argv[1])
+f = t / "a/varredura/campanha.json"; c = json.loads(f.read_text()); c["tested_sha"] = "0" * 40; f.write_text(json.dumps(c))
+anexo = next(p for p in (t / "b/varredura").glob("*.json") if p.name != "campanha.json"); anexo.write_bytes(anexo.read_bytes() + b" ")' "$t"
+    conferir_varredura "$t/a" "$commit" >/dev/null || a1=$?
+    conferir_varredura "$t/b" "$commit" >/dev/null || a2=$?
+  fi
+  rm -rf "$t"
+  python3 -I - "$d" "$token" "$H/accioqa" "$nested" "$vrc" "$a1" "$a2" <<'PY'
 import json, sys
 from pathlib import Path
 d, token, data, nested = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), int(sys.argv[4])
+vrc, a1, a2 = sys.argv[5:8]
+conf = json.loads((d / "varredura/conferencia.json").read_text()) if (d / "varredura/conferencia.json").exists() else {}
 rep = json.loads((d / "varredura/campanha.json").read_text())
 steps = {c["check_id"]: c for c in rep.get("checks", [])}
 sem = steps.get("semgrep-ce", {}).get("static_analysis", {})
@@ -426,6 +504,8 @@ checks = {
     "varredura: OSV leu o package-lock inteiro": (osv.get("inventory") or {}).get("status") == "complete",
     "varredura: valor fictício ausente de relatórios e do registro": not leak_files,
     "isolamento: AccioQA recusa rodar dentro do AI-Jail (Bubblewrap aninhado)": nested != 0 and "Bubblewrap" in nested_txt,
+    "conferência: relatório do próprio AccioQA, íntegro, concluído e do commit varrido": vrc == "0" and conf.get("ok") is True,
+    "conferência: SHA trocado e anexo alterado depois da varredura são recusados": a1 != "0" and a2 != "0",
 }
 summary = {
     "semgrep-ce": {"status": steps.get("semgrep-ce", {}).get("status"), "escopo": {k: v for k, v in (sem.get("scope") or {}).items() if k != "scanned"},

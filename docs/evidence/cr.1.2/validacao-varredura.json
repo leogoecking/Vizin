@@ -1,6 +1,6 @@
 {
- "campanha": 2,
- "sha": "98a581bec26eab88e5c874b5fa62297a128fb158",
+ "campanha": 4,
+ "sha": "5654f5c015486955131386c86c093dfb6be2de27",
  "ambiente": "bubblewrap-v4/linux/amd64/bubblewrap 0.13.1/7.3.6-11-omarchy/71ff7a6e248d9a0718344c957ec709cb6f0b18631682fa404d7cff2af3ff341d/vizin-contrib-scanners-v1",
  "estado": "completed",
  "etapas": {
@@ -72,7 +72,9 @@
   "varredura: Semgrep apontou o exec com concatenação": true,
   "varredura: OSV leu o package-lock inteiro": true,
   "varredura: valor fictício ausente de relatórios e do registro": true,
-  "isolamento: AccioQA recusa rodar dentro do AI-Jail (Bubblewrap aninhado)": true
+  "isolamento: AccioQA recusa rodar dentro do AI-Jail (Bubblewrap aninhado)": true,
+  "conferência: relatório do próprio AccioQA, íntegro, concluído e do commit varrido": true,
+  "conferência: SHA trocado e anexo alterado depois da varredura são recusados": true
  },
  "aprovado": true
 }

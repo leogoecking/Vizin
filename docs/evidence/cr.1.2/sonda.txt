@@ -1,3 +1,4 @@
+⚠ Mask: ~/.local/share/vizin-contrib/tmp/run.1wlWD3/work/.ai-jail does not exist; rule not applied
 visivel:~/.ssh	nao
 visivel:~/.gnupg	nao
 visivel:~/.config/gh	nao
