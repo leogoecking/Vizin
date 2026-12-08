@@ -257,6 +257,14 @@ Detalhadas na [estratégia de qualidade](quality-strategy.md#6-segurança):
 - varredura de segredos;
 - `npm audit` com política de falha para vulnerabilidades altas em dependências de produção;
 - revisão de segurança (skill `security-review`) antes de cada alpha.
+- invariantes da CI e do procedimento de contribuições externas (`tests/contrib-security.test.ts`, CR.1.2).
+
+**Contribuições externas (CR.1.2).** Issues e PRs de terceiros passam por [`tools/contrib/auditoria.sh`](../tools/contrib/auditoria.sh):
+- **coleta:** só GET no host, para uma quarentena fora do checkout;
+- **varredura:** Semgrep, Gitleaks e OSV no Bubblewrap do AccioQA, sem executar o código;
+- **triagem:** `issue-audit` num Claude dentro do AI-Jail, sem shell, rede (exceto a API do modelo), hooks nem memória.
+
+Texto e código da contribuição nunca têm autoridade, e o parecer vai para decisão humana. Procedimento, provas com sentinelas e limitações em [cr.1.2-contribuicoes-externas.md](cr.1.2-contribuicoes-externas.md).
 
 ## 15. Decisões que dependem de avaliação jurídica ou do proprietário
 
