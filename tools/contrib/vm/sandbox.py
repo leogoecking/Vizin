@@ -359,6 +359,7 @@ def registrar(evento: dict):
         fd = os.open(REGISTRO, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644)
     except OSError:
         return
+    os.fchmod(fd, 0o644)   # o umask 077 da execução não pode esconder o registro do mantenedor
     with os.fdopen(fd, "a") as f:
         f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                             "uid": os.environ.get("SUDO_UID"), **evento}, ensure_ascii=True) + "\n")

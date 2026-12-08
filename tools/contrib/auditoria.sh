@@ -614,7 +614,7 @@ cmd_reproduzir() {
   [ ${#bateria[@]} -gt 0 ] || [ ${#passos[@]} -gt 0 ] || die "nada a executar: use a bateria ou --passo"
   instalado || die "Accio Sandbox não instalada (docs/cr.1.3-execucao-descartavel.md §5)"
   prepare_home; ensure_git
-  local out; out="$d.vm-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$out"
+  local out; out="$(mktemp -d "$d.vm-$(date -u +%Y%m%dT%H%M%SZ).XXXX")"   # único: chamadas no mesmo segundo
   qgit cat-file -e "$sha^{commit}" || die "commit $sha ausente do git de quarentena"
   qgit archive --format=tar "$sha" > "$out/codigo.tar"
   local rc=0
@@ -737,7 +737,6 @@ cmd_validar_reproducao() {
   for v in "$d".vm-*; do   # recusados: sem VM, só o diretório sem resultado
     if [ -d "$v" ] && [ ! -e "$v/resultado.json" ]; then chmod -R u+w "$v"; rm -rf "$v"; fi
   done
-  sleep 1
   say "4/5 reprodução com o script do contribuidor (sem senha)"
   local rrc=0
   ( cmd_reproduzir "$d" --sem-bateria \
