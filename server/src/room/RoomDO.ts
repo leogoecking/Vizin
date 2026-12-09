@@ -8,6 +8,7 @@ import { PING, PONG, SUBPROTOCOL, CLOSE } from '../../../src/net/protocol';
 import type { Env } from '../env';
 import { CHAT_RETENTION_MS, MARK_RETENTION_MS, type Attachment, type ChatGuard, type ChatRecord, type Conn, type Host, type ResumePoint, type RoomCore } from './core';
 import { createRoom, lookTools, roomCapacity } from './factory';
+import { AdmissionGate } from './gate';
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 /** Ponto de retomada gravado por nós mesmos; ainda assim, forma conferida (registro corrompido = spawn). */
@@ -47,9 +48,12 @@ export class RoomDO extends DurableObject<Env> {
   private events = 0;
   /** Maior anexo escrito (bytes JSON); só medido com DEV_PROBES (custa CPU). */
   private maxAtt = 0;
+  /** A0: bloqueios da moderação conferidos em cada upgrade (corrida com a leitura do Worker). */
+  private readonly gate: AdmissionGate;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.gate = new AdmissionGate(ctx.storage.sql);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS marks (
       user TEXT NOT NULL, cs TEXT NOT NULL, last_q INTEGER NOT NULL, closed_at INTEGER NOT NULL,
@@ -127,15 +131,43 @@ export class RoomDO extends DurableObject<Env> {
       });
     }
     // revogação de sessão (P1.2a): só o Worker alcança o objeto (binding); fecha as conexões do usuário
+    // A0: o mesmo caminho expulsa suspensos (4007) e expulsos (4006); logout segue 4003.
+    // Suspensão/exclusão bloqueiam o usuário na sala ANTES de fechar: um upgrade já admitido pelo
+    // Worker e ainda a caminho é recusado ao chegar (sem await entre bloquear e fechar).
     if (url.pathname === '/revoke' && req.method === 'POST') {
       const user = req.headers.get('X-Vz-Revoke') ?? '';
+      if (!user) return Response.json({ error: 'user' }, { status: 400 });
+      const reason = req.headers.get('X-Vz-Revoke-Reason');
+      if (reason === 'suspended') this.gate.deny(user, Date.now());
+      const [code, why] = reason === 'suspended' ? [CLOSE.banned, 'suspended'] : reason === 'kicked' ? [CLOSE.kicked, 'kicked'] : [CLOSE.unauthorized, 'revoked'];
       let closed = 0;
-      for (const ws of this.ctx.getWebSockets(`u:${user}`)) { this.conn(ws).close(CLOSE.unauthorized, 'revoked'); closed++; }
+      for (const ws of this.ctx.getWebSockets(`u:${user}`)) { this.conn(ws).close(code, why); closed++; }
       return Response.json({ closed });
+    }
+    if (url.pathname === '/allow' && req.method === 'POST') {
+      const user = req.headers.get('X-Vz-Revoke') ?? '';
+      if (!user) return Response.json({ error: 'user' }, { status: 400 });
+      this.gate.allow(user);
+      return Response.json({ closed: 0 });
+    }
+    // A0: interruptor de emergência — bloqueia novas admissões na sala e fecha todas com 4005
+    if (url.pathname === '/close-all' && req.method === 'POST') {
+      this.gate.close(Date.now());
+      let closed = 0;
+      for (const ws of this.ctx.getWebSockets()) { this.conn(ws).close(CLOSE.budget_closed, 'mp_closed'); closed++; }
+      return Response.json({ closed });
+    }
+    if (url.pathname === '/open' && req.method === 'POST') {
+      this.gate.open();
+      return Response.json({ closed: 0 });
     }
     const raw = req.headers.get('X-Vz-Identity');
     if (!raw || req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('forbidden', { status: 403 });
     const who = JSON.parse(raw) as { id: string; name: string };
+    // A0: bloqueio da moderação vale aqui também (a leitura do Worker pode ser anterior a ele)
+    const refused = this.gate.check(who.id);
+    if (refused === 'budget_closed') return Response.json({ error: 'budget_closed' }, { status: 503 });
+    if (refused === 'denied') return Response.json({ error: 'unauthorized' }, { status: 403 });
     this.upgrades++;
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];

@@ -198,6 +198,8 @@ flowchart TD
 
 ## Alpha fechada 1 (A1)
 
+> **A0 (antecipação, decisão do proprietário):** uma alpha experimental de acesso aberto, com entrada como visitante, pode rodar antes da A1, compensando a falta da P1.4 com moderação manual e interruptores de emergência. Registro: [A0](a0-alpha-experimental.md). As entradas da A1 abaixo não mudam.
+
 **Entrada (todos obrigatórios):**
 - [ ] P1.0–P1.4 concluídas, com as dívidas de classe **A** dessas fases resolvidas ([dívidas](tech-debt.md)).
 - [ ] Teste de carga básico: **CA-10** (30 bots, perfil Típico, 15 min).

@@ -11,6 +11,7 @@ import { CONTENT_HASH } from './content';
 import './net.css';
 import { NetSession, newClientSession } from './session';
 import { WsTransport, type NetStatus } from './transport';
+import { offlineHref } from './mode';
 import { WorldSync } from './world-sync';
 
 const TOKEN_KEY = 'vizin.net.token';
@@ -44,8 +45,31 @@ export function wsUrl(mode: string): string | null {
 const LABEL: Record<NetStatus, string> = {
   connecting: 'Conectando…', online: 'Online', reconnecting: 'Reconectando…', offline: 'Offline',
   replaced: 'Aberto em outra aba', outdated: 'Versão desatualizada — recarregue', denied: 'Acesso negado',
-  full: 'Sala cheia — tentando de novo', closed: 'Multiplayer fechado agora',
+  full: 'Sala cheia — tentando de novo · clique para jogar offline',
+  closed: 'Multiplayer fechado agora · clique para jogar offline',
 };
+
+const OFFLINE_LABEL = {
+  chosen: 'Offline — explorando sozinho · clique para entrar na resenha',
+  unavailable: 'Offline — servidor indisponível · clique para tentar de novo',
+  closed: 'Offline — multiplayer fechado agora · clique para tentar de novo',
+} as const;
+
+/** Aviso de modo offline quando o multiplayer era o padrão (alpha): clicar tenta o online de novo. */
+export function showOfflineNotice(reason: keyof typeof OFFLINE_LABEL): void {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'vz-net';
+  b.dataset.state = 'offline';
+  b.setAttribute('role', 'status');
+  b.append(Object.assign(document.createElement('i'), { ariaHidden: 'true' }), document.createTextNode(OFFLINE_LABEL[reason]));
+  b.addEventListener('click', () => {
+    const u = new URL(location.href);
+    u.searchParams.delete('net');
+    location.assign(u.toString());
+  });
+  document.body.append(b);
+}
 
 export class Multiplayer {
   readonly session: NetSession;
@@ -66,14 +90,22 @@ export class Multiplayer {
       setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (id) => clearTimeout(id as number),
       onStatus: (s) => this.showStatus(s),
       probe: async () => {
-        try { return (await fetch(healthUrl(url), { cache: 'no-store' })).ok; } catch { return false; }
+        try {
+          const r = await fetch(healthUrl(url), { cache: 'no-store' });
+          if (!r.ok) return false;
+          const h = (await r.json().catch(() => null)) as { mp?: unknown } | null;
+          return h?.mp === false ? 'closed' : true;
+        } catch { return false; }
       },
     });
     this.badge.className = 'vz-net';
     this.badge.setAttribute('role', 'status');
     this.badge.setAttribute('aria-live', 'polite');
     this.badge.addEventListener('click', () => {
-      if (this.transport.status === 'replaced' || this.transport.status === 'denied') this.transport.reconnectNow();
+      const st = this.transport.status;
+      if (st === 'replaced' || st === 'denied') this.transport.reconnectNow();
+      // sala cheia ou orçamento fechado: a alternativa é o modo offline (mesma página, ?net=off)
+      else if (st === 'full' || st === 'closed') { this.transport.stop(); location.assign(offlineHref(location.href)); }
     });
     document.body.append(this.badge);
     this.sync = new WorldSync(world, this.session, playerId);
@@ -94,7 +126,8 @@ export class Multiplayer {
   private showStatus(s: NetStatus): void {
     this.badge.dataset.state = s;
     this.badge.replaceChildren(Object.assign(document.createElement('i'), { ariaHidden: 'true' }), document.createTextNode(LABEL[s]));
-    if (s === 'replaced' || s === 'denied') this.badge.title = 'Clique para tentar de novo';
+    this.badge.title = s === 'replaced' || s === 'denied' ? 'Clique para tentar de novo'
+      : s === 'full' || s === 'closed' ? 'Clique para jogar offline (sem os outros jogadores)' : '';
   }
 
   /** Aparência própria confirmada pelo servidor e diferente da local (aparência adulterada/antiga). */

@@ -29,8 +29,18 @@ A direção completa está no [Art Bible](docs/art-bible.md).
 | **CR.1.2** Segurança das contribuições externas | Na `main`: issues e PRs de fora são triados em quarentena, sem acesso a credenciais: [procedimento](docs/cr.1.2-contribuicoes-externas.md) |
 | **CR.1.3** Execução descartável | Na `main`: código de fora só roda numa VM descartável, sem rede: [procedimento](docs/cr.1.3-execucao-descartavel.md) |
 | **CR.1.4** Preparação para a comunidade | Em revisão: [registro](docs/cr.1.4-preparacao-comunidade.md) |
+| **A0** Alpha experimental | Em revisão (PR #20): multiplayer como padrão, entrada como visitante, saída offline, textos da alpha e moderação manual por `/api/admin`; **não publicada e com o cadastro fechado**: [registro](docs/a0-alpha-experimental.md) |
 
-Este é um protótipo técnico em desenvolvimento, ainda **sem lançamento público**. O modo offline continua o padrão. O multiplayer, a entrada por nickname e o chat ligam com `?net=…` (veja abaixo) contra um Worker local ou o staging. O cadastro público está desabilitado: o staging continua fechado, com entrada só por link de convite (token da P1.0), porque ainda não tem o D1 remoto. A aparência do avatar fica salva só no navegador. O que está publicado no staging depende de deploy manual do proprietário e pode estar atrás da `main`.
+Este é um protótipo técnico em desenvolvimento, ainda **sem lançamento público**. A preparação para uma **alpha experimental de acesso aberto** (A0) está em revisão; ela ainda **não foi liberada**.
+
+**Staging** (`https://colai.vizin.workers.dev`, plano gratuito da Cloudflare), situação conferida em 2026-12-08:
+
+- roda em modo sessão: a entrada é por nickname, com a sessão e a aparência guardadas no D1 remoto, e o Turnstile está configurado;
+- **o cadastro está fechado** (`SIGNUP_ENABLED="0"`). Com `?net=staging`, quem não tem conta vê a tela de entrada com o aviso de cadastro fechado;
+- publica o código anterior à A0. Até o deploy da A0, o multiplayer só liga com `?net=staging`, e a URL principal abre offline;
+- a configuração real do staging (banco, chaves) fica numa cópia local do proprietário, fora do repositório. O deploy é manual e só o proprietário faz; o staging pode ficar atrás da `main`.
+
+Com a A0 publicada, a URL principal entra no multiplayer por padrão e cai para o modo offline quando a sala (25 pessoas) está cheia, quando o multiplayer está fechado ou quando o servidor não responde. A entrada continua exigindo nickname, a declaração de 18+ e o aceite dos [termos](public/alpha/termos.html), da [privacidade](public/alpha/privacidade.html) e das [regras](public/alpha/regras.html). A moderação é manual: suspender e expulsar, pausar cadastros e fechar o multiplayer sem deploy, e atender pedidos de dados com verificação de titularidade. O roteiro está em [A0 §5](docs/a0-alpha-experimental.md). Ainda não há denúncia nem bloqueio dentro do jogo (P1.4), nem login por e-mail ou Google.
 
 ### Planejamento do MVP (P0.5)
 
@@ -98,6 +108,7 @@ npm run dev          # http://localhost:5173
 | `npm run dev:worker` | P1.0: build + Worker local em `http://127.0.0.1:8787` (precisa de `.dev.vars`; ver [P1.0](docs/p1.0-multiplayer-poc.md#2-como-executar)) |
 | `npm run net:fluidity` · `net:cpu` · `net:load` · `net:fleet` · `net:input` · `net:feel` | P1.0: fluidez simulada, CPU estimada e bots de carga (evidências em `docs/evidence/p1.0/`) |
 | `npm run net:e2e` | P1.1: dois navegadores reais (agent-browser) contra o Worker local; evidências em `docs/evidence/p1.1/` ([P1.1](docs/p1.1-sincronizacao-avatares.md)) |
+| `npm run net:e2e-alpha` | A0: multiplayer padrão, saídas offline e sala cheia em navegadores reais; evidências em `docs/evidence/a0/` ([A0](docs/a0-alpha-experimental.md)) |
 | `npm run net:e2e-entry` | P1.2a: entrada por nickname em navegadores reais com o D1 local; evidências em `docs/evidence/p1.2a/` ([P1.2a](docs/p1.2a-identidade-acesso.md)) |
 | `npm run deploy:staging` | P1.0: publicação manual no staging (👤 exige `wrangler login` do proprietário) |
 | `npm run budget` | Modelo de consumo das franquias gratuitas da Cloudflare (tabelas de `docs/infrastructure-budget.md`) |
@@ -113,7 +124,9 @@ npm run dev          # http://localhost:5173
 - `?debug=1&ambient=p02`: ambiente noturno histórico, mais escuro (o padrão é #6A789E)
 - `?debug=1&scene=compare`: propostas históricas A, B, C e D (procedurais) lado a lado
 - `?debug=1&body=a|b|c|d`: força uma proposta histórica em todos os avatares
-- `?net=staging#token=…`: multiplayer experimental na mesma origem (P1.0); `?net=local#token=…` conecta em `ws://127.0.0.1:8787`. Sem token, nada de rede é aberto
+- Sem parâmetros (alpha experimental): o cliente consulta `/api/health` na mesma origem e entra no multiplayer se o servidor estiver em modo sessão com o multiplayer aberto; caso contrário, ou se o servidor não responder (como no `npm run dev`), fica offline. `?room=…` e `?scene=…` continuam offline
+- `?net=off`: força o modo offline
+- `?net=staging#token=…`: multiplayer na mesma origem com token (P1.0); `?net=local#token=…` conecta em `ws://127.0.0.1:8787`
 - Com `AUTH_MODE=session` (P1.2a), a entrada é por nickname em vez de token; como configurar localmente: [P1.2a §9](docs/p1.2a-identidade-acesso.md#9-operação)
 
 ### Controles

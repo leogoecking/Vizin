@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Privacidade — Vizin (alpha)</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main>
+<nav><a href="/">Voltar à Vizin</a> · <a href="termos.html">Termos da alpha</a> · <a href="privacidade.html">Privacidade</a> · <a href="regras.html">Regras de convivência</a></nav>
+<h1>Privacidade</h1>
+<p class="versao">Versão 2026-12-alpha1 · alpha experimental</p>
+<p class="aviso">Resumo: guardamos o mínimo para a alpha funcionar — nickname, aparência, sessão e o chat recente da sala. Sem e-mail, sem senha, sem anúncios, sem venda de dados.</p>
+
+<h2>1. Quem trata os dados</h2>
+<p>Controlador: [CONTROLADOR A DEFINIR]. Contato para assuntos de privacidade: [CANAL DE CONTATO A DEFINIR].</p>
+
+<h2>2. O que guardamos, por quê e por quanto tempo</h2>
+<ul>
+<li><strong>Nickname</strong>, data de criação e situação da conta (ativa ou suspensa): identificar você na sala. Até a exclusão da conta ou o fim da alpha.</li>
+<li><strong>Declaração de 18+</strong> e <strong>aceite dos termos</strong> (versão e data): cumprir a política de idade e comprovar o aceite. Até a exclusão da conta ou o fim da alpha.</li>
+<li><strong>Aparência do avatar</strong>: mostrar você igual em qualquer visita. Até a exclusão da conta ou o fim da alpha.</li>
+<li><strong>Sessão</strong>: um cookie <code>__Host-vz_session</code>, essencial, sem rastreamento. No servidor fica só uma impressão (hash) dele, com as datas de criação e de último uso. A sessão deixa de valer 30 dias depois do último uso, ou na hora em que você sai; o registro da sessão encerrada continua guardado até a exclusão da conta ou o fim da alpha.</li>
+<li><strong>Chat público da sala</strong>: as mensagens recentes de cada conexão ficam guardadas na sala como contexto para moderação. Depois de 72 horas não são mais usadas nem mostradas; a remoção física acontece na próxima vez que alguém sai da sala, então, num período sem movimento, podem ficar guardadas um pouco além disso. Excluir a conta não apaga esse contexto antes do prazo.</li>
+<li><strong>Contadores antiabuso</strong>: número de cadastros por dia e por rede/hora e de alterações de aparência por dia. A rede é guardada como um código irreversível (HMAC) do endereço IP; o IP em si não é gravado. Os contadores de janelas encerradas são apagados durante novos cadastros e alterações de aparência (em geral, em até 2 dias).</li>
+<li><strong>Registros técnicos</strong>: a Cloudflare registra os pedidos ao servidor (Workers Logs) para diagnóstico, por até 3 dias no plano gratuito. As ações de moderação ficam nesses registros só com o identificador interno da conta, sem o nickname.</li>
+</ul>
+<p>No seu navegador ficam também, em armazenamento local, a aparência e alterações ainda não enviadas. Você pode apagá-los limpando os dados do site.</p>
+
+<h2>3. Com quem os dados circulam</h2>
+<ul>
+<li><strong>Cloudflare</strong>: hospeda a Vizin (Workers, Durable Objects e D1) e pode processar dados fora do Brasil.</li>
+<li><strong>Cloudflare Turnstile</strong>: quando o servidor pede uma verificação na entrada, o Turnstile analisa sinais do navegador para distinguir pessoas de robôs.</li>
+<li>Outras pessoas na sala veem o seu nickname, a sua aparência, a sua posição e as suas mensagens públicas.</li>
+</ul>
+<p>Não usamos cookies de publicidade nem ferramentas de análise de terceiros.</p>
+
+<h2>4. Seus direitos e como exercê-los</h2>
+<p>Você pode pedir confirmação, acesso, correção e exclusão dos seus dados, além de informações sobre o seu tratamento (Lei 13.709/2018, LGPD, art. 18).</p>
+<p>Como a conta de visitante não tem e-mail nem senha, a única prova de que ela é sua é o navegador em que você entrou. Por isso, antes de entregar dados ou apagar uma conta, conferimos a titularidade assim:</p>
+<ol>
+<li>No mesmo navegador em que você joga, abra <a href="/api/account/proof">o seu código de titularidade</a>. Ele vale até o fim do dia seguinte (horário UTC).</li>
+<li>Envie o nickname e o código pelo canal [CANAL DE CONTATO A DEFINIR]. Não publique o código em lugar nenhum.</li>
+<li>Conferimos o código antes de qualquer coisa. Com ele certo, enviamos os dados ou apagamos a conta (sessões e aparência saem junto) e respondemos pelo mesmo canal. Nunca pedimos senha, documento ou outros dados.</li>
+</ol>
+<p>Sem o código não conseguimos confirmar que a conta é sua, e o pedido não é atendido, para proteger quem usa o nickname. Se você perdeu o acesso ao navegador, a conta não pode mais ser usada por ninguém sem aquele navegador e será apagada no fim da alpha. Durante a alpha, os pedidos são atendidos manualmente.</p>
+
+<h2>5. Segurança</h2>
+<p>A sessão é guardada só como hash, o cookie é protegido (<code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code>) e o acesso administrativo é restrito. Nenhum sistema é infalível: se houver incidente relevante, avisaremos pelos canais da Vizin.</p>
+
+<h2>6. Mudanças</h2>
+<p>Esta política pode mudar durante a alpha; mudanças relevantes ganham nova versão e novo aceite.</p>
+</main>
+</body>
+</html>

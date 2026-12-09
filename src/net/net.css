@@ -1,4 +1,4 @@
-/* Indicador de conexão do multiplayer (P1.0). Só aparece com ?net=... */
+/* Indicador de conexão do multiplayer (P1.0); na alpha, também o aviso de modo offline (botão). */
 .vz-net {
   position: fixed; top: 12px; right: 12px; z-index: 30;
   display: flex; align-items: center; gap: 8px;
@@ -11,6 +11,6 @@
 .vz-net[data-state='online'] i { background: #7bd88f; }
 .vz-net[data-state='connecting'] i, .vz-net[data-state='reconnecting'] i, .vz-net[data-state='full'] i { background: #f2c14e; animation: vz-net-pulse 1s ease-in-out infinite; }
 .vz-net[data-state='denied'] i, .vz-net[data-state='outdated'] i, .vz-net[data-state='closed'] i, .vz-net[data-state='replaced'] i { background: #f07167; }
-.vz-net[data-state='replaced'], .vz-net[data-state='denied'] { cursor: pointer; }
+.vz-net[data-state='replaced'], .vz-net[data-state='denied'], .vz-net[data-state='full'], .vz-net[data-state='closed'], button.vz-net { cursor: pointer; }
 @keyframes vz-net-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .vz-net i { animation: none !important; } }

@@ -63,3 +63,11 @@
 .vz-entry-go:disabled { cursor: not-allowed; opacity: 0.45; }
 .vz-entry :focus-visible { outline: 2px solid var(--ciano); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .vz-entry-card { animation: none; } }
+.vz-entry-links { margin: 4px 0 2px; }
+.vz-entry-links a { color: var(--ciano); }
+.vz-entry-offline {
+  padding: 8px 12px; border-radius: 10px; cursor: pointer;
+  font-family: inherit; font-weight: 600; font-size: 13.5px; line-height: 1.2;
+  color: var(--text); background: transparent; border: 1px solid var(--line);
+}
+.vz-entry-offline:hover, .vz-entry-offline:focus-visible { border-color: var(--ciano); }

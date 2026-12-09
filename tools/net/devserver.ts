@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 export interface DevServer { url: string; origin: string; secret: string; stop(): Promise<void>; restart(): Promise<number>; log: string[]; /** estado local (DO + D1) */ persistDir: string }
 
 /** Modo sessão (P1.2a): D1 local com as migrations aplicadas e AUTH_MODE=session. */
-export interface AuthOpts { signup?: boolean; dailyCap?: number; netHourlyCap?: number }
+export interface AuthOpts { signup?: boolean; dailyCap?: number; netHourlyCap?: number; /** A0: liga POST /api/admin com ADMIN_SECRET = `adm-<segredo>` */ admin?: boolean }
 
 export async function startDevServer(port: number, opts: { probes?: boolean; capacity?: number; logLevel?: 'info' | 'log'; auth?: AuthOpts } = {}): Promise<DevServer> {
   const secret = randomBytes(32).toString('base64url');
@@ -24,6 +24,7 @@ export async function startDevServer(port: number, opts: { probes?: boolean; cap
       '--var', 'AUTH_MODE:session', '--var', `AUTH_SECRET:${secret}`, '--var', `SIGNUP_ENABLED:${opts.auth.signup === false ? '0' : '1'}`,
       ...(opts.auth.dailyCap !== undefined ? ['--var', `SIGNUP_DAILY_CAP:${opts.auth.dailyCap}`] : []),
       ...(opts.auth.netHourlyCap !== undefined ? ['--var', `SIGNUP_NET_HOURLY_CAP:${opts.auth.netHourlyCap}`] : []),
+      ...(opts.auth.admin ? ['--var', `ADMIN_SECRET:adm-${secret}`] : []),
     ] : []),
     '--show-interactive-dev-session=false', '--log-level', opts.logLevel ?? 'info', // 'log' inclui o console.log do Worker
   ];

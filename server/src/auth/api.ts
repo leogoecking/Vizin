@@ -9,7 +9,6 @@
 // pequeno, chaves conhecidas). O cookie é SameSite=Lax e HttpOnly.
 import { sanitizeLook } from '../../../src/avatar/persistence';
 import { checkNickname } from '../../../src/account/nickname';
-import { MP_ROOM_ID } from '../../../src/net/content';
 import type { Env } from '../env';
 import { json, originAllowed } from '../http';
 import type { Guard, Verdict } from './guard';
@@ -18,6 +17,7 @@ import {
   SESSION_RENEW_MS, SESSION_TTL_MS, type Rand,
 } from './primitives';
 import { AuthStore, TERMS_VERSION, type SessionUser } from './store';
+import { ownershipProof, roomCall, type RoomResult } from './admin';
 import { TURNSTILE_ACTION, verifyTurnstile, type Fetcher } from './turnstile';
 
 export const BODY_MAX = 2048;
@@ -148,7 +148,7 @@ function safeParse(s: string): unknown { try { return JSON.parse(s); } catch { r
 /** Rotas /api/session e /api/look. Devolve null se o caminho não for desta API. */
 export async function authApi(req: Request, env: Env, deps: AuthDeps): Promise<Response | null> {
   const { pathname } = new URL(req.url);
-  if (pathname !== '/api/session' && pathname !== '/api/look') return null;
+  if (pathname !== '/api/session' && pathname !== '/api/look' && pathname !== '/api/account/proof') return null;
   if (!sessionMode(env)) return json({ error: 'not_found' }, 404);
   if (!authReady(env)) return json({ error: 'auth_unavailable' }, 503);
   const now = deps.now();
@@ -168,6 +168,17 @@ export async function authApi(req: Request, env: Env, deps: AuthDeps): Promise<R
   }
 
   if (pathname === '/api/session' && method === 'POST') return signup(req, env, deps, store, net, now);
+
+  // A0: código de titularidade para pedidos de acesso/exclusão (conferido só em /api/admin)
+  if (pathname === '/api/account/proof' && method === 'GET') {
+    const g = await gate(req, deps, net, 'lookupSession');
+    if (g.kind === 'limited') return g.res;
+    const s = g.kind === 'ok' ? await lookupSession(env, deps, g, { renew: false }) : null;
+    if (!s) return json({ error: 'no_session' }, 401);
+    const p = await ownershipProof(env.AUTH_SECRET!, s.user.userId, now);
+    return json({ nickname: s.user.nickname, code: p.code, validUntil: new Date(p.validUntil).toISOString(),
+      uso: 'Envie este código junto com o pedido de acesso ou exclusão dos dados. Ele prova que você usa esta conta; não o publique.' });
+  }
 
   if (pathname === '/api/session' && method === 'DELETE') {
     const g = await gate(req, deps, net, 'logoutSession');
@@ -255,10 +266,8 @@ async function signup(req: Request, env: Env, deps: AuthDeps, store: AuthStore, 
   );
 }
 
-/** Revogação em tempo real: a sala fecha as conexões do usuário (4003). 1 pedido ao DO. */
-export async function notifyRevoked(env: Env, userId: string): Promise<void> {
-  try {
-    const stub = env.ROOM.get(env.ROOM.idFromName(`${MP_ROOM_ID}#1`) as never);
-    await stub.fetch(new Request('https://room/revoke', { method: 'POST', headers: { 'X-Vz-Revoke': userId } }));
-  } catch { /* a próxima reconexão já é recusada pelo D1 */ }
+/** Revogação em tempo real no logout: a sala fecha as conexões do usuário (4003). 1 pedido ao DO. */
+export async function notifyRevoked(env: Env, userId: string): Promise<RoomResult> {
+  // falha aqui não muda o logout: a sessão já foi revogada no D1 e a reconexão é recusada
+  return roomCall(env, '/revoke', { 'X-Vz-Revoke': userId, 'X-Vz-Revoke-Reason': 'logout' });
 }

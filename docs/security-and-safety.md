@@ -57,7 +57,7 @@ Checklist da implementação (P1.2):
   - expiração de 30 dias com renovação deslizante, no máximo 1 gravação por dia por sessão.
 - **Logout:** revoga no D1 e notifica as salas. "Sair de todos os dispositivos" revoga todas as sessões do usuário.
 - **Turnstile** na criação de conta e após 5 falhas de login por IP em 10 min.
-- **Alpha:** lista de permissão (`provider:subject` ou convite de uso único com validade).
+- **Alpha:** lista de permissão (`provider:subject` ou convite de uso único com validade). **A0** (alpha experimental): acesso aberto como visitante, só com nickname, por decisão do proprietário, protegido pelos tetos de cadastro, Turnstile e interruptores ([A0](a0-alpha-experimental.md)).
 
 ## 3. Autorização e controle de sessões
 
@@ -162,6 +162,8 @@ Detalhada na [ADR-0004](adr/0004-movimento-orientado-a-eventos.md):
 - O chat é efêmero.
 - Denúncias de conteúdo grave (ex.: imagens íntimas não consentidas, o que o MVP nem permite enviar, ou ameaças) seguem prioridade e podem envolver comunicação às autoridades.
 - **⚖️ Jurídico:** obrigações do provedor de aplicação após o julgamento do STF de 2025 sobre o art. 19 do Marco Civil da Internet (dever de agir após notificação para certos conteúdos) e o fluxo de atendimento a ordens judiciais.
+
+**A0 (alpha experimental):** antes da P1.4, a moderação é manual pela rota restrita `POST /api/admin` (Worker Secret `ADMIN_SECRET`, sem navegador, limitada por rede). Ela suspende e expulsa na hora pela revogação da sala, pausa cadastros e fecha o multiplayer sem deploy, e exporta ou exclui dados só com o código de titularidade obtido na sessão do titular ([A0 §5](a0-alpha-experimental.md#5-moderação-manual-e-emergência-roteiro-do-proprietário)).
 
 ## 8. Proteção de dados pessoais (LGPD)
 

@@ -44,4 +44,9 @@ export interface Env {
   /** Turnstile: chave pública (var) e secreta (Worker Secret). Sem as duas, a suspeita só adia o cadastro. */
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;
+  /**
+   * A0: Worker Secret (≥ 32 caracteres) da moderação manual em POST /api/admin (suspender,
+   * expulsar, interruptores, titularidade). Ausente = rota desligada (404). Nunca em var.
+   */
+  ADMIN_SECRET?: string;
 }
