@@ -57,7 +57,7 @@ Checklist da implementação (P1.2):
   - expiração de 30 dias com renovação deslizante, no máximo 1 gravação por dia por sessão.
 - **Logout:** revoga no D1 e notifica as salas. "Sair de todos os dispositivos" revoga todas as sessões do usuário.
 - **Turnstile** na criação de conta e após 5 falhas de login por IP em 10 min.
-- **Alpha:** lista de permissão (`provider:subject` ou convite de uso único com validade).
+- **Alpha:** lista de permissão (`provider:subject` ou convite de uso único com validade). **A0** (alpha experimental): acesso aberto como visitante, só com nickname, por decisão do proprietário, protegido pelos tetos de cadastro, Turnstile e interruptores ([A0](a0-alpha-experimental.md)).
 
 ## 3. Autorização e controle de sessões
 

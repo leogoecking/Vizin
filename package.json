@@ -30,7 +30,8 @@
     "net:e2e-entry": "vitest run --dir tools/net e2e-entry --silent=false",
     "net:e2e-nicknames": "vitest run --dir tools/net e2e-nicknames --silent=false",
     "net:e2e-chat": "vitest run --dir tools/net e2e-chat --silent=false",
-    "net:e2e-emoji": "vitest run --dir tools/net e2e-emoji --silent=false"
+    "net:e2e-emoji": "vitest run --dir tools/net e2e-emoji --silent=false",
+    "net:e2e-alpha": "vitest run --dir tools/net e2e-alpha --silent=false"
   },
   "dependencies": {
     "pixi.js": "^8.23.0"

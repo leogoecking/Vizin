@@ -28,7 +28,7 @@ export interface SessionUser {
   lookRev: number;
 }
 
-export const TERMS_VERSION = '2026-12-p1.2a';
+export const TERMS_VERSION = '2026-12-alpha1';
 
 /** Erro de unicidade do SQLite/D1 (texto da mensagem; o D1 não expõe código estruturado). */
 export const isUniqueViolation = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e));

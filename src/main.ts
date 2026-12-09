@@ -19,14 +19,17 @@ import { AvatarPreview } from './editor/preview';
 import { buildRoom, type RoomScene } from './world/room';
 import { furnitureCatalog, loadWorldAssets, rooms } from './render/world-assets';
 import { RoomUI } from './ui/room-ui';
-import { Multiplayer, takeToken, wsUrl } from './net/mp';
+import { Multiplayer, showOfflineNotice, takeToken, wsUrl } from './net/mp';
+import { chooseNet } from './net/mode';
 import { getSession, type Me } from './account/client';
 import { AccountLookSync, lookSyncLabel } from './account/look-sync';
 import { ChatPanel } from './ui/chat';
 
 const params = new URLSearchParams(location.search);
-// Multiplayer (P1.0): só com ?net=staging (mesma origem) ou ?net=local (wrangler dev). Sem isso, offline.
-const NET = params.get('net');
+// Multiplayer: padrão na URL principal quando o servidor da mesma origem o anuncia (alpha
+// experimental, src/net/mode.ts). ?net=off força o offline; ?net=staging|local como na P1.0.
+const NET_CHOICE = await chooseNet(params, (i, init) => fetch(i, init));
+const NET = NET_CHOICE.net;
 // P1.1 (R3, R5): HUD técnico, atalhos de depuração, NPCs e parâmetros históricos só com ?debug=1.
 // A sala de teste (?room=test) continua com NPCs, como bancada.
 const DEBUG = params.get('debug') === '1';
@@ -142,14 +145,19 @@ let lookSync: AccountLookSync | null = null;
 let meStatus: HTMLElement | null = null;
 let netToken: string | null = null;
 if (netUrl) {
-  const auth = NET === 'staging' ? await authMode() : 'token';
+  const auth = NET === 'staging' ? NET_CHOICE.auth ?? await authMode() : 'token';
   if (auth === 'session') {
     const s = await getSession((i, init) => fetch(i, init));
     if (s.kind === 'signed_in') account = s.me;
     else if (s.kind === 'signed_out') {
       const { showEntry } = await import('./account/entry');
+      // null: a pessoa escolheu explorar offline (ou o cadastro está fechado)
       account = await showEntry({ state: s.state, look: player.look, fetch: (i, init) => fetch(i, init) });
-    } else console.warn('[vizin] identidade indisponível agora; seguindo offline');
+      if (!account) showOfflineNotice('chosen');
+    } else {
+      console.warn('[vizin] identidade indisponível agora; seguindo offline');
+      showOfflineNotice('unavailable');
+    }
     if (account) {
       // aparência na conta: só "salva" depois da confirmação do servidor (src/account/look-sync.ts)
       lookSync = new AccountLookSync({
@@ -171,6 +179,7 @@ if (netUrl) {
     }
   } else netToken = takeToken();
 }
+if (!NET && NET_CHOICE.reason) showOfflineNotice(NET_CHOICE.reason);
 async function authMode(): Promise<'session' | 'token'> {
   try { const h = await (await fetch('/api/health', { cache: 'no-store' })).json(); return h?.auth === 'session' ? 'session' : 'token'; } catch { return 'token'; }
 }

@@ -1,4 +1,5 @@
-// Tela de entrada (P1.2a): nickname, declaração de 18+, aceite dos termos e "Colaí na resenha".
+// Tela de entrada (P1.2a; alpha experimental): entrada como visitante só com nickname, declaração
+// de 18+, aceite dos termos e "Colaí na resenha" — ou "Explorar offline", sem conta nem rede.
 // Todo texto vai por textContent (nada de innerHTML). O Turnstile só aparece se o servidor pedir
 // (comportamento suspeito) e se houver chave configurada.
 import './entry.css';
@@ -28,8 +29,18 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return turnstileLoad;
 }
 
-/** Mostra a tela e resolve quando a conta foi criada (a sessão já está no cookie). */
-export function showEntry(opts: { state: SignupState; look: unknown; fetch: Fetch }): Promise<Me> {
+/** Textos da alpha (arquivos estáticos em public/alpha/). */
+export const ALPHA_DOCS = [
+  { href: '/alpha/termos.html', label: 'Termos da alpha' },
+  { href: '/alpha/privacidade.html', label: 'Privacidade' },
+  { href: '/alpha/regras.html', label: 'Regras de convivência' },
+] as const;
+
+/**
+ * Mostra a tela e resolve com a conta criada (a sessão já está no cookie) ou com null, quando a
+ * pessoa escolhe explorar offline.
+ */
+export function showEntry(opts: { state: SignupState; look: unknown; fetch: Fetch }): Promise<Me | null> {
   return new Promise((resolve) => {
     const root = el('div', 'vz-entry');
     root.setAttribute('role', 'dialog');
@@ -62,35 +73,47 @@ export function showEntry(opts: { state: SignupState; look: unknown; fetch: Fetc
       return { wrap, box };
     };
     const adult = check('vz-entry-adult', 'Declaro que tenho 18 anos ou mais.');
-    const terms = check('vz-entry-terms', 'Li e aceito os termos da alpha (abaixo).');
+    const terms = check('vz-entry-terms', 'Li e aceito os termos da alpha, a política de privacidade e as regras de convivência.');
 
     const details = el('details', 'vz-entry-terms');
     details.append(el('summary', undefined, 'Termos da alpha — resumo'));
     const list = el('ul');
     for (const line of [
       'A Vizin é uma alpha experimental, só para maiores de 18 anos. A idade é autodeclarada.',
-      'Guardamos só o seu nickname, a sua aparência e a sessão deste navegador. Sem e-mail, sem senha.',
+      'Você entra como visitante: guardamos só o nickname, a aparência e a sessão deste navegador. Sem e-mail, sem senha.',
+      'O chat é público na sala e fica guardado por até 72 horas, para moderação.',
       'Seja gente boa: assédio, discurso de ódio, conteúdo sexual e golpes levam a suspensão.',
       'A conta pode ser suspensa ou apagada durante a alpha, e o serviço pode sair do ar sem aviso.',
-      'Você pode pedir a exclusão dos seus dados. Os detalhes de privacidade (LGPD) seguem na versão completa dos termos.',
+      'Você pode pedir acesso ou exclusão dos seus dados.',
     ]) list.append(el('li', undefined, line));
-    details.append(list);
+    const links = el('p', 'vz-entry-links');
+    ALPHA_DOCS.forEach((d, i) => {
+      const a = el('a', undefined, d.label);
+      Object.assign(a, { href: d.href, target: '_blank', rel: 'noopener noreferrer' });
+      if (i) links.append(document.createTextNode(' · '));
+      links.append(a);
+    });
+    details.append(list, links);
 
     const notice = el('p', 'vz-entry-notice',
-      'Acesso experimental: sua identidade fica guardada só neste navegador. Ainda não há recuperação de conta — se você limpar os dados do navegador, usar outro aparelho ou sair, este nickname não poderá ser recuperado.');
+      'Acesso experimental: sua identidade de visitante fica guardada só neste navegador. Ainda não há recuperação de conta — se você limpar os dados do navegador, usar outro aparelho ou sair, este nickname não poderá ser recuperado. Mais adiante, será possível vincular um e-mail ou uma conta Google a ela, mantendo a aparência.');
 
     const challenge = el('div', 'vz-entry-challenge');
     const btn = el('button', 'vz-entry-go', 'Colaí na resenha');
     btn.type = 'submit';
 
-    card.append(brand, nickLabel, nick, hint, err, adult.wrap, terms.wrap, details, notice, challenge, btn);
+    const offline = el('button', 'vz-entry-offline', 'Explorar offline, sem os outros jogadores');
+    offline.type = 'button';
+    offline.addEventListener('click', () => { if (!busy) { root.remove(); resolve(null); } });
+
+    card.append(brand, nickLabel, nick, hint, err, adult.wrap, terms.wrap, details, notice, challenge, btn, offline);
     root.append(card);
     document.body.append(root);
 
     let busy = false;
     let turnstileToken: string | undefined;
     const closed = !opts.state.signup;
-    if (closed) err.textContent = 'O cadastro está fechado no momento. Volte mais tarde.';
+    if (closed) err.textContent = 'O cadastro está fechado no momento. Volte mais tarde ou explore offline.';
 
     const valid = () => checkNickname(nick.value).ok && adult.box.checked && terms.box.checked;
     const refresh = () => { btn.disabled = closed || busy || !valid(); };

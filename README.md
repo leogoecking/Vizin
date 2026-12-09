@@ -29,6 +29,7 @@ A direção completa está no [Art Bible](docs/art-bible.md).
 | **CR.1.2** Segurança das contribuições externas | Na `main`: issues e PRs de fora são triados em quarentena, sem acesso a credenciais: [procedimento](docs/cr.1.2-contribuicoes-externas.md) |
 | **CR.1.3** Execução descartável | Na `main`: código de fora só roda numa VM descartável, sem rede: [procedimento](docs/cr.1.3-execucao-descartavel.md) |
 | **CR.1.4** Preparação para a comunidade | Em revisão: [registro](docs/cr.1.4-preparacao-comunidade.md) |
+| **A0** Alpha experimental | Em revisão: multiplayer como padrão, entrada como visitante, saída offline e textos da alpha; **acesso remoto ainda fechado**: [registro](docs/a0-alpha-experimental.md) |
 
 Este é um protótipo técnico em desenvolvimento, ainda **sem lançamento público**. O modo offline continua o padrão. O multiplayer, a entrada por nickname e o chat ligam com `?net=…` (veja abaixo) contra um Worker local ou o staging. O cadastro público está desabilitado: o staging continua fechado, com entrada só por link de convite (token da P1.0), porque ainda não tem o D1 remoto. A aparência do avatar fica salva só no navegador. O que está publicado no staging depende de deploy manual do proprietário e pode estar atrás da `main`.
 
@@ -113,7 +114,9 @@ npm run dev          # http://localhost:5173
 - `?debug=1&ambient=p02`: ambiente noturno histórico, mais escuro (o padrão é #6A789E)
 - `?debug=1&scene=compare`: propostas históricas A, B, C e D (procedurais) lado a lado
 - `?debug=1&body=a|b|c|d`: força uma proposta histórica em todos os avatares
-- `?net=staging#token=…`: multiplayer experimental na mesma origem (P1.0); `?net=local#token=…` conecta em `ws://127.0.0.1:8787`. Sem token, nada de rede é aberto
+- Sem parâmetros (alpha experimental): o cliente consulta `/api/health` na mesma origem e entra no multiplayer se o servidor estiver em modo sessão com o multiplayer aberto; caso contrário, ou se o servidor não responder (como no `npm run dev`), fica offline. `?room=…` e `?scene=…` continuam offline
+- `?net=off`: força o modo offline
+- `?net=staging#token=…`: multiplayer na mesma origem com token (P1.0); `?net=local#token=…` conecta em `ws://127.0.0.1:8787`
 - Com `AUTH_MODE=session` (P1.2a), a entrada é por nickname em vez de token; como configurar localmente: [P1.2a §9](docs/p1.2a-identidade-acesso.md#9-operação)
 
 ### Controles

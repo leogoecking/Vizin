@@ -1,0 +1,44 @@
+{
+  "kind": "LOCAL (wrangler dev/workerd + D1 local + 2 Chromium headless via agent-browser; mesma máquina; ROOM_CAPACITY=1)",
+  "startedAt": "2026-12-09T00:21:16.455Z",
+  "docs": [
+    {
+      "h": "/alpha/termos.html",
+      "status": 200,
+      "type": "text/html; charset=utf-8",
+      "version": true
+    },
+    {
+      "h": "/alpha/privacidade.html",
+      "status": 200,
+      "type": "text/html; charset=utf-8",
+      "version": true
+    },
+    {
+      "h": "/alpha/regras.html",
+      "status": 200,
+      "type": "text/html; charset=utf-8",
+      "version": true
+    }
+  ],
+  "offlineButton": "Explorar offline, sem os outros jogadores",
+  "anaOnlineAtRoot": {
+    "search": "",
+    "status": "online"
+  },
+  "chosenOffline": {
+    "status": "sem-mp",
+    "badge": "Offline — explorando sozinho · clique para entrar na resenha"
+  },
+  "full": {
+    "status": "full",
+    "badge": "Sala cheia — tentando de novo · clique para jogar offline"
+  },
+  "fullToOffline": {
+    "search": "?net=off",
+    "status": "sem-mp",
+    "entry": false
+  },
+  "result": "ok",
+  "finishedAt": "2026-12-09T00:21:38.543Z"
+}
