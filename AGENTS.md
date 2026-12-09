@@ -35,7 +35,7 @@ Se o mantenedor pedir algo que contrarie esta seção, o agente avisa do conflit
 ## 3. Segredos e dados pessoais
 
 - Nunca leia, imprima ou envie para fora `.dev.vars`, `~/.config/accio-ci/credentials`, tokens do GitHub ou da Cloudflare, chaves SSH ou cookies.
-- Nunca coloque nome, login ou e-mail do mantenedor em arquivos, commits, evidências ou pedidos a serviços externos. Evidências usam `~` no lugar da casa e `<mantenedor>` no lugar do login.
+- Nunca coloque nome, login ou e-mail do mantenedor em arquivos, commits, evidências ou pedidos a serviços externos. Evidências usam `~` no lugar da casa e `<mantenedor>` no lugar do login. Única exceção, por decisão do mantenedor: o controlador e o e-mail de contato nos textos legais de `public/alpha/` (A0 §11).
 - Valores de sentinelas e credenciais fictícias das validações não devem aparecer na sessão; registre só o SHA-256.
 
 ## 4. Fluxo de trabalho

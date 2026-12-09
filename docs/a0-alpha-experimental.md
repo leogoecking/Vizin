@@ -100,7 +100,7 @@ Acompanhamento diário: painel da Cloudflare (Workers, Durable Objects, D1) cont
 
 ## 6. Liberação (fora desta etapa; decisão e execução do proprietário)
 
-1. Preencher nos três textos `[CONTROLADOR A DEFINIR]` e `[CANAL DE CONTATO A DEFINIR]` (**PENDENTE**, bloqueia a liberação; os campos ficam como estão até o mantenedor fornecer os dados).
+1. ~~Preencher controlador e canal de contato nos três textos~~ — **feito** (§11): controlador Leandro Goecking; contato pelo e-mail do mantenedor, como link `mailto:`.
 2. Gravar o `ADMIN_SECRET` (§5) e testar `status` e `mp-close`/`mp-open` no staging antes de abrir o cadastro.
 3. Merge desta branch e deploy a partir da cópia com a configuração privada (`AUTH_MODE=session`, D1 `vizin-staging`, chave do Turnstile). Conferir depois: `/api/health` com `auth: 'session'` e `content` igual ao da `main`.
 4. Decidir os tetos (opcional, variáveis `SIGNUP_DAILY_CAP` e `SIGNUP_NET_HOURLY_CAP`; padrão 200/dia e 30/rede/hora) e então `SIGNUP_ENABLED: "1"` + deploy.
@@ -119,7 +119,7 @@ Acompanhamento diário: painel da Cloudflare (Workers, Durable Objects, D1) cont
 
 ## 8. Pendências
 
-- Preencher controlador e canal de contato (§6.1) e revisão jurídica dos textos.
+- Revisão jurídica dos textos (controlador e contato preenchidos, §11).
 - Denúncia e bloqueio no jogo e painel de moderação (P1.4). D24 resolvida para a suspensão por `/api/admin`; pela SQL direta continua valendo.
 - Teto de 6.000 mensagens/conta/dia e chat mais lento para contas novas (pendentes da P1.3a); lista do filtro de chat.
 - Vinculação a e-mail/Google; exportação e exclusão pelo próprio usuário, sem intermediação (CA-12).
@@ -149,4 +149,13 @@ Limites mantidos: 25 por sala, tetos de cadastro, Turnstile, limites do Guard. S
 | Corrida admissão × moderação | **Comprovada** no runtime local: com a leitura do D1 anterior à suspensão ou ao `mp-close`, a sala aceitava o upgrade | Portão na sala (SQLite do RoomDO): `/revoke` de suspensão bloqueia o usuário e `/close-all` bloqueia a sala antes de fechar; o upgrade confere o portão; `/allow` e `/open` liberam | integração (RoomDO real): leitura atrasada após suspensão e após `mp-close` é recusada; unitário: upgrade segurado durante suspensão, `mp-close` e exclusão é recusado |
 | Exclusão | Fechava as conexões e apagava, sem impedir novas admissões antes | Suspende no D1, bloqueia e fecha na sala e só então apaga; se a sala falhar, não apaga | unitário: ordem conferida (suspensa quando a sala é chamada), falha → 502 sem apagar, repetir apaga |
 | Deploy | O roteiro dizia que, depois do deploy, as conexões caem | Deploy descrito só como bloqueio de novas admissões; para conexões abertas, `mp-close` | — |
+
+## 11. Textos legais finalizados
+
+Por decisão do mantenedor, os três textos da alpha identificam o controlador (Leandro Goecking) e publicam o contato: o mesmo e-mail usado nos commits, como link `mailto:`. É o canal para dúvidas, denúncias e pedidos de acesso ou exclusão (com o código de titularidade, §5). É uma exceção deliberada e restrita a `public/alpha/` à regra do [AGENTS.md §3](../AGENTS.md#3-segredos-e-dados-pessoais), que segue valendo para os demais arquivos, commits e evidências.
+
+Junto com isso, as regras de convivência passaram a dizer "as mensagens recentes ficam disponíveis para a análise por até 72 horas", alinhadas à retenção descrita na privacidade (§10). Funcionalidades, infraestrutura e configurações de segurança não mudaram. `tests/alpha.test.ts` passou a exigir:
+- nenhum campo pendente;
+- o controlador nos termos e na privacidade;
+- um único endereço de contato, como `mailto:`, nos três textos.
 
