@@ -41,7 +41,7 @@ function ws(cookie: string | null, protocols: string[] = [SUBPROTOCOL]) {
 }
 
 // teto por rede/hora baixo (5) para provar a atomicidade no D1 real; cada teste usa redes próprias
-beforeAll(async () => { srv = await startDevServer(PORT, { auth: { signup: true, dailyCap: 1000, netHourlyCap: 5 } }); }, 120_000);
+beforeAll(async () => { srv = await startDevServer(PORT, { auth: { signup: true, dailyCap: 1000, netHourlyCap: 5, admin: true } }); }, 120_000);
 afterAll(async () => { await srv?.stop(); });
 
 describe('identidade com D1 local (wrangler dev)', () => {
@@ -147,6 +147,69 @@ describe('identidade com D1 local (wrangler dev)', () => {
     const back = await (await me(cookie)).json();
     expect(back).toMatchObject({ lookRev: 200 });
     expect(back.look.expression).toBe('neutral');
+  });
+
+  // ---- A0: moderação manual no RoomDO e no D1 reais ----
+  const admin = (body: unknown) => fetch(`${base()}/api/admin`, {
+    method: 'POST', headers: { Authorization: `Bearer adm-${srv.secret}`, 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.200' }, body: JSON.stringify(body),
+  });
+  const health = async () => (await (await fetch(`${base()}/api/health`)).json()) as { mp: boolean };
+
+  it('A0: suspender expulsa na hora a conexão aberta (4007), sem deploy; a reconexão é recusada', async () => {
+    ip = newNet();
+    const cookie = cookieOf(await post(signupBody('Suspensa_Int')));
+    const a = ws(cookie);
+    await until(() => a.msgs.some((m) => m.t === 'welcome'), 8000, 'welcome');
+    const r = await admin({ action: 'suspend', nickname: 'suspensa_int' });
+    expect(await r.json()).toMatchObject({ ok: true, status: 'suspended', closed: 1 });
+    await until(() => a.close !== null, 5000, 'expulsão');
+    expect(a.close!.code).toBe(CLOSE.banned);
+    const b = ws(cookie);
+    await until(() => b.close !== null, 5000, 'reconexão recusada');
+    expect(b.open).toBe(false);
+    expect((await me(cookie)).status).toBe(401);
+  });
+
+  it('A0: mp-close fecha as conexões abertas (4005), o health anuncia mp:false e ninguém entra; mp-open reabre', async () => {
+    ip = newNet();
+    const c1 = cookieOf(await post(signupBody('Fecha_Um')));
+    const c2 = cookieOf(await post(signupBody('Fecha_Dois')));
+    const a = ws(c1); const b = ws(c2);
+    await until(() => [a, b].every((s) => s.msgs.some((m) => m.t === 'welcome')), 8000, 'welcome');
+    const r = await admin({ action: 'mp-close' });
+    expect(await r.json()).toMatchObject({ ok: true, mpClosed: true, closed: 2 });
+    await until(() => a.close !== null && b.close !== null, 5000, 'fechamento geral');
+    expect([a.close!.code, b.close!.code]).toEqual([CLOSE.budget_closed, CLOSE.budget_closed]);
+    expect((await health()).mp).toBe(false);
+    const c = ws(c1);
+    await until(() => c.close !== null, 5000, 'recusa com o multiplayer fechado');
+    expect(c.open).toBe(false);
+    expect((await me(c1)).status).toBe(200); // a conta segue válida
+
+    expect((await admin({ action: 'mp-open' })).status).toBe(200);
+    expect((await health()).mp).toBe(true);
+    const d = ws(c1);
+    await until(() => d.msgs.some((m) => m.t === 'welcome'), 8000, 'welcome após reabrir');
+    d.sock.close();
+  });
+
+  it('A0: exclusão só com o código de titularidade; no D1 real a cascata leva sessões e aparência', async () => {
+    ip = newNet();
+    const cookie = cookieOf(await post({ ...signupBody('Apagar_Int'), look: { body: 'b' } }));
+    expect((await admin({ action: 'delete', nickname: 'apagar_int', code: '0000-0000-0000' })).status).toBe(403);
+    const p = (await (await fetch(`${base()}/api/account/proof`, { headers: { Cookie: cookie, 'CF-Connecting-IP': ip } })).json()) as { code: string };
+    const id = d1("SELECT id FROM users WHERE nickname_norm = 'apagar_int'")[0].id as string;
+    const r = await admin({ action: 'delete', nickname: 'apagar_int', code: p.code });
+    expect(await r.json()).toMatchObject({ ok: true, deleted: true });
+    expect(d1(`SELECT (SELECT count(*) FROM users WHERE id = '${id}') AS u, (SELECT count(*) FROM sessions WHERE user_id = '${id}') AS s, (SELECT count(*) FROM looks WHERE user_id = '${id}') AS l`)[0])
+      .toEqual({ u: 0, s: 0, l: 0 });
+    expect((await me(cookie)).status).toBe(401);
+  });
+
+  it('A0: sem o segredo certo, /api/admin recusa e nada muda', async () => {
+    const r = await fetch(`${base()}/api/admin`, { method: 'POST', headers: { Authorization: 'Bearer ' + 'z'.repeat(48), 'Content-Type': 'application/json' }, body: '{"action":"mp-close"}' });
+    expect(r.status).toBe(401);
+    expect((await health()).mp).toBe(true);
   });
 });
 

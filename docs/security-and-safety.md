@@ -163,6 +163,8 @@ Detalhada na [ADR-0004](adr/0004-movimento-orientado-a-eventos.md):
 - Denúncias de conteúdo grave (ex.: imagens íntimas não consentidas, o que o MVP nem permite enviar, ou ameaças) seguem prioridade e podem envolver comunicação às autoridades.
 - **⚖️ Jurídico:** obrigações do provedor de aplicação após o julgamento do STF de 2025 sobre o art. 19 do Marco Civil da Internet (dever de agir após notificação para certos conteúdos) e o fluxo de atendimento a ordens judiciais.
 
+**A0 (alpha experimental):** antes da P1.4, a moderação é manual pela rota restrita `POST /api/admin` (Worker Secret `ADMIN_SECRET`, sem navegador, limitada por rede). Ela suspende e expulsa na hora pela revogação da sala, pausa cadastros e fecha o multiplayer sem deploy, e exporta ou exclui dados só com o código de titularidade obtido na sessão do titular ([A0 §5](a0-alpha-experimental.md#5-moderação-manual-e-emergência-roteiro-do-proprietário)).
+
 ## 8. Proteção de dados pessoais (LGPD)
 
 | Dado | Finalidade | Base legal (⚖️ a validar) | Retenção |

@@ -127,10 +127,19 @@ export class RoomDO extends DurableObject<Env> {
       });
     }
     // revogação de sessão (P1.2a): só o Worker alcança o objeto (binding); fecha as conexões do usuário
+    // A0: o mesmo caminho expulsa suspensos (4007) e expulsos (4006); logout segue 4003
     if (url.pathname === '/revoke' && req.method === 'POST') {
       const user = req.headers.get('X-Vz-Revoke') ?? '';
+      const reason = req.headers.get('X-Vz-Revoke-Reason');
+      const [code, why] = reason === 'suspended' ? [CLOSE.banned, 'suspended'] : reason === 'kicked' ? [CLOSE.kicked, 'kicked'] : [CLOSE.unauthorized, 'revoked'];
       let closed = 0;
-      for (const ws of this.ctx.getWebSockets(`u:${user}`)) { this.conn(ws).close(CLOSE.unauthorized, 'revoked'); closed++; }
+      for (const ws of this.ctx.getWebSockets(`u:${user}`)) { this.conn(ws).close(code, why); closed++; }
+      return Response.json({ closed });
+    }
+    // A0: interruptor de emergência — fecha todas as conexões com 4005 (o Worker já recusa novas)
+    if (url.pathname === '/close-all' && req.method === 'POST') {
+      let closed = 0;
+      for (const ws of this.ctx.getWebSockets()) { this.conn(ws).close(CLOSE.budget_closed, 'mp_closed'); closed++; }
       return Response.json({ closed });
     }
     const raw = req.headers.get('X-Vz-Identity');

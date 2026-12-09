@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { chooseNet, offlineHref, type HealthFetch } from '../src/net/mode';
 import { TERMS_VERSION } from '../server/src/auth/store';
+import { CHAT_RETENTION_MS } from '../server/src/room/core';
+import { SESSION_TTL_MS } from '../server/src/auth/primitives';
 
 const health = (body: unknown, status = 200): HealthFetch => async () =>
   new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
@@ -95,6 +97,24 @@ describe('textos mínimos da alpha', () => {
   it('cobrem idade, limite da sala, retenção do chat, Turnstile, direitos da LGPD e sanções', () => {
     const all = pages.map((p) => readFileSync(p, 'utf8')).join('\n');
     for (const s of ['18 anos', 'até 25 pessoas', '72 horas', 'Turnstile', 'art. 18', 'suspensão', 'modo offline', '__Host-vz_session']) expect(all).toContain(s);
+  });
+  it('a privacidade descreve a retenção que o código implementa', () => {
+    const priv = readFileSync('public/alpha/privacidade.html', 'utf8');
+    expect(CHAT_RETENTION_MS).toBe(72 * 3600_000);
+    expect(SESSION_TTL_MS).toBe(30 * 24 * 3600_000);
+    for (const s of ['72 horas', 'remoção física acontece na próxima vez que alguém sai da sala', '30 dias depois do último uso',
+      'registro da sessão encerrada continua guardado', 'em até 2 dias', 'Workers Logs', 'sem o nickname']) expect(priv).toContain(s);
+  });
+  it('pedidos de acesso/exclusão exigem o código de titularidade, obtido só com a sessão', () => {
+    const priv = readFileSync('public/alpha/privacidade.html', 'utf8');
+    expect(priv).toContain('href="/api/account/proof"');
+    expect(priv).toContain('Sem o código não conseguimos confirmar que a conta é sua');
+    expect(readFileSync('public/alpha/termos.html', 'utf8')).toContain('código de titularidade');
+  });
+  it('controlador e contato continuam como campos a preencher pelo mantenedor', () => {
+    const all = pages.map((p) => readFileSync(p, 'utf8')).join('\n');
+    expect(all).toContain('[CONTROLADOR A DEFINIR]');
+    expect(all).toContain('[CANAL DE CONTATO A DEFINIR]');
   });
   it('a versão dos termos mudou junto com os textos (novas entradas exigem o novo aceite)', () => {
     expect(TERMS_VERSION).toBe('2026-12-alpha1');

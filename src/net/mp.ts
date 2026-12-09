@@ -90,7 +90,12 @@ export class Multiplayer {
       setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (id) => clearTimeout(id as number),
       onStatus: (s) => this.showStatus(s),
       probe: async () => {
-        try { return (await fetch(healthUrl(url), { cache: 'no-store' })).ok; } catch { return false; }
+        try {
+          const r = await fetch(healthUrl(url), { cache: 'no-store' });
+          if (!r.ok) return false;
+          const h = (await r.json().catch(() => null)) as { mp?: unknown } | null;
+          return h?.mp === false ? 'closed' : true;
+        } catch { return false; }
       },
     });
     this.badge.className = 'vz-net';

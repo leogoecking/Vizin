@@ -26,6 +26,14 @@ export interface SessionUser {
   lastSeenAt: number;
   look: string | null;
   lookRev: number;
+  /** A0: interruptor `mp_closed` lido na mesma consulta (a admissão continua com 1 consulta ao D1). */
+  mpClosed?: number;
+}
+
+export interface AdminUser {
+  id: string; nickname: string; status: 'active' | 'suspended'; createdAt: number;
+  adultDeclaredAt: number; termsVersion: string; termsAcceptedAt: number;
+  look: string | null; lookUpdatedAt: number | null; sessions: number;
 }
 
 export const TERMS_VERSION = '2026-12-alpha1';
@@ -59,7 +67,8 @@ export class AuthStore {
   async session(idHash: string, now: number): Promise<SessionUser | null> {
     const r = await this.db.prepare(
       `SELECT s.user_id AS userId, u.nickname AS nickname, s.expires_at AS expiresAt, s.last_seen_at AS lastSeenAt,
-              l.look AS look, COALESCE(l.rev, 0) AS lookRev
+              l.look AS look, COALESCE(l.rev, 0) AS lookRev,
+              EXISTS (SELECT 1 FROM flags WHERE key = 'mp_closed' AND value = '1') AS mpClosed
          FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN looks l ON l.user_id = s.user_id
         WHERE s.id_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active'`,
     ).bind(idHash, now).first<SessionUser>();
@@ -80,6 +89,42 @@ export class AuthStore {
   }
 
   /** "Sair de todos os dispositivos" / moderação: 1 linha gravada por sessão ativa. */
+  // ---- moderação e titularidade (A0; rotas em admin.ts) ----
+
+  /** Interruptor de emergência do multiplayer (flag `mp_closed`), sem deploy. 1 linha lida. */
+  async mpClosed(): Promise<boolean> {
+    const r = await this.db.prepare("SELECT EXISTS (SELECT 1 FROM flags WHERE key = 'mp_closed' AND value = '1') AS c").first<{ c: number }>();
+    return !!r?.c;
+  }
+
+  /** Liga/desliga um interruptor (`signup_paused`, `mp_closed`). */
+  async setFlag(key: 'signup_paused' | 'mp_closed', on: boolean, now: number): Promise<void> {
+    if (on) {
+      await this.db.prepare("INSERT INTO flags (key, value, updated_at) VALUES (?, '1', ?) ON CONFLICT (key) DO UPDATE SET value = '1', updated_at = excluded.updated_at")
+        .bind(key, now).run();
+    } else await this.db.prepare('DELETE FROM flags WHERE key = ?').bind(key).run();
+  }
+
+  async userByNick(norm: string): Promise<AdminUser | null> {
+    return await this.db.prepare(`SELECT u.id AS id, u.nickname AS nickname, u.status AS status, u.created_at AS createdAt,
+        u.adult_declared_at AS adultDeclaredAt, u.terms_version AS termsVersion, u.terms_accepted_at AS termsAcceptedAt,
+        l.look AS look, l.updated_at AS lookUpdatedAt,
+        (SELECT count(*) FROM sessions s WHERE s.user_id = u.id) AS sessions
+      FROM users u LEFT JOIN looks l ON l.user_id = u.id WHERE u.nickname_norm = ?`).bind(norm).first<AdminUser>();
+  }
+
+  async setStatus(userId: string, status: 'active' | 'suspended'): Promise<void> {
+    await this.db.prepare('UPDATE users SET status = ? WHERE id = ?').bind(status, userId).run();
+  }
+
+  /**
+   * Exclusão da conta: sessões, identidades e aparência saem em cascata (chaves estrangeiras).
+   * `RETURNING` e não `changes`: no D1 real, `changes` soma as linhas da cascata.
+   */
+  async deleteUser(userId: string): Promise<boolean> {
+    return (await this.db.prepare('DELETE FROM users WHERE id = ? RETURNING id').bind(userId).first()) !== null;
+  }
+
   async revokeAll(userId: string, now: number): Promise<number> {
     const r = await this.db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, userId).run();
     return r.meta?.changes ?? 0;

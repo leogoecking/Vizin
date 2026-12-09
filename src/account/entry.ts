@@ -81,7 +81,7 @@ export function showEntry(opts: { state: SignupState; look: unknown; fetch: Fetc
     for (const line of [
       'A Vizin é uma alpha experimental, só para maiores de 18 anos. A idade é autodeclarada.',
       'Você entra como visitante: guardamos só o nickname, a aparência e a sessão deste navegador. Sem e-mail, sem senha.',
-      'O chat é público na sala e fica guardado por até 72 horas, para moderação.',
+      'O chat é público na sala; as mensagens recentes ficam guardadas para moderação e deixam de ser usadas após 72 horas.',
       'Seja gente boa: assédio, discurso de ódio, conteúdo sexual e golpes levam a suspensão.',
       'A conta pode ser suspensa ou apagada durante a alpha, e o serviço pode sair do ar sem aviso.',
       'Você pode pedir acesso ou exclusão dos seus dados.',

@@ -1,8 +1,10 @@
 # A0 — Alpha experimental (acesso aberto, identidade simplificada)
 
-Registro da preparação da Vizin para uma alpha experimental com acesso online aberto. Esta etapa
-muda só o cliente, a versão dos termos e a documentação. **Nada foi publicado:** sem deploy, sem
-alteração do D1 remoto e sem abrir o cadastro (`SIGNUP_ENABLED` segue `0` no staging).
+Registro da preparação da Vizin para uma alpha experimental com acesso online aberto. Muda o
+cliente (multiplayer padrão e saídas offline), os textos e a versão dos termos e, depois da
+revisão do PR #20 (§9), acrescenta a moderação manual restrita no Worker. **Nada foi publicado:**
+sem deploy, sem alteração do D1 remoto e sem abrir o cadastro (`SIGNUP_ENABLED` segue `0` no
+staging).
 
 ## 1. Decisão do proprietário
 
@@ -18,13 +20,13 @@ manual (§5). A A1 continua valendo como está.
 |---|---|
 | Multiplayer como padrão na URL principal | `src/net/mode.ts`: sem `?net`, o cliente consulta `/api/health` da mesma origem e entra no multiplayer se vier `mp: true` e `auth: 'session'`. Falha, tempo esgotado (4 s), HTML no lugar de JSON (`npm run dev`), `mp: false` ou modo token → offline. `?net=off` força o offline; `?room=…` e `?scene=…` seguem offline; `?net=staging|local` sem mudança |
 | Entrada como visitante só com nickname, com 18+ e termos | Reaproveita a tela da P1.2a, com o texto de visitante; o botão continua bloqueado sem nickname válido, declaração de 18+ e aceite |
-| Reaproveitar identidade, sessão e D1 | Sem mudança no servidor nem migração nova. Mesmas rotas `/api/session` e `/api/look` |
+| Reaproveitar identidade, sessão e D1 | Sem migração nova. Mesmas rotas `/api/session` e `/api/look`; o interruptor novo usa a tabela `flags` existente |
 | Limite de 25 por sala | Inalterado (`ROOM_CAPACITY`, 1..30, padrão 25) |
-| Antiabuso, Turnstile e suspensão | Inalterados: 200 cadastros/dia, 30 por rede/hora, Turnstile, `signup_paused`, `users.status = 'suspended'` |
+| Antiabuso, Turnstile e suspensão | Inalterados: 200 cadastros/dia, 30 por rede/hora, Turnstile, `signup_paused`, `users.status = 'suspended'`. A suspensão agora também expulsa na hora (§5) |
 | Vinculação futura a e-mail/Google | Preparada pelo esquema existente (§4); nada implementado |
 | Offline como alternativa | "Explorar offline" na tela de entrada (inclusive com o cadastro fechado); sala cheia (4004) e multiplayer fechado (4005) mostram "clique para jogar offline" → mesma página com `?net=off`; servidor indisponível → offline com aviso clicável para tentar de novo |
 | Textos mínimos | `public/alpha/termos.html`, `privacidade.html`, `regras.html` (estáticos, sem scripts nem terceiros, `noindex`), ligados na tela de entrada. Versão dos termos: `2026-12-alpha1` |
-| Moderação manual e emergência | Roteiro na §5, com os mecanismos que já existem |
+| Moderação manual e emergência | `POST /api/admin` restrito (§5): suspender/expulsar pela revogação da sala, interruptores de cadastro e de multiplayer sem deploy, titularidade antes de exportar/excluir |
 | Configuração privada, contas existentes, franquia gratuita | `wrangler.jsonc` fora do commit; nenhum dado remoto tocado; sem dependência nem serviço novo |
 
 ## 3. Efeitos
@@ -45,40 +47,86 @@ O teste `tests/alpha.test.ts` trava essas relações no esquema. Ao implementar:
 
 ## 5. Moderação manual e emergência (roteiro do proprietário)
 
-Todos os comandos rodam no terminal do proprietário, a partir da cópia com a configuração privada do staging. O agente não os executa.
+Sem painel: a rota `POST /api/admin` do Worker, chamada do terminal do proprietário. O agente não a executa.
 
-| Situação | Ação | Efeito |
+**Autorização:**
+- só existe com o Worker Secret `ADMIN_SECRET` (≥ 32 caracteres; sem ele, 404). Nunca em `vars` nem no repositório;
+- só `Authorization: Bearer <ADMIN_SECRET>`, comparado em tempo constante;
+- pedidos com cabeçalho `Origin` (navegador) são recusados, mesmo com o segredo;
+- erros de segredo por rede: 5, depois 1 por minuto; insistir bloqueia a rede (1 min, dobrando até 1 h), inclusive para o segredo certo. Há também um limite geral de 60 pedidos em rajada por rede;
+- cada ação gera um log `{"event":"admin","action","ok","user"}` com o id interno, sem nickname nem segredo.
+
+**Preparação (uma vez, no terminal do proprietário):** gerar um segredo aleatório (por exemplo, `openssl rand -base64 48`), guardá-lo no gerenciador de senhas e gravá-lo com `npx wrangler secret put ADMIN_SECRET --env staging`. O comando pede o valor sem mostrá-lo.
+
+**Uso (o segredo não vai para o histórico nem para a linha de comando do `curl`):**
+
+```sh
+read -rs VZ_ADMIN   # cole o ADMIN_SECRET
+vz() { curl -sS -X POST https://colai.vizin.workers.dev/api/admin \
+  -H @<(printf 'Authorization: Bearer %s' "$VZ_ADMIN") -H 'Content-Type: application/json' -d "$1"; echo; }
+vz '{"action":"status","nickname":"fulano"}'
+```
+
+| Situação | Ação (`vz '…'`) | Efeito |
 |---|---|---|
-| Pausar novos cadastros já | `npx wrangler d1 execute DB --env staging --remote --command "INSERT INTO flags (key, value, updated_at) VALUES ('signup_paused', '1', 0) ON CONFLICT (key) DO UPDATE SET value = '1'"` | Novos cadastros recebem `signup_closed` sem reiniciar o Worker; quem tem sessão segue. Desfazer: `DELETE FROM flags WHERE key = 'signup_paused'` |
-| Suspender uma conta | `UPDATE users SET status = 'suspended' WHERE nickname_norm = '<nickname em minúsculas>'` e `UPDATE sessions SET revoked_at = <ms atuais> WHERE user_id = (SELECT id FROM users WHERE nickname_norm = '<…>') AND revoked_at IS NULL` | A sessão deixa de valer no próximo pedido ou conexão. **Uma conexão já aberta continua até cair** (dívida D24) |
-| Tirar já da sala quem foi suspenso | Fechar o multiplayer (linha abaixo) ou um deploy | Todos reconectam; o suspenso é recusado na admissão |
-| Fechar o multiplayer (orçamento ou incidente) | `MP_ENABLED: "0"` na cópia local + deploy | `/api/health` anuncia `mp: false`: quem abre a página fica offline com aviso; quem estava conectado tem as reconexões recusadas e fica tentando reconectar até recarregar |
-| Apagar uma conta (pedido do titular) | `DELETE FROM users WHERE id = '<id>'` | Cascata em identidades, sessões e aparência. O chat da sala expira em 72 h |
+| Consultar uma conta | `{"action":"status","nickname":"…"}` | id, situação, criação e número de sessões |
+| Suspender e tirar da sala já | `{"action":"suspend","nickname":"…"}` | `users.status = 'suspended'` e, pela mesma rota interna do logout (`/revoke` do RoomDO), as conexões abertas fecham com **4007**. Toda sessão da conta deixa de valer (a consulta exige `status = 'active'`); a reconexão é recusada no Worker, sem acordar a sala. Sem deploy |
+| Reativar | `{"action":"unsuspend","nickname":"…"}` | O mesmo navegador volta a entrar (a sessão não foi apagada; o cache negativo do cookie dura até 5 min) |
+| Expulsar sem suspender | `{"action":"kick","nickname":"…"}` | Fecha com **4006** (o cliente não reconecta sozinho); a conta continua válida |
+| Pausar / retomar cadastros | `{"action":"signup-pause"}` / `{"action":"signup-resume"}` | Flag `signup_paused` no D1, sem reiniciar o Worker; quem tem sessão segue |
+| **Fechar o multiplayer já** (incidente, orçamento) | `{"action":"mp-close"}` | Flag `mp_closed` no D1 e, em seguida, a sala fecha **todas** as conexões abertas com **4005**. Os clientes mostram "Multiplayer fechado agora · clique para jogar offline" e tentam de novo a cada 5 min; novas admissões recebem `budget_closed`; `/api/health` anuncia `mp: false` (quem abre a página fica offline com aviso). Sem deploy |
+| Reabrir o multiplayer | `{"action":"mp-open"}` | Remove a flag; as próximas tentativas entram |
+| Pedido de acesso aos dados | `{"action":"export","nickname":"…","code":"XXXX-XXXX-XXXX"}` | Só com o código de titularidade certo (403 sem ele): nickname, situação, datas, versão dos termos, aparência e número de sessões |
+| Pedido de exclusão | `{"action":"delete","nickname":"…","code":"XXXX-XXXX-XXXX"}` | Só com o código certo: tira da sala e apaga a conta. Sessões, identidades e aparência saem em cascata. O contexto de chat na sala segue a retenção de 72 h |
+| Conferir um código sem agir | `{"action":"proof-check","nickname":"…","code":"…"}` | `valid: true` ou 403 |
+
+**Titularidade:** a conta de visitante não tem e-mail nem senha; a prova de posse é o navegador com a sessão. A pessoa abre `/api/account/proof` nesse navegador e recebe o código (HMAC do id e do dia com `AUTH_SECRET`, 48 bits, válido até o fim do dia seguinte em UTC). Ela manda o nickname e o código pelo canal de contato, e o proprietário só exporta ou apaga com o código conferido pela rota. O código não pode ser testado por terceiros (só `/api/admin` o confere). Sem código, o pedido não é atendido: a conta sem o navegador fica inutilizável e é apagada no fim da alpha. Nunca pedir documento, senha ou outros dados.
+
+**Alternativas e redundância:**
+- `MP_ENABLED: "0"` + deploy continua valendo. Depois do deploy, as conexões caem (o runtime reinicia), as reconexões recebem 503 e a sonda do cliente lê `mp: false` no health: estado "multiplayer fechado" com saída offline, e não mais "acesso negado" (corrigido na revisão, §9);
+- se o Worker estiver sem `ADMIN_SECRET`, os comandos SQL de sempre continuam disponíveis (`npx wrangler d1 execute DB --env staging --remote --command "…"`), mas a suspensão por SQL **não** derruba a conexão aberta (D24).
 
 Acompanhamento diário: painel da Cloudflare (Workers, Durable Objects, D1) contra o [orçamento](infrastructure-budget.md); com mais de 70% de qualquer franquia, pausar cadastros; com mais de 90%, fechar o multiplayer.
 
 ## 6. Liberação (fora desta etapa; decisão e execução do proprietário)
 
-1. Preencher nos três textos `[CONTROLADOR A DEFINIR]` e `[CANAL DE CONTATO A DEFINIR]` (**PENDENTE**, bloqueia a liberação).
-2. Merge desta branch e deploy a partir da cópia com a configuração privada (`AUTH_MODE=session`, D1 `vizin-staging`, chave do Turnstile). Conferir depois: `/api/health` com `auth: 'session'` e `content` igual ao da `main`.
-3. Decidir os tetos (opcional, variáveis `SIGNUP_DAILY_CAP` e `SIGNUP_NET_HOURLY_CAP`; padrão 200/dia e 30/rede/hora) e então `SIGNUP_ENABLED: "1"` + deploy.
-4. Homologação curta com 2–3 pessoas: entrar como visitante, ver o outro, trocar aparência, conversar, emojis, sala cheia → offline.
+1. Preencher nos três textos `[CONTROLADOR A DEFINIR]` e `[CANAL DE CONTATO A DEFINIR]` (**PENDENTE**, bloqueia a liberação; os campos ficam como estão até o mantenedor fornecer os dados).
+2. Gravar o `ADMIN_SECRET` (§5) e testar `status` e `mp-close`/`mp-open` no staging antes de abrir o cadastro.
+3. Merge desta branch e deploy a partir da cópia com a configuração privada (`AUTH_MODE=session`, D1 `vizin-staging`, chave do Turnstile). Conferir depois: `/api/health` com `auth: 'session'` e `content` igual ao da `main`.
+4. Decidir os tetos (opcional, variáveis `SIGNUP_DAILY_CAP` e `SIGNUP_NET_HOURLY_CAP`; padrão 200/dia e 30/rede/hora) e então `SIGNUP_ENABLED: "1"` + deploy.
+5. Homologação curta com 2–3 pessoas: entrar como visitante, ver o outro, trocar aparência, conversar, emojis, sala cheia → offline.
 
 ## 7. Verificações
 
 | Verificação | Resultado | Onde |
 |---|---|---|
 | `npm run typecheck` | ok | LOCAL |
-| `npm test` (inclui `tests/alpha.test.ts`, 17 testes: escolha de rede, saídas offline, textos, esquema) | 660/660 | LOCAL |
-| `npm run build` | ok; `dist/alpha/` com os três textos e o CSS | LOCAL |
-| `npm run test:integration` | 22/22 | LOCAL |
-| `npm run net:e2e-alpha` (2 Chromium headless, `ROOM_CAPACITY=1`): URL principal sem parâmetros abre a entrada e entra online; textos servidos com 200 e a versão atual; "Explorar offline"; aviso offline volta à entrada; sala cheia → "jogar offline" → `?net=off` sem derrubar quem está na sala; `?net=off` direto | 1/1 ([evidência](evidence/a0/e2e-alpha.json), capturas na mesma pasta). Rodado com `mise exec node@26.13.1`, a versão do Node que tem o `agent-browser` | LOCAL |
-| Staging | não alterado nesta etapa | — |
+| `npm test`: inclui `tests/alpha.test.ts` (escolha de rede, saídas offline, textos contra as constantes de retenção, campos a preencher, esquema) e `tests/moderation.test.ts` (autorização de `/api/admin`, limite de tentativas, suspensão/expulsão pela revogação, interruptor, titularidade, sonda do cliente) | 677/677 | LOCAL · CI |
+| `npm run build` | ok; `dist/alpha/` com os três textos e o CSS | LOCAL · CI |
+| `npm run test:integration`, com o RoomDO e o D1 locais reais: suspensão fecha a conexão aberta com 4007 e recusa a reconexão; `mp-close` fecha 2 conexões abertas com 4005, `mp: false` no health, recusa e reabertura; exclusão só com o código, com cascata no D1; segredo errado sem efeito | 26/26 | LOCAL · CI |
+| `npm run net:e2e-alpha` (2 Chromium headless, `ROOM_CAPACITY=1`): URL principal sem parâmetros abre a entrada e entra online; textos servidos com 200 e a versão atual; "Explorar offline"; aviso offline volta à entrada; sala cheia → "jogar offline" → `?net=off` sem derrubar quem está na sala; `?net=off` direto | 1/1, regenerado depois da revisão ([evidência](evidence/a0/e2e-alpha.json), capturas na mesma pasta). Rodado com `mise exec node@26.13.1`, a versão do Node que tem o `agent-browser` | LOCAL |
+| Staging | não alterado | — |
 
 ## 8. Pendências
 
 - Preencher controlador e canal de contato (§6.1) e revisão jurídica dos textos.
-- Denúncia, bloqueio e expulsão no jogo (P1.4); D24 (suspensão não derruba conexão aberta).
+- Denúncia e bloqueio no jogo e painel de moderação (P1.4). D24 resolvida para a suspensão por `/api/admin`; pela SQL direta continua valendo.
 - Teto de 6.000 mensagens/conta/dia e chat mais lento para contas novas (pendentes da P1.3a); lista do filtro de chat.
-- Vinculação a e-mail/Google, exportação e exclusão pelo próprio usuário (CA-12).
+- Vinculação a e-mail/Google; exportação e exclusão pelo próprio usuário, sem intermediação (CA-12).
+- Apagar o contexto de chat da conta excluída antes das 72 h; limpeza agendada de sessões encerradas (D23) e de contadores sem novos cadastros.
 - O E2E com navegador não roda na CI (como os demais `net:e2e-*`).
+
+## 9. Revisão do PR #20
+
+| Ponto | Achado | Correção | Prova |
+|---|---|---|---|
+| Expulsão de suspensos | A suspensão por SQL não derrubava a conexão aberta (D24); o roteiro dependia de deploy | `POST /api/admin` `suspend`/`kick` reaproveita `notifyRevoked` → `/revoke` do RoomDO (o mesmo caminho do logout), com o motivo no código de fechamento (4007/4006) | unitário (rota, motivo, recusa sem acordar a sala) + integração (conexão real fechada com 4007, reconexão recusada) |
+| Autorização administrativa | — | Worker Secret dedicado, Bearer em tempo constante, sem `Origin`, limite geral e de erros por rede, 404 sem o segredo, trilha sem dados pessoais | unitário (404, 401, 403, 405, bloqueio após erros, nada muda sem autorização) + integração |
+| Desligamento emergencial | `MP_ENABLED=0` dependia de deploy e, depois dele, quem estava conectado via **"Acesso negado"** (a sonda só sabia "no ar" ou "fora") | Flag `mp_closed` no D1: o Worker recusa novas admissões, a sala fecha todas as conexões abertas com 4005 e o health anuncia `mp: false`. A sonda do cliente distingue `mp: false` → estado "fechado" com saída offline | unitário (fluxo completo + sonda) + integração (2 conexões abertas fechadas com 4005, recusa, reabertura) |
+| Privacidade × retenção | O texto prometia chat "por até 72 h" e calava sobre os registros de sessão, a limpeza dos contadores e os logs | Texto descreve o que o código faz: chat sem uso após 72 h e remoção física na próxima saída da sala; sessão encerrada guardada até a exclusão; contadores limpos em novos cadastros/aparências; Workers Logs; moderação sem nickname nos logs | teste confere o texto contra `CHAT_RETENTION_MS` e `SESSION_TTL_MS` |
+| Titularidade | Exclusão "por pedido" sem como confirmar o dono | Código de titularidade (`/api/account/proof`, só com a sessão) conferido em `/api/admin` antes de `export`/`delete`; procedimento na privacidade | unitário (código de outra conta, inventado, ausente ou vencido: 403 e nada apagado; cascata sem órfãos) + integração no D1 real |
+| D1 real | `changes` do `DELETE` soma as linhas da cascata (3) no D1, ao contrário do SQLite puro | `DELETE … RETURNING id` | achado e coberto pela integração |
+| README | Dizia staging em token/convite, sem D1, e aparência só no navegador | Situação real (conferida em 2026-12-08) e o estado da A0 | `tests/community-docs.test.ts` |
+
+Limites mantidos: 25 por sala, tetos de cadastro, Turnstile, limites do Guard. Sem dependência, painel, OAuth ou serviço pago.
+

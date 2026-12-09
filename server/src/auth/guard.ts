@@ -37,6 +37,10 @@ export const RULES = {
   lookSession: { rate: 1 / 60, burst: 5 },
   /** Logout por sessão. */
   logoutSession: { rate: 1 / 10, burst: 5 },
+  /** A0: POST /api/admin por rede, antes de conferir o segredo (largo: o uso legítimo é manual). */
+  adminNet: { rate: 1, burst: 60 },
+  /** A0: segredo administrativo errado, por rede: 5 erros, depois 1/min; insistir bloqueia a rede. */
+  adminFail: { rate: 1 / 60, burst: 5 },
 } as const satisfies Record<string, Rule>;
 export type Action = keyof typeof RULES;
 
@@ -93,6 +97,12 @@ export class Guard {
     this.stats.limited++;
     const refill = Math.ceil(((1 - b.tokens) / rule.rate) * 1000);
     return { ok: false, retryAfterMs: Math.max(refill, s.until - now, 1000), blocked: s.until > now };
+  }
+
+  /** Bloqueio vigente de `action` para `key`, em ms (0 = livre), sem consumir ficha. */
+  blockedFor(action: Action, key: string, now: number): number {
+    const s = this.strikesOf(`${action}|${key}`, now);
+    return Math.max(0, s.until - now);
   }
 
   /** Soma pontos de suspeita (falhas de cadastro) para uma rede. */

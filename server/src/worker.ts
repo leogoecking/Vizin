@@ -10,6 +10,8 @@ import { CONTENT_HASH, MP_ROOM_ID } from '../../src/net/content';
 import { PROTO, SUBPROTOCOL, TOKEN_PREFIX } from '../../src/net/protocol';
 import { tokenFromProtocols, verifyToken, type Identity } from './admission';
 import { authApi, authReady, defaultDeps, gate, lookupSession, sessionMode, type AuthDeps } from './auth/api';
+import { adminApi } from './auth/admin';
+import { AuthStore } from './auth/store';
 import { Guard } from './auth/guard';
 import { netKey } from './auth/primitives';
 import type { Env } from './env';
@@ -35,6 +37,8 @@ async function admitSession(req: Request, env: Env, deps: AuthDeps, token: strin
   if (g.kind === 'none') return { ok: false, res: json({ error: 'unauthorized' }, 401) }; // sem D1
   const s = await lookupSession(env, deps, g, { renew: false });
   if (!s) return { ok: false, res: json({ error: 'unauthorized' }, 401) };
+  // A0: interruptor de emergência no D1 (sem deploy), lido na mesma consulta da sessão
+  if (s.user.mpClosed) return { ok: false, res: json({ error: 'budget_closed' }, 503) };
   return { ok: true, who: { id: s.user.userId, name: s.user.nickname } };
 }
 
@@ -44,12 +48,20 @@ export function createHandler(deps: AuthDeps = defaultDeps(new Guard())) {
       const url = new URL(req.url);
 
       if (url.pathname === '/api/health') {
-        return json({ ok: true, proto: PROTO, content: CONTENT_HASH, mp: env.MP_ENABLED !== '0', auth: sessionMode(env) ? 'session' : 'token' });
+        let mp = env.MP_ENABLED !== '0';
+        // A0: o interruptor do D1 também fecha o anúncio (o cliente fica offline com aviso).
+        // Falha do D1 não derruba o health: a admissão já falha fechada sem ele.
+        if (mp && sessionMode(env) && authReady(env)) mp = !(await new AuthStore(env.DB!).mpClosed().catch(() => false));
+        return json({ ok: true, proto: PROTO, content: CONTENT_HASH, mp, auth: sessionMode(env) ? 'session' : 'token' });
       }
 
       if (url.pathname === '/api/room/stats' && env.DEV_PROBES === '1') {
         return env.ROOM.get(env.ROOM.idFromName(`${MP_ROOM_ID}#1`) as never).fetch('https://room/stats');
       }
+
+      // A0: moderação manual (rota restrita; 404 sem ADMIN_SECRET)
+      const admin = await adminApi(req, env, deps).catch(authFailure);
+      if (admin) return admin;
 
       // falha do D1 (franquia esgotada, indisponível): recusa explícita e fechada, sem detalhes
       const api = await authApi(req, env, deps).catch(authFailure);

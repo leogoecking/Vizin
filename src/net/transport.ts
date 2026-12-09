@@ -47,9 +47,11 @@ export interface TransportOptions {
   /**
    * O servidor está alcançável (ex.: GET /api/health)? No navegador, recusa de handshake
    * (401/403) e queda de rede são o mesmo 1006 sem abrir; só a sonda as distingue. Sem sonda,
-   * o transporte nunca desiste (queda de rede longa não vira "negado").
+   * o transporte nunca desiste (queda de rede longa não vira "negado"). 'closed' = o servidor
+   * responde, mas anuncia o multiplayer fechado (A0: interruptor de emergência ou MP_ENABLED=0
+   * depois de um deploy): estado 'closed', nova tentativa em 5 min, e não "acesso negado".
    */
-  probe?(): Promise<boolean>;
+  probe?(): Promise<boolean | 'closed'>;
 }
 
 export class WsTransport {
@@ -146,9 +148,10 @@ export class WsTransport {
     if (!this.opened && this.attempt >= 3 && this.opt.probe) {
       const attempt = this.attempt;
       this.set('reconnecting', reason);
-      this.opt.probe().then((up) => up, () => false).then((up) => {
+      this.opt.probe().then((up) => up, () => false as const).then((up) => {
         if (this.stopped || this.attempt !== attempt || this.ws?.readyState === 1) return;
-        if (up) this.set('denied', 'handshake');
+        if (up === 'closed') { this.set('closed'); this.schedule(reason, 5 * 60_000); }
+        else if (up) this.set('denied', 'handshake');
         else this.schedule(reason);
       });
       return;

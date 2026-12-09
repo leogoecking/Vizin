@@ -46,7 +46,7 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 | D21 | `connections` sem transição entre salas | P | — | Uma sala no MVP |
 | D22 | Preview do editor usa o piso histórico | M | P1.2 | O editor é revisitado quando a aparência passa a ser salva na conta. A aparência já é salva na conta (P1.2a); o preview fica para a P1.2b |
 | D23 | Sessões expiradas ou revogadas não são apagadas do D1 | P | P1.2b | Inofensivas (~200 B cada); *cron trigger* diário (ADR-0007) |
-| D24 | Suspensão não derruba uma conexão já aberta | M | P1.4 | Vale no próximo pedido; o logout já derruba (RPC 4003) |
+| D24 | Suspensão não derruba uma conexão já aberta | M | P1.4 | Vale no próximo pedido; o logout já derruba (RPC 4003). **A0:** a suspensão por `POST /api/admin` derruba na hora (4007); só a SQL direta continua sem derrubar |
 | D25 | Confiança no `CF-Connecting-IP` não confirmada na documentação | P | P1.8 | Só afeta os limites por rede; as garantias globais no D1 seguem. (O `siteverify` passou a conferir `hostname`/`action` na revisão pré-merge.) ([P1.2a §10](p1.2a-identidade-acesso.md#10-revisão-de-segurança-skill-security-review)) |
 
 ## Dívidas novas previstas pela arquitetura
