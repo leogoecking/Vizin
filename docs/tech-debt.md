@@ -26,7 +26,7 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 |---|---|---|---|---|
 | ~~D1~~, ~~D2~~ | Escolha do avatar; pipeline de PNGs | — | — | Resolvidas na P0.3 |
 | D3 | Retrato 96×96 com arte final | M | P1.6 | O perfil usa o retrato |
-| D4 | Animações sentar, digitar, acenar e emotes + ocupação de assentos | **A** para sentar; M para o resto | P1.5 | A alpha 1 pode ter sentar sem animação final; a alpha 2 exige o conjunto |
+| D4 | Animações sentar, digitar, acenar e emotes + ocupação de assentos. **Ocupação feita na P1.5a** ([registro](p1.5a-assentos.md)): sentar e levantar com autoridade do servidor, pose provisória (quadro parado no assento, ordenado pelo lado do acesso). Faltam a arte de sentar (P1.5b), digitar, acenar e emotes (P1.5c) | M (a parte A, ocupação, foi resolvida) | P1.5b/P1.5c | A alpha 1 pode ter sentar sem animação final; a alpha 2 exige o conjunto |
 | D5 | Medição em GPU integrada, mobile, Firefox e Safari; caminho sem aceleração | M | P1.8 | Define o público real (RNF-03, RNF-10) |
 | D6 | Ordenação de profundidade O(n²) | P | — | 30 avatares por sala: irrelevante |
 | D7 | Passe emissivo redesenha a cena | P | — | Monitorar em GPU integrada (D5) |
@@ -40,7 +40,7 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 | D15 | Cache de texturas do avatar sem limite | M | P1.8 | Com pessoas reais trocando de cor em sessões longas, cresce. Contagem de referências + `destroy()` |
 | D16 | Em 1280×720, A Resenha cai para 1× | M | P1.8 | Ver R4 |
 | D17 | Arte de cenário sem retoque manual | P | — | Polimento contínuo |
-| D18 | Interações de cenário só anunciadas ("em breve") | **A** para sentar; M para o resto | P1.5 | Os pontos de acesso já existem |
+| D18 | Interações de cenário só anunciadas ("em breve"). **Sentar deixou de ser anúncio na P1.5a**; as demais seguem "em breve" | M (a parte A, sentar, foi resolvida) | P1.5d | Os pontos de acesso já existem |
 | D19 | Sem objetos sobre mesas nem estados de móvel | P | — | O formato prevê evolução |
 | D20 | Retângulo escuro fora do mapa de luz em telas largas | M | P1.8 | Visual; barato |
 | D21 | `connections` sem transição entre salas | P | — | Uma sala no MVP |
@@ -56,7 +56,7 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 | N1 | `World` sem modo de avatar remoto (interpolado) — lacuna L3. **Parcial na P1.0:** `Avatar.external` (posição vinda da rede, só animação local). **Resolvida na P1.1:** `Avatar.remote`, `World.upsertRemote/setRemoteState/setLook/removeAvatar`; a lógica local (`setIntent`, `moveTo`) ignora remotos; `WorldSync` liga sessão e mundo | **A** | P1.1 |
 | N2 | Avaliação de movimento sob demanda, validação de segmento e orçamento de deslocamento (`src/core/motion.ts`) — lacuna L2. **Resolvida na P1.0** ([registro](p1.0-multiplayer-poc.md)) | **A** | P1.0 |
 | N3 | Teste de arquitetura estendido a `src/net` e `server/` — lacuna L8. **Resolvida na P1.0** (`tests/architecture.test.ts`) | **A** | P1.0 |
-| N4 | Ações da `RoomUI` passam a ser pedidos com confirmação do servidor — lacuna L4. **Encaminhamento feito na P1.1:** `RoomUI` executa via `InteractionPort`; no multiplayer o porto é `Multiplayer.requestInteraction` (hoje aplica localmente e conta; a P1.5 troca por pedido ao servidor) | **A** | P1.5 (sentar), ~~P1.1 (encaminhamento)~~ |
+| N4 | Ações da `RoomUI` passam a ser pedidos com confirmação do servidor — lacuna L4. **Encaminhamento feito na P1.1:** `RoomUI` executa via `InteractionPort`; no multiplayer o porto é `Multiplayer.requestInteraction`. **Sentar resolvido na P1.5a:** pedido `sit`/`stand` com confirmação pelo evento `seat` ([registro](p1.5a-assentos.md)); as demais interações ainda aplicam o efeito local (P1.5d) | M (a parte A, sentar, foi resolvida) | P1.5d, ~~P1.5a (sentar)~~, ~~P1.1 (encaminhamento)~~ |
 
 ## Resumo por fase
 

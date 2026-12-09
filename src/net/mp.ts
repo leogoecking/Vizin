@@ -2,10 +2,11 @@
 // à entrada (teclado/clique) e a um indicador de conexão. Ativado só com ?net=...; sem isso o
 // protótipo continua offline, exatamente como antes.
 import type { Vec2 } from '../core/iso';
-import type { World } from '../core/world';
+import type { SeatPose, World } from '../core/world';
 import { keyCodeFromVector, KEY_NONE } from '../core/motion';
 import type { Look } from '../avatar/types';
 import type { Action } from '../world/interact';
+import type { InteractionPort } from '../world/pending';
 import { sanitizeLook } from '../avatar/persistence';
 import { CONTENT_HASH } from './content';
 import './net.css';
@@ -77,7 +78,8 @@ export class Multiplayer {
   private readonly badge = document.createElement('div');
   readonly sync: WorldSync;
 
-  constructor(private readonly world: World, private readonly playerId: string, url: string, token: string | null, look: Look) {
+  /** `seats`: geometria dos assentos da sala (P1.5a), para desenhar quem está sentado. */
+  constructor(private readonly world: World, private readonly playerId: string, url: string, token: string | null, look: Look, private readonly seats: (id: string) => SeatPose | undefined = () => undefined) {
     this.session = new NetSession({
       map: world.map, now: () => performance.now(), send: (t) => this.transport.send(t),
       build: import.meta.env.MODE, contentHash: CONTENT_HASH,
@@ -108,7 +110,7 @@ export class Multiplayer {
       else if (st === 'full' || st === 'closed') { this.transport.stop(); location.assign(offlineHref(location.href)); }
     });
     document.body.append(this.badge);
-    this.sync = new WorldSync(world, this.session, playerId);
+    this.sync = new WorldSync(world, this.session, playerId, seats);
     const me = world.get(playerId);
     me.external = { moving: false };
     // eco saneado da própria aparência: se o servidor a corrigiu, adota a versão dele (a não ser
@@ -137,17 +139,27 @@ export class Multiplayer {
   /** O editor salvou/fechou: vale para a sala (e para o próximo `hello`). */
   setLook(look: Look): void { this.session.setLook(look); }
 
-  // ---- interações da sala (N4: só o encaminhamento) ----
+  // ---- interações da sala (N4) ----
   /** Ações encaminhadas pelo cliente de rede nesta carga de página (medição). */
   readonly interactionStats = { requested: 0 };
   /**
-   * Ação da sala confirmada pelo jogador. P1.1: passa por aqui e aplica o efeito local (nenhum
-   * sistema de interação existe ainda). P1.5: vira `sit`/`interact` com confirmação do servidor
-   * e `apply` só roda no eco — quem chama (RoomUI) não muda.
+   * Ação da sala confirmada pelo jogador. P1.5a: sentar vira pedido `sit` (o avatar só senta com o
+   * evento `seat` da sala). As demais interações ainda aplicam o efeito local ("em breve").
    */
   requestInteraction(a: Action, apply: (a: Action) => void): void {
     this.interactionStats.requested++;
+    if (a.kind === 'sit' && a.seat) { this.session.sit(a.seat); return; }
     apply(a);
+  }
+
+  /** Porto de interações da RoomUI no multiplayer. */
+  port(apply: (a: Action) => void): InteractionPort {
+    return {
+      request: (a) => this.requestInteraction(a, apply),
+      stand: () => { this.session.stand(); },
+      seated: () => this.session.selfSeat?.id ?? null,
+      sitting: () => this.session.pendingSit?.seat ?? null,
+    };
   }
 
   // ---- entrada do jogador ----
@@ -161,10 +173,18 @@ export class Multiplayer {
     const me = this.world.get(this.playerId);
     const self = this.session.self;
     if (self) {
-      const ev = self.predictor.eval(now);
-      me.pos = self.predictor.drawPos(now);
-      me.external = { moving: ev.moving };
-      if (ev.moving) me.dir = this.session.selfDir(now);
+      const pose = this.session.selfSeat ? this.seats(this.session.selfSeat.id) : undefined;
+      if (pose) {
+        // P1.5a: sentado (confirmado). A predição continua parada no acesso.
+        this.world.setSeat(this.playerId, pose);
+        me.external = { moving: false };
+      } else {
+        if (me.seat) this.world.setSeat(this.playerId, undefined);
+        const ev = self.predictor.eval(now);
+        me.pos = self.predictor.drawPos(now);
+        me.external = { moving: ev.moving };
+        if (ev.moving) me.dir = this.session.selfDir(now);
+      }
     }
     this.sync.update();
   }

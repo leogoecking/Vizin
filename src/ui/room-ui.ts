@@ -5,7 +5,7 @@ import './room-ui.css';
 import type { World } from '../core/world';
 import type { WorldRenderer } from '../render/types';
 import type { RoomScene } from '../world/room';
-import { actionAt, actionsOf, faceToward, nearestActionOf, type Action } from '../world/interact';
+import { actionAt, actionsOf, faceToward, nearestActionOf, seatPose, STAND_LABEL, type Action } from '../world/interact';
 import { PendingInteraction, type CancelReason, type InteractionPort } from '../world/pending';
 
 const el = (cls: string, parent: HTMLElement = document.body) => {
@@ -37,7 +37,7 @@ export class RoomUI {
    */
   constructor(private readonly scene: RoomScene, private readonly world: World, private readonly renderer: WorldRenderer, private readonly playerId: string, private readonly mover?: (tile: { x: number; y: number }) => boolean, port?: InteractionPort) {
     this.pending = new PendingInteraction(mover ? 0.25 : 0);
-    this.port = port ?? { request: (a) => this.apply(a) };
+    this.port = port ?? this.offlinePort();
     this.tip.hidden = true;
     this.prompt.hidden = true;
     this.zone.setAttribute('role', 'status');
@@ -62,6 +62,20 @@ export class RoomUI {
     this.tip.style.top = `${clientY}px`;
   }
 
+  /** Offline (P1.5a): só o próprio avatar senta; a regra de alcance é a do ponto de acesso. */
+  private offlinePort(): InteractionPort {
+    return {
+      request: (a) => {
+        const pose = a.kind === 'sit' && a.seat ? seatPose(this.scene, a.seat) : undefined;
+        if (!pose) { this.apply(a); return; }
+        this.world.setSeat(this.playerId, pose);
+      },
+      stand: () => this.world.setSeat(this.playerId, undefined),
+      seated: () => this.world.get(this.playerId).seat?.id ?? null,
+      sitting: () => null,
+    };
+  }
+
   /** Clique num móvel interativo: anda até o ponto de acesso. Devolve true se tratou. */
   click(clientX: number, clientY: number): boolean {
     if (this.paused) return false;
@@ -70,6 +84,7 @@ export class RoomUI {
     const p = this.world.get(this.playerId);
     const a = nearestActionOf(this.scene, id, p.pos);
     if (!a) return false;
+    if (a.kind === 'sit' && a.seat && (a.seat === this.port.seated() || a.seat === this.port.sitting())) return true; // já está nele
     const tile = { x: a.access[0], y: a.access[1] };
     const ok = this.mover ? this.mover(tile) : this.world.moveTo(this.playerId, tile) !== null;
     if (ok) this.pending.start(a);
@@ -78,9 +93,11 @@ export class RoomUI {
     return true;
   }
 
-  /** Tecla de interação (E): usa a ação do ponto em que o avatar está. */
+  /** Tecla de interação (E): sentado, levanta; senão, usa a ação do ponto em que o avatar está. */
   interact(): boolean {
-    if (!this.here || this.paused) return false;
+    if (this.paused) return false;
+    if (this.port.seated() !== null) { this.pending.cancel('destination'); this.port.stand(); return true; }
+    if (!this.here || this.port.sitting() !== null) return false;
     this.perform(this.here);
     return true;
   }
@@ -112,12 +129,15 @@ export class RoomUI {
     // chegou ao objeto clicado (R2: com o editor aberto, cancela em vez de executar)
     const due = this.pending.step({ pos: p.pos, idle: p.path.length === 0 && p.state === 'idle', idleFor: p.state === 'idle' ? p.animTime : 0 }, this.paused);
     if (due) this.perform(due);
-    // aviso de interação no ponto
-    this.here = this.paused ? null : actionAt(this.scene, p.pos);
-    this.prompt.hidden = !this.here;
-    if (this.here) {
+    // aviso de interação no ponto (sentado: levantar; pedido em voo: "sentando…")
+    const seated = this.port.seated() !== null;
+    const sitting = !seated && this.port.sitting() !== null;
+    this.here = this.paused || seated || sitting ? null : actionAt(this.scene, p.pos);
+    const label = this.paused ? null : seated ? STAND_LABEL : sitting ? 'Sentando…' : this.here?.label ?? null;
+    this.prompt.hidden = label === null;
+    if (label !== null) {
       const c = this.renderer.toClient(p.pos.x, p.pos.y, 70);
-      this.prompt.replaceChildren(Object.assign(document.createElement('kbd'), { textContent: 'E' }), document.createTextNode(this.here.label));
+      this.prompt.replaceChildren(...(sitting ? [] : [Object.assign(document.createElement('kbd'), { textContent: 'E' })]), document.createTextNode(label));
       this.prompt.style.left = `${c.x}px`;
       this.prompt.style.top = `${c.y}px`;
     }
@@ -169,6 +189,6 @@ export class RoomUI {
 
   /** Para validação automatizada. */
   get state() {
-    return { here: this.here?.label ?? null, zone: this.zoneName, hover: this.hoverId, pending: this.pending.current?.label ?? null, cancels: { ...this.pending.cancels } };
+    return { here: this.here?.label ?? null, seated: this.port.seated(), sitting: this.port.sitting(), zone: this.zoneName, hover: this.hoverId, pending: this.pending.current?.label ?? null, cancels: { ...this.pending.cancels } };
   }
 }

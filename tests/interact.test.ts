@@ -17,8 +17,11 @@ describe('interações', () => {
     expect(actionsOf(s, 'nao-existe')).toEqual([]);
   });
 
-  it('todas as ações anunciam "em breve" ou são de leitura (nenhum sistema implementado)', () => {
-    for (const a of allActions(s)) if (a.kind !== 'read') expect(a.label).toMatch(/em breve/);
+  it('P1.5a: sentar tem sistema (rótulo "Sentar" e id do assento); as demais ainda anunciam "em breve" ou são de leitura', () => {
+    for (const a of allActions(s)) {
+      if (a.kind === 'sit') { expect(a.label).toBe('Sentar'); expect(s.seats.some((x) => x.id === a.seat)).toBe(true); }
+      else if (a.kind !== 'read') expect(a.label).toMatch(/em breve/);
+    }
   });
 
   it('actionAt: só no ponto de acesso; prefere a interação ao assento', () => {

@@ -123,6 +123,7 @@ Detalhada na [ADR-0004](adr/0004-movimento-orientado-a-eventos.md):
   - o avatar precisa estar no tile de acesso, com tolerância de 0,6 tile, igual a `actionAt`;
   - um assento por pessoa;
   - levantar devolve ao tile de acesso.
+  - **P1.5a (implementado):** a posição autoritativa nunca entra no móvel (fica no acesso); sentar ao alcance leva ao centro do acesso e o deslocamento sai do crédito de correção (sentar não é teletransporte); a reserva com caminho em curso dura no máximo 750 ms e cai com qualquer movimento válido; só um movimento válido que desloca levanta; assento inexistente soma suspeita. Revisão: [P1.5a §6](p1.5a-assentos.md#6-segurança).
 
 ## 6. XSS e abuso de links
 

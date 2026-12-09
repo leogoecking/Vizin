@@ -11,8 +11,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultLook, randomLook } from '../src/avatar/looks';
 import { CONTENT_HASH } from '../src/net/content';
-import { encode, parseClient, parseServer, PROTO, PROTO_MIN, PROTO_MAX, type ClientMsg, type ServerMsg } from '../src/net/protocol';
+import { CLOSE, encode, parseClient, parseServer, PROTO, PROTO_MIN, PROTO_MAX, type ClientMsg, type ServerMsg } from '../src/net/protocol';
 import { MemoryRoom } from '../server/src/room/memory';
+import { scene } from '../server/src/room/factory';
 
 const DIR = join(__dirname, 'protocol');
 const UPDATE = process.env.VZ_UPDATE_GOLDEN === '1';
@@ -38,11 +39,18 @@ const CLIENT: Record<string, ClientMsg> = {
   probe: { t: 'probe', q: 1 },
   look: { t: 'look', look: LOOK, q: 2 },
   chat: { t: 'chat', text: 'colaí na resenha 🎶 <b>texto puro</b>', q: 3 },
+  sit: { t: 'sit', seat: 'sofa-lounge#1', q: 4 },
+  stand: { t: 'stand', q: 5 },
 };
 const SERVER: Record<string, ServerMsg> = {
   welcome: { t: 'welcome', you: 'ana', ep: '0a1b2c3d', rs: 4, now: 5000, lastQ: null, room: { id: 'a-resenha', version: 1 }, avatars: [AV], cap: 25 },
   time: { t: 'time', c: 1234.5, s: 99999 },
   snapshot: { t: 'snapshot', ep: '0a1b2c3d', rs: 0, avatars: [AV] },
+  'snapshot (sentado, v3)': { t: 'snapshot', ep: '0a1b2c3d', rs: 0, avatars: [{ ...AV, m: { k: 'i', p: [9.5, 6.5], t0: 1000 }, seat: { id: 'sofa-lounge#1', t0: 1000 } }] },
+  seat: { t: 'seat', ep: '0a1b2c3d', rs: 10, id: 'ana', seat: 'sofa-lounge#1', t0: 1200, dir: 'NW', m: { k: 'i', p: [9.5, 6.5], t0: 1200 } },
+  'seat (reserva, sem m)': { t: 'seat', ep: '0a1b2c3d', rs: 11, id: 'ana', seat: 'sofa-lounge#1', t0: 1650, dir: 'NW' },
+  'seat (levantou)': { t: 'seat', ep: '0a1b2c3d', rs: 12, id: 'ana', seat: null, t0: 2000, dir: 'NW' },
+  'error (assento ocupado)': { t: 'error', code: 'seat_taken', re: 'sit', q: 4 },
   join: { t: 'join', ep: '0a1b2c3d', rs: 5, avatar: AV },
   leave: { t: 'leave', ep: '0a1b2c3d', rs: 6, id: 'ana' },
   move: { t: 'move', ep: '0a1b2c3d', rs: 7, id: 'ana', dir: 'SE', m: { ...MOTION, ts: 990 } },
@@ -76,11 +84,32 @@ const INVALID_CLIENT: Record<string, unknown> = {
   'chat com horário do cliente': { t: 'chat', text: 'oi', q: 1, ts: 1 },
   'chat não texto': { t: 'chat', text: { html: '<b>' }, q: 1 },
   'chat longo demais no fio': { t: 'chat', text: 'x'.repeat(601), q: 1 },
+  'sit sem q': { t: 'sit', seat: 'sofa-lounge#1' },
+  'sit com assento fora do formato': { t: 'sit', seat: '../admin', q: 1 },
+  'sit com id numérico': { t: 'sit', seat: 3, q: 1 },
+  'sit com posição do cliente': { t: 'sit', seat: 'sofa-lounge#1', q: 1, p: [9.5, 6.5] },
+  'sit com instante do cliente': { t: 'sit', seat: 'sofa-lounge#1', q: 1, t0: 1 },
+  'stand com campo extra': { t: 'stand', q: 1, seat: 'sofa-lounge#1' },
+  'stand sem q': { t: 'stand' },
 };
 
 describe('contrato do protocolo (golden files)', () => {
-  it('versão: v2 é a única aceita (mudanças aditivas da P1.1 e da P1.3a não trocam a versão)', () => {
-    expect({ PROTO, PROTO_MIN, PROTO_MAX }).toEqual({ PROTO: 2, PROTO_MIN: 2, PROTO_MAX: 2 });
+  it('versão: v3 é a única aceita (P1.5a: assentos; v2 não conhece o evento `seat`)', () => {
+    expect({ PROTO, PROTO_MIN, PROTO_MAX }).toEqual({ PROTO: 3, PROTO_MIN: 3, PROTO_MAX: 3 });
+  });
+
+  it('v2 → v3: um cliente v2 é recusado no hello (4001), e o v3 não aceita assento malformado', () => {
+    let t = 1000;
+    const room = new MemoryRoom(() => t, { probes: true, seed: 3 });
+    const inbox: ServerMsg[] = [];
+    const c = room.connect('velho', (text) => inbox.push(JSON.parse(text) as ServerMsg));
+    room.message(c, JSON.stringify({ t: 'hello', proto: 2, build: 'b', catalog: CONTENT_HASH, cs: 'velhoxxxxxxxxxxx' }));
+    expect(inbox).toEqual([{ t: 'notice', code: 'proto_unsupported' }]);
+    expect(c.closed).toEqual({ code: CLOSE.proto_unsupported, reason: 'proto_unsupported' });
+    // assento no avatar com campo a mais, ou id fora do formato: o cliente recusa o snapshot inteiro
+    expect(parseServer(JSON.stringify({ ...SERVER['snapshot (sentado, v3)'], avatars: [{ ...AV, seat: { id: 'sofa-lounge#1', t0: 1, x: 1 } }] })).ok).toBe(false);
+    expect(parseServer(JSON.stringify({ ...SERVER.seat, seat: '<b>' })).ok).toBe(false);
+    t++;
   });
 
   it('mensagens canônicas: forma no fio estável, aceitas pelo validador do receptor e reencodadas idênticas', () => {
@@ -104,8 +133,8 @@ describe('contrato do protocolo (golden files)', () => {
 
   it('cobre todos os tipos do protocolo', () => {
     const types = (o: Record<string, { t: string }>) => [...new Set(Object.values(o).map((m) => m.t))].sort();
-    expect(types(CLIENT)).toEqual(['chat', 'hello', 'look', 'move.key', 'move.to', 'probe', 'resync', 'time']);
-    expect(types(SERVER)).toEqual(['ack', 'chat', 'error', 'join', 'leave', 'look', 'move', 'move.reject', 'notice', 'snapshot', 'time', 'welcome']);
+    expect(types(CLIENT)).toEqual(['chat', 'hello', 'look', 'move.key', 'move.to', 'probe', 'resync', 'sit', 'stand', 'time']);
+    expect(types(SERVER)).toEqual(['ack', 'chat', 'error', 'join', 'leave', 'look', 'move', 'move.reject', 'notice', 'seat', 'snapshot', 'time', 'welcome']);
   });
 
   it('mensagens inválidas: recusadas, com o código estável', () => {
@@ -143,6 +172,14 @@ describe('contrato do protocolo (golden files)', () => {
     t += 100;
     ana.send({ t: 'chat', text: ' oi\u202E <i>gente</i> 👋 ', q: 2 }); // P1.3a: limpo, eco com q, outros sem q
     ana.send({ t: 'chat', text: 'repetida', q: 2 }); // duplicada: sem difusão
+    // P1.5a: bia anda até o acesso do primeiro assento da sala e senta; ana tenta o mesmo assento
+    const seat = scene.seats[0];
+    bia.send({ t: 'move.to', to: seat.access });
+    t += 5000;
+    bia.send({ t: 'sit', seat: seat.id, q: 1 });
+    ana.send({ t: 'sit', seat: seat.id, q: 3 }); // ocupado (e longe)
+    t += 100;
+    bia.send({ t: 'stand', q: 2 });
     t += 100;
     bia.send({ t: 'resync' });
     t += 100;

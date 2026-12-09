@@ -1,5 +1,5 @@
 // Sessão → World (P1.1, N1). Puro: sem DOM. Usado pela cola do navegador (mp.ts) e pelos testes.
-import type { World } from '../core/world';
+import type { SeatPose, World } from '../core/world';
 import { sanitizeLook } from '../avatar/persistence';
 import type { NetSession } from './session';
 
@@ -29,7 +29,8 @@ export class WorldSync {
   readonly stats = { lookUpdates: 0 };
 
   /** `selfId`: avatar local no World, que recebe o próprio nickname da sessão. */
-  constructor(private readonly world: World, private readonly session: NetSession, private readonly selfId?: string) {}
+  /** `seats`: geometria dos assentos da sala (P1.5a); sem ela, ninguém é desenhado sentado. */
+  constructor(private readonly world: World, private readonly session: NetSession, private readonly selfId?: string, private readonly seats: (id: string) => SeatPose | undefined = () => undefined) {}
 
   private name(id: string, raw: unknown): void {
     if (this.nameSeen.get(id) === raw && this.nameSeen.has(id)) return;
@@ -58,7 +59,16 @@ export class WorldSync {
         this.stats.lookUpdates++;
       }
       this.name(id, peer.name);
-      this.world.setRemoteState(id, pos, peer.remote.dir, peer.remote.moving(rt));
+      // P1.5a: sentado no instante desenhado (nunca antes de a caminhada terminar na tela)
+      const st = peer.remote.seatAt(rt);
+      const pose = st ? this.seats(st.id) : undefined;
+      if (pose) {
+        this.world.setRemoteState(id, { ...pose.at }, pose.dir, false);
+        this.world.setSeat(id, pose);
+      } else {
+        this.world.setSeat(id, undefined);
+        this.world.setRemoteState(id, pos, peer.remote.dir, peer.remote.moving(rt));
+      }
     }
     // quem saiu (leave ou snapshot sem ele): some do mundo — nunca duplica
     for (const id of [...this.ids]) {

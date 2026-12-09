@@ -108,7 +108,7 @@ Os itens estão ordenados por fase do [roadmap](roadmap.md) e, dentro de cada fa
 
 | Id | Item | Prio. | Ref. |
 |---|---|---|---|
-| B-070 | Sentar e levantar com ocupação autoritativa | P0 | RF-40, CA-03 |
+| B-070 | Sentar e levantar com ocupação autoritativa — **feito na P1.5a** ([registro](p1.5a-assentos.md); pose provisória até a B-071) | P0 | RF-40, CA-03 |
 | B-071 | Arte e animação: sentar (4 direções) | P0 | D4 |
 | B-072 | 6 emotes (arte, protocolo, limites) | P0 | RF-41, D4 |
 | B-073 | Interações `order`/`play`/`watch`/`rest`/`work` com estado visível | P1 | RF-42, D18 |

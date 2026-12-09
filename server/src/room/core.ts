@@ -8,12 +8,14 @@
 import type { Vec2 } from '../../../src/core/iso';
 import { directionFromVector, type Direction } from '../../../src/core/direction';
 import {
-  creditAt, CREDIT_MAX, evaluate, judgeAnchor, keyVector, KEY_NONE, newCredit, planPath, settleAt, type AnchorVerdict, type Credit, type Motion,
+  creditAt, CREDIT_MAX, evaluate, judgeAnchor, keyVector, KEY_NONE, newCredit, pathLength, planPath, settleAt, type AnchorVerdict, type Credit, type Motion,
 } from '../../../src/core/motion';
+import { AVATAR_SPEED } from '../../../src/core/world';
+import { tileCenter } from '../../../src/core/iso';
 import type { RoomScene } from '../../../src/world/room';
 import {
   CLOSE, encode, MAX_REPLAY_MS, motionFromWire, motionToWire, parseClient, PROTO_MAX, PROTO_MIN, TS_WINDOW_MS,
-  type AvatarWire, type ClientMsg, type MotionWire, type ServerMsg,
+  type AvatarWire, type ClientMsg, type MotionWire, type SeatWire, type ServerMsg,
 } from '../../../src/net/protocol';
 import { Bucket, take, type BucketState } from './limits';
 import { CHAT_LIMITS, CHAT_SLOW, cleanChatText } from '../../../src/net/chat-text';
@@ -31,6 +33,12 @@ export interface Attachment {
   look?: unknown;
   dir?: Direction;
   m?: MotionWire;
+  /**
+   * P1.5a: assento ocupado (t0 ≤ agora) ou reservado (t0 > agora: o caminho até o acesso ainda está
+   * em curso). O movimento (`m`) nunca entra no assento: fica no tile de acesso, que é andável.
+   * Vive no anexo — sobrevive à hibernação; a ocupação da sala é derivada dos anexos vivos.
+   */
+  seat?: SeatWire;
   credit?: Credit;
   cs?: string;
   lastQ?: number;
@@ -130,7 +138,19 @@ export const LIMITS: Record<string, Bucket> = {
   /** P1.3a (orçamento §5): chat a 1 a cada 1,5 s com rajada 3 e, sustentado, 20/min (folga de 10). */
   chat: { rate: CHAT_LIMITS.rate, burst: CHAT_LIMITS.burst },
   chatMin: { rate: CHAT_LIMITS.minRate, burst: CHAT_LIMITS.minBurst },
+  /** P1.5a (orçamento §5, "interação com móvel"): `sit` e `stand` a 2/s, rajada 4, dentro do `total`. */
+  interact: { rate: 2, burst: 4 },
 };
+/** P1.5a: alcance do tile de acesso para sentar (tiles, do centro do acesso), igual a `actionAt`. */
+export const SEAT_REACH = 0.6;
+/**
+ * P1.5a: admissão antecipada. Com o caminho em curso até o acesso do assento, o pedido é aceito se
+ * a chegada (pelo relógio do servidor) estiver a no máximo isto: o cliente prediz a caminhada na
+ * hora e pede ao chegar, mas o servidor recebe o clique e o pedido com até ~RTT/2 + a espera da
+ * ficha de movimento de atraso. O assento fica reservado (exclusivo) até a chegada e a reserva cai
+ * com qualquer movimento válido antes dela.
+ */
+export const SEAT_ARRIVE_MS = 750;
 /** Modo lento automático (segurança §9): > 30 mensagens/min na sala → 1 a cada 10 s por pessoa. */
 export const SLOW = CHAT_SLOW;
 /** Chat próprio guardado no anexo: até 20 linhas e 2.400 unidades de texto (< 5 KB). */
@@ -175,7 +195,12 @@ export class RoomCore {
   }
 
   private wire(a: Attachment): AvatarWire {
-    return { id: a.id, name: a.name, look: a.look, dir: a.dir ?? 'SE', m: a.m! };
+    return { id: a.id, name: a.name, look: a.look, dir: a.dir ?? 'SE', m: a.m!, ...(a.seat ? { seat: a.seat } : {}) };
+  }
+
+  /** Quem ocupa (ou reservou) o assento, entre as conexões vivas — derivado dos anexos, sem índice. */
+  occupant(seat: string): string | null {
+    return this.live().find((c) => c.att.seat?.id === seat)?.att.id ?? null;
   }
 
   snapshotAvatars(): AvatarWire[] {
@@ -262,6 +287,10 @@ export class RoomCore {
         if (!take(a.buckets, 'look', LIMITS.look, now)) return this.limited(c, a, msg.t);
         return this.onLook(c, a, msg.look, msg.q);
       case 'chat': return this.onChat(c, a, msg, now);
+      case 'sit':
+      case 'stand':
+        if (!take(a.buckets, 'interact', LIMITS.interact, now)) return this.limited(c, a, msg.t);
+        return msg.t === 'sit' ? this.onSit(c, a, msg, now) : this.onStand(c, a, msg.q, now);
       case 'probe':
         if (!this.opt.probes) { c.setAtt(a); return this.sendTo(c, { t: 'error', code: 'unknown_type' }); }
         if (!take(a.buckets, 'probe', LIMITS.probe, now)) return this.limited(c, a, msg.t);
@@ -437,6 +466,8 @@ export class RoomCore {
     steps.push(msg.t === 'move.key' ? { ago: mainAgo, p: msg.p, d: msg.d } : { ago: mainAgo, p: msg.p ?? null, to: msg.to });
     let lower = Math.max(now - MAX_REPLAY_MS, this.motion(a).t0, a.credit?.at ?? -Infinity);
     let cur = a;
+    /** Alguma entrada do lote desloca o avatar (teclado com direção ou clique com caminho)? */
+    let departs = false;
     let worst: AnchorVerdict | null = null;
     let t = now;
     const inter: MotionWire[] = [];
@@ -450,6 +481,7 @@ export class RoomCore {
       let dir: Direction;
       if (st.d !== undefined) {
         m = st.d === KEY_NONE ? { kind: 'idle', p: r.start, t0: t } : { kind: 'key', p: r.start, t0: t, d: st.d };
+        if (st.d !== KEY_NONE) departs = true;
         const heading = st.d === KEY_NONE ? { x: 0, y: 0 } : keyVector(st.d);
         dir = directionFromVector(heading.x, heading.y, cur.dir ?? 'SE');
       } else {
@@ -465,11 +497,20 @@ export class RoomCore {
           dir = cur.dir ?? 'SE';
         } else {
           m = { kind: 'path', p: r.start, t0: t, path };
+          if (pathLength(r.start, path) > 1e-6) departs = true;
           const first = path[0];
           dir = directionFromVector(first.x + 0.5 - r.start.x, first.y + 0.5 - r.start.y, cur.dir ?? 'SE');
         }
       }
       cur = { ...cur, ...r.next, credit: r.credit, m: motionToWire(m), dir };
+    }
+    if (a.seat) {
+      // P1.5a: sentado (ou com reserva), só um movimento VÁLIDO que desloca levanta. Parar, ou um
+      // clique no próprio tile de acesso, não muda nada: nem estado, nem difusão (a ficha já foi).
+      // Resposta ao autor (como toda mensagem de movimento): o cliente desenfileira a predição.
+      if (!departs) { c.setAtt({ ...a }); this.sendTo(c, { t: 'error', code: 'seated', re: msg.t }); return; }
+      // levantar implícito: o `move` difundido tira do assento a partir do início do movimento
+      delete cur.seat;
     }
     this.commit(c, a, cur, worst, msg.c, Math.round(now - t), now, inter);
   }
@@ -576,6 +617,72 @@ export class RoomCore {
     const uniq = out.filter((l) => { const k = `${l.user}|${l.ts}|${l.text}`; if (seen.has(k)) return false; seen.add(k); return true; });
     uniq.sort((x, y) => x.ts - y.ts);
     return uniq.slice(-limit);
+  }
+
+  /**
+   * P1.5a: sentar (RF-40, CA-03). Quem chega primeiro leva: validação e mutação sem `await`, um
+   * evento por vez no DO. Regras: o assento existe na sala; ninguém mais o ocupa ou reservou; o
+   * avatar está a até SEAT_REACH do centro do acesso (senta agora: o movimento vai para o centro do
+   * acesso, cobrando o arredondamento do crédito) ou caminha por um caminho que termina no acesso
+   * com chegada em até SEAT_ARRIVE_MS (reserva até a chegada). Um assento por pessoa: sentar em
+   * outro libera o anterior. Idempotente por `q` e por estado.
+   */
+  private onSit(c: Conn, a: Attachment, msg: Extract<ClientMsg, { t: 'sit' }>, now: number): void {
+    if (msg.q <= (a.lastQ ?? 0)) { c.setAtt(a); this.sendTo(c, { t: 'ack', q: msg.q }); return; }
+    const fail = (code: string, weight = 0) => {
+      c.setAtt({ ...a, lastQ: msg.q });
+      this.sendTo(c, { t: 'error', code, re: 'sit', q: msg.q });
+      if (weight) this.suspicion(c, c.att, now, weight);
+    };
+    const seat = this.scene.seats.find((s) => s.id === msg.seat);
+    if (!seat) return fail('no_seat', 1); // o cliente oficial só pede assentos da sala
+    if (a.seat?.id === seat.id) { c.setAtt({ ...a, lastQ: msg.q }); this.sendTo(c, { t: 'ack', q: msg.q }); return; }
+    const other = this.occupant(seat.id);
+    if (other !== null && other !== a.id) return fail('seat_taken');
+    const access = tileCenter(seat.access[0], seat.access[1]);
+    const cur = this.motion(a);
+    const ev = evaluate(this.scene.map, cur, now);
+    const dir = seat.facing as Direction;
+    let next: Attachment;
+    let m: MotionWire | undefined;
+    const arrival = this.arrival(cur, seat.access);
+    if (arrival !== null && arrival > now && arrival - now <= SEAT_ARRIVE_MS) {
+      // reserva: o caminho até o acesso continua; o assento é dele desde já e ele senta ao chegar
+      // (preferida mesmo ao alcance: quem observa vê a caminhada terminar antes de sentar)
+      next = { ...a, lastQ: msg.q, seat: { id: seat.id, t0: Math.ceil(arrival) } };
+    } else if (Math.hypot(ev.p.x - access.x, ev.p.y - access.y) <= SEAT_REACH) {
+      // senta agora: parado no centro do acesso (o deslocamento até ele sai do crédito de correção)
+      const credit = this.chargeQuantization(a.credit ?? newCredit(a.connectedAt), ev.p, access, now);
+      m = motionToWire({ kind: 'idle', p: access, t0: now });
+      next = { ...a, lastQ: msg.q, seat: { id: seat.id, t0: now }, m, credit, dir };
+    } else {
+      return fail('too_far');
+    }
+    c.setAtt(next);
+    const s = next.seat!;
+    this.broadcastState((ep, rs) => ({ t: 'seat', ep, rs, id: a.id, seat: s.id, t0: s.t0, dir, ...(m ? { m } : {}) }));
+  }
+
+  /** Instante de chegada (relógio do servidor) de um caminho que termina no tile `goal`; senão null. */
+  private arrival(m: Motion, goal: [number, number]): number | null {
+    if (m.kind !== 'path' || !m.path.length) return null;
+    const last = m.path[m.path.length - 1];
+    if (last.x !== goal[0] || last.y !== goal[1]) return null;
+    return m.t0 + (pathLength(m.p, m.path) / AVATAR_SPEED) * 1000;
+  }
+
+  /**
+   * P1.5a: levantar. Sentado: fica parado no centro do acesso (onde o movimento já estava). Com
+   * reserva: desiste dela e o caminho segue. Em pé: nada (idempotente). Não desloca ninguém.
+   */
+  private onStand(c: Conn, a: Attachment, q: number, now: number): void {
+    if (q <= (a.lastQ ?? 0) || !a.seat) { c.setAtt({ ...a, lastQ: Math.max(q, a.lastQ ?? 0) }); this.sendTo(c, { t: 'ack', q }); return; }
+    const seated = a.seat.t0 <= now;
+    const m = seated ? motionToWire({ kind: 'idle', p: evaluate(this.scene.map, this.motion(a), now).p, t0: now }) : undefined;
+    const next: Attachment = { ...a, lastQ: q, ...(m ? { m } : {}) };
+    delete next.seat;
+    c.setAtt(next);
+    this.broadcastState((ep, rs) => ({ t: 'seat', ep, rs, id: a.id, seat: null, t0: now, dir: next.dir ?? 'SE', ...(m ? { m } : {}) }));
   }
 
   /** Mensagem sintética com efeito (contrato de idempotência cs/q). */

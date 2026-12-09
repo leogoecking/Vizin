@@ -10,7 +10,8 @@ import { CONTENT_HASH } from '../src/net/content';
 import { NetSession, newClientSession } from '../src/net/session';
 import { WsTransport, type NetStatus, type WsLike } from '../src/net/transport';
 import { CLOSE, encode, PROTO, SUBPROTOCOL, TOKEN_PREFIX, type ServerMsg } from '../src/net/protocol';
-import { keyCode, KEY_NONE } from '../src/core/motion';
+import { keyCode, KEY_NONE, pathLength, planPath } from '../src/core/motion';
+import { AVATAR_SPEED } from '../src/core/world';
 import { scene } from '../server/src/room/factory';
 
 let srv: DevServer;
@@ -213,6 +214,76 @@ describe('RoomDO real: quedas longas e deploy', () => {
   }, 120_000);
 });
 
+describe('RoomDO real: assentos (P1.5a, RF-40, CA-03)', () => {
+  type Raw = ReturnType<typeof raw>;
+  const msgs = <K extends ServerMsg['t']>(c: Raw, k: K) => c.msgs.filter((m): m is Extract<ServerMsg, { t: K }> => typeof m !== 'string' && m.t === k);
+  /** Assento cujo acesso fica mais perto da entrada (caminhada curta). */
+  const seat = (() => {
+    const sp = scene.spawn().tile;
+    const from = { x: sp[0] + 0.5, y: sp[1] + 0.5 };
+    return [...scene.seats].map((s) => ({ s, len: pathLength(from, planPath(scene.map, from, { x: s.access[0], y: s.access[1] }) ?? []) }))
+      .sort((a, b) => a.len - b.len)[0];
+  })();
+
+  it('CA-03: dez clientes disputam o mesmo assento — exatamente um senta, nove recebem seat_taken, todos veem um só evento', async () => {
+    const cs = Array.from({ length: 10 }, (_, i) => raw(tok(`ca03-${i}`)));
+    const obs = raw(tok('ca03-obs'));
+    const all = [...cs, obs];
+    await until(() => all.every((c) => c.open), 8000, 'abrir');
+    all.forEach((c, i) => c.ws.send(helloMsg(`ca03-cs-${String(i).padStart(6, '0')}`)));
+    await until(() => all.every((c) => msgs(c, 'welcome').length === 1), 8000, 'welcome');
+    for (const c of cs) c.ws.send(encode({ t: 'move.to', to: seat.s.access }));
+    await sleep((seat.len / AVATAR_SPEED) * 1000 + 800); // todos chegam ao acesso
+    for (const c of cs) c.ws.send(encode({ t: 'sit', seat: seat.s.id, q: 1 })); // na mesma volta do laço: chegam juntos
+    const answered = (c: Raw) => msgs(c, 'seat').some((e) => e.id === msgs(c, 'welcome')[0].you) || msgs(c, 'error').some((e) => e.re === 'sit');
+    await until(() => cs.every(answered), 8000, 'respostas');
+    await sleep(300);
+    const winners = cs.filter((c) => msgs(c, 'seat').some((e) => e.id === msgs(c, 'welcome')[0].you && e.seat === seat.s.id));
+    const taken = cs.filter((c) => msgs(c, 'error').some((e) => e.re === 'sit' && e.code === 'seat_taken'));
+    expect(winners).toHaveLength(1);
+    expect(taken).toHaveLength(9);
+    for (const c of all) expect(msgs(c, 'seat').filter((e) => e.seat === seat.s.id)).toHaveLength(1);
+    // o estado da sala (snapshot) confirma: um único avatar sentado naquele assento
+    obs.ws.send(encode({ t: 'resync' }));
+    await until(() => msgs(obs, 'snapshot').length > 0, 5000, 'snapshot');
+    const snap = msgs(obs, 'snapshot').at(-1)!;
+    expect(snap.avatars.filter((a) => a.seat?.id === seat.s.id).map((a) => a.id)).toEqual([msgs(winners[0], 'welcome')[0].you]);
+    // quem sentou sai: o assento fica livre e outro senta
+    winners[0].ws.close(1000);
+    await until(() => msgs(obs, 'leave').length > 0, 5000, 'leave');
+    const next = taken[0];
+    next.ws.send(encode({ t: 'sit', seat: seat.s.id, q: 2 }));
+    await until(() => msgs(obs, 'seat').filter((e) => e.seat === seat.s.id).length === 2, 5000, 'segundo sit');
+    expect(msgs(obs, 'seat').at(-1)!.id).toBe(msgs(next, 'welcome')[0].you);
+    for (const c of all) c.ws.close();
+  });
+
+  it('levantar implícito no DO real: parar não levanta; andar levanta e difunde o move a partir do acesso', async () => {
+    const a = raw(tok('senta-anda'));
+    const o = raw(tok('senta-obs'));
+    await until(() => a.open && o.open);
+    a.ws.send(helloMsg('senta-anda-cs-01'));
+    o.ws.send(helloMsg('senta-obs-cs-001'));
+    await until(() => msgs(a, 'welcome').length === 1 && msgs(o, 'welcome').length === 1);
+    a.ws.send(encode({ t: 'move.to', to: seat.s.access }));
+    await sleep((seat.len / AVATAR_SPEED) * 1000 + 800);
+    a.ws.send(encode({ t: 'sit', seat: seat.s.id, q: 1 }));
+    await until(() => msgs(o, 'seat').some((e) => e.id === 'senta-anda'), 5000, 'sentou');
+    const at: [number, number] = [seat.s.access[0] + 0.5, seat.s.access[1] + 0.5];
+    const moves0 = msgs(o, 'move').length;
+    a.ws.send(encode({ t: 'move.key', d: KEY_NONE, p: at }));
+    await until(() => msgs(a, 'error').some((e) => e.code === 'seated'), 5000, 'seated');
+    expect(msgs(o, 'move').length).toBe(moves0);
+    a.ws.send(encode({ t: 'move.key', d: keyCode(0, 1), p: at }));
+    await until(() => msgs(o, 'move').length > moves0, 5000, 'move');
+    expect(msgs(o, 'move').at(-1)).toMatchObject({ id: 'senta-anda', m: { k: 'k', p: at } });
+    o.ws.send(encode({ t: 'resync' }));
+    await until(() => msgs(o, 'snapshot').length > 0, 5000, 'snapshot');
+    expect(msgs(o, 'snapshot').at(-1)!.avatars.find((x) => x.id === 'senta-anda')!.seat).toBeUndefined();
+    a.ws.close(); o.ws.close();
+  });
+});
+
 describe('RoomDO real: protocolo e persistência', () => {
   it('heartbeat "ping" → "pong" pela auto-resposta; binário fecha com 4000', async () => {
     const c = raw(tok('eva'));
@@ -313,6 +384,15 @@ describe('RoomDO real: protocolo e persistência', () => {
     await until(() => errs(c).length > 0, 3000, 'chat_stale');
     expect(errs(c)[0]).toMatchObject({ code: 'chat_stale', q: 4 });
     c.ws.close();
+  });
+
+  it('v3 (P1.5a): um cliente v2 recebe proto_unsupported e o close 4001 do DO real', async () => {
+    const c = raw(tok('velho'));
+    await until(() => c.open);
+    c.ws.send(JSON.stringify({ t: 'hello', proto: 2, build: 'itest', catalog: CONTENT_HASH, cs: 'velho-cs-000001' }));
+    await until(() => c.close !== null, 5000, 'close');
+    expect(c.close!.code).toBe(CLOSE.proto_unsupported);
+    expect(c.msgs).toContainEqual({ t: 'notice', code: 'proto_unsupported' });
   });
 
   it('o segredo nunca aparece nos logs do wrangler', () => {

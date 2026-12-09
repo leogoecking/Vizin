@@ -10,9 +10,18 @@
 import type { Vec2 } from '../core/iso';
 import type { Action } from './interact';
 
-/** Para onde vai uma ação confirmada pelo jogador (N4: encaminhamento). */
+/**
+ * Para onde vai uma ação confirmada pelo jogador (N4). P1.5a: sentar vira pedido ao servidor no
+ * multiplayer (confirmado pelo evento `seat`); no offline, o porto padrão da RoomUI senta na hora.
+ */
 export interface InteractionPort {
   request(a: Action): void;
+  /** Levantar do assento (tecla E sentado). */
+  stand(): void;
+  /** Assento ocupado pelo jogador (confirmado), ou null. */
+  seated(): string | null;
+  /** Assento pedido e ainda sem resposta ("sentando…"), ou null. */
+  sitting(): string | null;
 }
 
 export type CancelReason = 'destination' | 'keyboard' | 'paused' | 'stuck';

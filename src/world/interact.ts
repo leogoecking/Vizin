@@ -1,8 +1,10 @@
 // Pontos de interação (P0.4), lógica pura: quais ações um móvel oferece, qual ação
 // está ao alcance do jogador e para onde ele deve olhar. Os sistemas por trás das
-// ações (sentar, pedir, jogar…) ainda não existem: a UI só anuncia "em breve".
+// ações (pedir, jogar…) ainda não existem: a UI só anuncia "em breve". Sentar existe desde a
+// P1.5a (ocupação autoritativa no multiplayer; local no offline).
 import { directionFromVector, type Direction } from '../core/direction';
-import type { Vec2 } from '../core/iso';
+import { tileCenter, type Vec2 } from '../core/iso';
+import type { SeatPose } from '../core/world';
 import type { RoomScene } from './room';
 import type { InteractionKind, Tile } from './types';
 
@@ -14,6 +16,19 @@ export interface Action {
   access: Tile;
   /** Centro do móvel (para onde o avatar olha). */
   target: Vec2;
+  /** Assento (só `kind: 'sit'`): id da sala, ex. "sofa-lounge#1". */
+  seat?: string;
+}
+
+/** Rótulo de sentar (P1.5a: o sistema existe; a arte final da pose vem na P1.5b). */
+export const SIT_LABEL = 'Sentar';
+export const STAND_LABEL = 'Levantar';
+
+/** Geometria de desenho de um assento da sala, ou undefined se não existir. */
+export function seatPose(scene: RoomScene, id: string): SeatPose | undefined {
+  const s = scene.seats.find((x) => x.id === id);
+  if (!s) return undefined;
+  return { id: s.id, at: tileCenter(s.tile[0], s.tile[1]), access: tileCenter(s.access[0], s.access[1]), dir: s.facing as Direction };
 }
 
 /** Ações de um móvel: interações declaradas + assentos ("Sentar"). */
@@ -23,7 +38,7 @@ export function actionsOf(scene: RoomScene, furnitureId: string): Action[] {
   const target = { x: f.x + Math.max(f.w, 0.01) / 2, y: f.y + Math.max(f.h, 0.01) / 2 };
   const out: Action[] = scene.interactions.filter((i) => i.furniture === f.id).map((i) => ({ furniture: f.id, kind: i.kind, label: i.label, access: i.access, target }));
   for (const s of scene.seats.filter((x) => x.furniture === f.id)) {
-    out.push({ furniture: f.id, kind: 'sit', label: 'Sentar (em breve)', access: s.access, target: { x: s.tile[0] + 0.5, y: s.tile[1] + 0.5 } });
+    out.push({ furniture: f.id, kind: 'sit', label: SIT_LABEL, access: s.access, target: { x: s.tile[0] + 0.5, y: s.tile[1] + 0.5 }, seat: s.id });
   }
   return out;
 }
