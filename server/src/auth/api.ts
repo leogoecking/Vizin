@@ -9,7 +9,6 @@
 // pequeno, chaves conhecidas). O cookie é SameSite=Lax e HttpOnly.
 import { sanitizeLook } from '../../../src/avatar/persistence';
 import { checkNickname } from '../../../src/account/nickname';
-import { MP_ROOM_ID } from '../../../src/net/content';
 import type { Env } from '../env';
 import { json, originAllowed } from '../http';
 import type { Guard, Verdict } from './guard';
@@ -18,7 +17,7 @@ import {
   SESSION_RENEW_MS, SESSION_TTL_MS, type Rand,
 } from './primitives';
 import { AuthStore, TERMS_VERSION, type SessionUser } from './store';
-import { ownershipProof } from './admin';
+import { ownershipProof, roomCall, type RoomResult } from './admin';
 import { TURNSTILE_ACTION, verifyTurnstile, type Fetcher } from './turnstile';
 
 export const BODY_MAX = 2048;
@@ -267,14 +266,8 @@ async function signup(req: Request, env: Env, deps: AuthDeps, store: AuthStore, 
   );
 }
 
-/**
- * Revogação em tempo real: a sala fecha as conexões do usuário. 1 pedido ao DO. Motivo:
- * logout (4003, padrão), suspensão (4007) ou expulsão (4006). Devolve quantas fechou.
- */
-export async function notifyRevoked(env: Env, userId: string, reason: 'logout' | 'suspended' | 'kicked' = 'logout'): Promise<number> {
-  try {
-    const stub = env.ROOM.get(env.ROOM.idFromName(`${MP_ROOM_ID}#1`) as never);
-    const r = await stub.fetch(new Request('https://room/revoke', { method: 'POST', headers: { 'X-Vz-Revoke': userId, 'X-Vz-Revoke-Reason': reason } }));
-    return Number(((await r.json().catch(() => ({}))) as { closed?: number }).closed ?? 0);
-  } catch { return 0; /* a próxima reconexão já é recusada pelo D1 */ }
+/** Revogação em tempo real no logout: a sala fecha as conexões do usuário (4003). 1 pedido ao DO. */
+export async function notifyRevoked(env: Env, userId: string): Promise<RoomResult> {
+  // falha aqui não muda o logout: a sessão já foi revogada no D1 e a reconexão é recusada
+  return roomCall(env, '/revoke', { 'X-Vz-Revoke': userId, 'X-Vz-Revoke-Reason': 'logout' });
 }

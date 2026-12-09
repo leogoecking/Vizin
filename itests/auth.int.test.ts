@@ -161,7 +161,7 @@ describe('identidade com D1 local (wrangler dev)', () => {
     const a = ws(cookie);
     await until(() => a.msgs.some((m) => m.t === 'welcome'), 8000, 'welcome');
     const r = await admin({ action: 'suspend', nickname: 'suspensa_int' });
-    expect(await r.json()).toMatchObject({ ok: true, status: 'suspended', closed: 1 });
+    expect(await r.json()).toMatchObject({ ok: true, status: 'suspended', room: { ok: true, closed: 1 } });
     await until(() => a.close !== null, 5000, 'expulsão');
     expect(a.close!.code).toBe(CLOSE.banned);
     const b = ws(cookie);
@@ -177,7 +177,7 @@ describe('identidade com D1 local (wrangler dev)', () => {
     const a = ws(c1); const b = ws(c2);
     await until(() => [a, b].every((s) => s.msgs.some((m) => m.t === 'welcome')), 8000, 'welcome');
     const r = await admin({ action: 'mp-close' });
-    expect(await r.json()).toMatchObject({ ok: true, mpClosed: true, closed: 2 });
+    expect(await r.json()).toMatchObject({ ok: true, mpClosed: true, room: { ok: true, closed: 2 } });
     await until(() => a.close !== null && b.close !== null, 5000, 'fechamento geral');
     expect([a.close!.code, b.close!.code]).toEqual([CLOSE.budget_closed, CLOSE.budget_closed]);
     expect((await health()).mp).toBe(false);
@@ -200,10 +200,43 @@ describe('identidade com D1 local (wrangler dev)', () => {
     const p = (await (await fetch(`${base()}/api/account/proof`, { headers: { Cookie: cookie, 'CF-Connecting-IP': ip } })).json()) as { code: string };
     const id = d1("SELECT id FROM users WHERE nickname_norm = 'apagar_int'")[0].id as string;
     const r = await admin({ action: 'delete', nickname: 'apagar_int', code: p.code });
-    expect(await r.json()).toMatchObject({ ok: true, deleted: true });
+    expect(await r.json()).toMatchObject({ ok: true, deleted: true, room: { ok: true } });
     expect(d1(`SELECT (SELECT count(*) FROM users WHERE id = '${id}') AS u, (SELECT count(*) FROM sessions WHERE user_id = '${id}') AS s, (SELECT count(*) FROM looks WHERE user_id = '${id}') AS l`)[0])
       .toEqual({ u: 0, s: 0, l: 0 });
     expect((await me(cookie)).status).toBe(401);
+  });
+
+  // Corrida (comprovada antes da correção: a sala aceitava): o Worker lê o D1 ANTES da moderação e
+  // o upgrade chega à sala DEPOIS. Reproduzido no runtime real deixando o D1 "atrasado" por SQL —
+  // o Worker admite, e só o portão da sala pode recusar.
+  it('A0 corrida: admissão com leitura do D1 anterior à suspensão é recusada pela própria sala', async () => {
+    ip = newNet();
+    const cookie = cookieOf(await post(signupBody('Corrida_Sus')));
+    expect((await admin({ action: 'suspend', nickname: 'corrida_sus' })).status).toBe(200);
+    d1("UPDATE users SET status = 'active' WHERE nickname_norm = 'corrida_sus'"); // leitura antiga do Worker
+    const a = ws(cookie);
+    await until(() => a.close !== null, 5000, 'recusa na sala');
+    expect(a.open).toBe(false);
+    expect(a.msgs.some((m) => m.t === 'welcome')).toBe(false);
+    // reativar pela rota libera a sala e o D1: entra
+    expect((await admin({ action: 'unsuspend', nickname: 'corrida_sus' })).status).toBe(200);
+    const b = ws(cookie);
+    await until(() => b.msgs.some((m) => m.t === 'welcome'), 8000, 'welcome após reativar');
+    b.sock.close();
+  });
+
+  it('A0 corrida: admissão com leitura anterior ao fechamento emergencial é recusada pela própria sala', async () => {
+    ip = newNet();
+    const cookie = cookieOf(await post(signupBody('Corrida_Mp')));
+    expect((await admin({ action: 'mp-close' })).status).toBe(200);
+    d1("DELETE FROM flags WHERE key = 'mp_closed'"); // leitura antiga do Worker
+    const a = ws(cookie);
+    await until(() => a.close !== null, 5000, 'recusa na sala');
+    expect(a.open).toBe(false);
+    expect((await admin({ action: 'mp-open' })).status).toBe(200);
+    const b = ws(cookie);
+    await until(() => b.msgs.some((m) => m.t === 'welcome'), 8000, 'welcome após reabrir');
+    b.sock.close();
   });
 
   it('A0: sem o segredo certo, /api/admin recusa e nada muda', async () => {

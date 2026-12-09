@@ -80,10 +80,20 @@ vz '{"action":"status","nickname":"fulano"}'
 | Pedido de exclusão | `{"action":"delete","nickname":"…","code":"XXXX-XXXX-XXXX"}` | Só com o código certo: tira da sala e apaga a conta. Sessões, identidades e aparência saem em cascata. O contexto de chat na sala segue a retenção de 72 h |
 | Conferir um código sem agir | `{"action":"proof-check","nickname":"…","code":"…"}` | `valid: true` ou 403 |
 
+**Resultado de cada ação que envolve a sala** (`suspend`, `unsuspend`, `kick`, `mp-close`, `mp-open`, `delete`):
+- `200` com `ok: true` e `room: { ok: true, closed: N }`: a sala confirmou, e `N` é o número real de conexões fechadas;
+- `502` com `ok: false, partial: true` e `room: { ok: false, error: "room_unreachable" | "room_error" }`: a sala não confirmou. O que já foi aplicado vem na resposta (por exemplo, `status: "suspended"`, `mpClosed: true`, `deleted: false`). **Repita a mesma ação**: é seguro (as operações são idempotentes). Falha nunca aparece como "0 conexões fechadas".
+
+**Ordem e concorrência:**
+- Para fechar (`suspend`, `delete`, `mp-close`), primeiro o D1, de modo que o Worker deixa de admitir. Depois a sala, que grava o bloqueio no próprio SQLite e fecha as conexões. Se a sala falhar, o bloqueio do D1 continua valendo.
+- Para reabrir (`unsuspend`, `mp-open`), primeiro a sala e depois o D1. Uma falha no meio deixa tudo fechado.
+- **Exclusão:** suspende no D1, bloqueia e fecha na sala e só então apaga. Se a sala falhar, a conta fica suspensa e não é apagada.
+- **Corrida:** uma admissão que leu o D1 antes da moderação e chega à sala depois é recusada pelo portão da sala (`server/src/room/gate.ts`), conferido em cada upgrade. Antes da correção, a sala aceitava esse upgrade; isso foi comprovado no runtime local.
+
 **Titularidade:** a conta de visitante não tem e-mail nem senha; a prova de posse é o navegador com a sessão. A pessoa abre `/api/account/proof` nesse navegador e recebe o código (HMAC do id e do dia com `AUTH_SECRET`, 48 bits, válido até o fim do dia seguinte em UTC). Ela manda o nickname e o código pelo canal de contato, e o proprietário só exporta ou apaga com o código conferido pela rota. O código não pode ser testado por terceiros (só `/api/admin` o confere). Sem código, o pedido não é atendido: a conta sem o navegador fica inutilizável e é apagada no fim da alpha. Nunca pedir documento, senha ou outros dados.
 
 **Alternativas e redundância:**
-- `MP_ENABLED: "0"` + deploy continua valendo. Depois do deploy, as conexões caem (o runtime reinicia), as reconexões recebem 503 e a sonda do cliente lê `mp: false` no health: estado "multiplayer fechado" com saída offline, e não mais "acesso negado" (corrigido na revisão, §9);
+- `MP_ENABLED: "0"` + deploy continua valendo **só para novas admissões**: o Worker recusa o upgrade e o health anuncia `mp: false`, e a sonda do cliente mostra "multiplayer fechado" com saída offline (não mais "acesso negado"). **O deploy não é garantia de desconexão:** conexões abertas podem sobreviver a ele. Para tirar quem já está conectado, use `mp-close`, que fecha as conexões e confirma quantas fechou;
 - se o Worker estiver sem `ADMIN_SECRET`, os comandos SQL de sempre continuam disponíveis (`npx wrangler d1 execute DB --env staging --remote --command "…"`), mas a suspensão por SQL **não** derruba a conexão aberta (D24).
 
 Acompanhamento diário: painel da Cloudflare (Workers, Durable Objects, D1) contra o [orçamento](infrastructure-budget.md); com mais de 70% de qualquer franquia, pausar cadastros; com mais de 90%, fechar o multiplayer.
@@ -101,9 +111,9 @@ Acompanhamento diário: painel da Cloudflare (Workers, Durable Objects, D1) cont
 | Verificação | Resultado | Onde |
 |---|---|---|
 | `npm run typecheck` | ok | LOCAL |
-| `npm test`: inclui `tests/alpha.test.ts` (escolha de rede, saídas offline, textos contra as constantes de retenção, campos a preencher, esquema) e `tests/moderation.test.ts` (autorização de `/api/admin`, limite de tentativas, suspensão/expulsão pela revogação, interruptor, titularidade, sonda do cliente) | 677/677 | LOCAL · CI |
+| `npm test`: inclui `tests/alpha.test.ts` (escolha de rede, saídas offline, textos contra as constantes de retenção, campos a preencher, esquema) e `tests/moderation.test.ts` (autorização de `/api/admin`, limite de tentativas, suspensão/expulsão pela revogação, interruptor, titularidade, sonda do cliente, falhas da sala e corridas) | 691/691 | LOCAL · CI |
 | `npm run build` | ok; `dist/alpha/` com os três textos e o CSS | LOCAL · CI |
-| `npm run test:integration`, com o RoomDO e o D1 locais reais: suspensão fecha a conexão aberta com 4007 e recusa a reconexão; `mp-close` fecha 2 conexões abertas com 4005, `mp: false` no health, recusa e reabertura; exclusão só com o código, com cascata no D1; segredo errado sem efeito | 26/26 | LOCAL · CI |
+| `npm run test:integration`, com o RoomDO e o D1 locais reais: suspensão fecha a conexão aberta com 4007 e recusa a reconexão; `mp-close` fecha 2 conexões abertas com 4005, `mp: false` no health, recusa e reabertura; exclusão só com o código, com cascata no D1; segredo errado sem efeito; corrida com leitura atrasada do D1 recusada pela sala (suspensão e `mp-close`) | 28/28 | LOCAL · CI |
 | `npm run net:e2e-alpha` (2 Chromium headless, `ROOM_CAPACITY=1`): URL principal sem parâmetros abre a entrada e entra online; textos servidos com 200 e a versão atual; "Explorar offline"; aviso offline volta à entrada; sala cheia → "jogar offline" → `?net=off` sem derrubar quem está na sala; `?net=off` direto | 1/1, regenerado depois da revisão ([evidência](evidence/a0/e2e-alpha.json), capturas na mesma pasta). Rodado com `mise exec node@26.13.1`, a versão do Node que tem o `agent-browser` | LOCAL |
 | Staging | não alterado | — |
 
@@ -129,4 +139,14 @@ Acompanhamento diário: painel da Cloudflare (Workers, Durable Objects, D1) cont
 | README | Dizia staging em token/convite, sem D1, e aparência só no navegador | Situação real (conferida em 2026-12-08) e o estado da A0 | `tests/community-docs.test.ts` |
 
 Limites mantidos: 25 por sala, tetos de cadastro, Turnstile, limites do Guard. Sem dependência, painel, OAuth ou serviço pago.
+
+## 10. Revisão do PR #20 (2ª rodada)
+
+| Ponto | Achado | Correção | Prova |
+|---|---|---|---|
+| Falha da sala × "0 fechadas" | `notifyRevoked`/`closeRoom` devolviam `0` em exceção, status de erro ou resposta inválida | `roomCall` devolve `{ ok: true, closed }` ou `{ ok: false, error }`; a ação responde 502 `partial`, com o que já foi aplicado | unitário: sala inalcançável, erro 500 e resposta inválida, para `suspend` e `kick` |
+| Bloqueio com falha no fechamento | — (o D1 já era gravado antes) | Mantido e testado; `mp-open`/`unsuspend` agora liberam a sala antes do D1, e uma falha não reabre nada | unitário: `mp-close` com a sala fora (502, `mp: false`, admissão 503, repetir fecha); `mp-open` e `unsuspend` com a sala fora |
+| Corrida admissão × moderação | **Comprovada** no runtime local: com a leitura do D1 anterior à suspensão ou ao `mp-close`, a sala aceitava o upgrade | Portão na sala (SQLite do RoomDO): `/revoke` de suspensão bloqueia o usuário e `/close-all` bloqueia a sala antes de fechar; o upgrade confere o portão; `/allow` e `/open` liberam | integração (RoomDO real): leitura atrasada após suspensão e após `mp-close` é recusada; unitário: upgrade segurado durante suspensão, `mp-close` e exclusão é recusado |
+| Exclusão | Fechava as conexões e apagava, sem impedir novas admissões antes | Suspende no D1, bloqueia e fecha na sala e só então apaga; se a sala falhar, não apaga | unitário: ordem conferida (suspensa quando a sala é chamada), falha → 502 sem apagar, repetir apaga |
+| Deploy | O roteiro dizia que, depois do deploy, as conexões caem | Deploy descrito só como bloqueio de novas admissões; para conexões abertas, `mp-close` | — |
 

@@ -13,6 +13,11 @@
 // `mp_closed` (D1) fecha o multiplayer sem deploy: a sala fecha todas as conexões com 4005 e o
 // Worker recusa novas, e /api/health passa a anunciar `mp: false`.
 //
+// Concorrência: a sala também guarda o bloqueio (room/gate.ts) e o confere em cada upgrade, porque
+// o Worker pode ter lido o D1 antes da moderação. Ordem: para fechar, D1 e depois a sala; para
+// reabrir, a sala e depois o D1. Falha da sala é informada (502, `partial`), nunca como "0 fechadas",
+// e o sistema fica no lado fechado; repetir a ação é seguro.
+//
 // Titularidade: sem e-mail nem senha, a única prova de que alguém é dono de uma conta é a sessão
 // do navegador. GET /api/account/proof (com a sessão) devolve um código de titularidade (HMAC do
 // usuário e do dia, válido no dia e no seguinte); exclusão e exportação de dados só acontecem com
@@ -21,7 +26,7 @@ import { normalizeNick } from '../../../src/account/nickname';
 import { MP_ROOM_ID } from '../../../src/net/content';
 import type { Env } from '../env';
 import { json } from '../http';
-import { notifyRevoked, type AuthDeps } from './api';
+import type { AuthDeps } from './api';
 import { hmacHex, netKey, sha256Hex } from './primitives';
 import { AuthStore } from './store';
 
@@ -69,13 +74,34 @@ export async function checkProof(secret: string, userId: string, code: unknown, 
 
 // ---- rota ----
 
-/** Fecha todas as conexões da sala com 4005 (interruptor de emergência). 1 pedido ao DO. */
-async function closeRoom(env: Env): Promise<number> {
+/**
+ * Resultado explícito da chamada à sala: falha de comunicação (exceção, status não-2xx ou resposta
+ * sem `closed` numérico) NÃO vira "0 conexões fechadas".
+ */
+export type RoomResult = { ok: true; closed: number } | { ok: false; error: 'room_unreachable' | 'room_error' };
+
+/** Rota interna do RoomDO (só alcançável pelo binding). */
+export async function roomCall(env: Env, path: '/revoke' | '/allow' | '/close-all' | '/open', headers: Record<string, string> = {}): Promise<RoomResult> {
+  let r: Response;
   try {
     const stub = env.ROOM.get(env.ROOM.idFromName(`${MP_ROOM_ID}#1`) as never);
-    const r = await stub.fetch(new Request('https://room/close-all', { method: 'POST' }));
-    return ((await r.json()) as { closed?: number }).closed ?? 0;
-  } catch { return 0; }
+    r = await stub.fetch(new Request(`https://room${path}`, { method: 'POST', headers }));
+  } catch { return { ok: false, error: 'room_unreachable' }; }
+  if (!r.ok) return { ok: false, error: 'room_error' };
+  const body = (await r.json().catch(() => null)) as { closed?: unknown } | null;
+  return typeof body?.closed === 'number' && Number.isInteger(body.closed) && body.closed >= 0
+    ? { ok: true, closed: body.closed } : { ok: false, error: 'room_error' };
+}
+
+/**
+ * Resposta de uma ação que mexe no D1 e na sala. Sala ok → 200 `ok: true`. Sala falhou → 502
+ * `ok: false, partial: true`: o que já foi aplicado vem em `applied`, e a mensagem diz que
+ * repetir é seguro (as operações são idempotentes e a ordem deixa o sistema no lado fechado).
+ */
+function outcome(action: string, room: RoomResult, applied: Record<string, unknown>, userId?: string): Response {
+  audit(action, room.ok, userId);
+  if (room.ok) return json({ ok: true, ...applied, room });
+  return json({ ok: false, partial: true, ...applied, room, retry: 'A sala não confirmou. Repita a mesma ação: é seguro.' }, 502);
 }
 
 function audit(action: string, ok: boolean, userId?: string): void {
@@ -121,15 +147,16 @@ export async function adminApi(req: Request, env: Env, deps: AuthDeps): Promise<
     return json({ ok: true, signupPaused: action === 'signup-pause' });
   }
   if (action === 'mp-close') {
-    await store.setFlag('mp_closed', true, now); // primeiro o D1: ninguém reentra entre o fechamento e a flag
-    const closed = await closeRoom(env);
-    audit(action, true);
-    return json({ ok: true, mpClosed: true, closed });
+    // fechar: primeiro o D1 (o Worker deixa de admitir), depois a sala (bloqueia e fecha). Se a sala
+    // falhar, o bloqueio do D1 fica e a ação pode ser repetida.
+    await store.setFlag('mp_closed', true, now);
+    return outcome(action, await roomCall(env, '/close-all'), { mpClosed: true });
   }
   if (action === 'mp-open') {
-    await store.setFlag('mp_closed', false, now);
-    audit(action, true);
-    return json({ ok: true, mpClosed: false });
+    // reabrir: primeiro a sala, depois o D1. Se a sala falhar, nada muda (continua fechado).
+    const room = await roomCall(env, '/open');
+    if (room.ok) await store.setFlag('mp_closed', false, now);
+    return outcome(action, room, { mpClosed: !room.ok });
   }
 
   // ações sobre uma conta
@@ -142,20 +169,18 @@ export async function adminApi(req: Request, env: Env, deps: AuthDeps): Promise<
       audit(action, true, user.id);
       return json({ ok: true, user: { id: user.id, status: user.status, createdAt: user.createdAt, sessions: user.sessions } });
     case 'suspend': {
+      // D1 primeiro (sessões deixam de valer no Worker), depois a sala bloqueia e fecha
       await store.setStatus(user.id, 'suspended');
-      const closed = await notifyRevoked(env, user.id, 'suspended');
-      audit(action, true, user.id);
-      return json({ ok: true, status: 'suspended', closed });
+      return outcome(action, await roomCall(env, '/revoke', { 'X-Vz-Revoke': user.id, 'X-Vz-Revoke-Reason': 'suspended' }), { status: 'suspended' }, user.id);
     }
-    case 'unsuspend':
-      await store.setStatus(user.id, 'active');
-      audit(action, true, user.id);
-      return json({ ok: true, status: 'active' });
-    case 'kick': {
-      const closed = await notifyRevoked(env, user.id, 'kicked');
-      audit(action, true, user.id);
-      return json({ ok: true, closed });
+    case 'unsuspend': {
+      // sala primeiro, depois o D1: falha no meio deixa a conta ainda bloqueada (lado seguro)
+      const room = await roomCall(env, '/allow', { 'X-Vz-Revoke': user.id });
+      if (room.ok) await store.setStatus(user.id, 'active');
+      return outcome(action, room, { status: room.ok ? 'active' : user.status }, user.id);
     }
+    case 'kick':
+      return outcome(action, await roomCall(env, '/revoke', { 'X-Vz-Revoke': user.id, 'X-Vz-Revoke-Reason': 'kicked' }), {}, user.id);
     case 'proof-check':
     case 'export':
     case 'delete': {
@@ -170,10 +195,14 @@ export async function adminApi(req: Request, env: Env, deps: AuthDeps): Promise<
           look: user.look ? safeParse(user.look) : null, lookUpdatedAt: user.lookUpdatedAt, sessions: user.sessions,
         } });
       }
-      const closed = await notifyRevoked(env, user.id, 'suspended');
+      // exclusão: 1) suspende no D1 (o Worker deixa de admitir); 2) a sala bloqueia e fecha as
+      // conexões; 3) só então apaga. Se a sala falhar, a conta fica suspensa e não é apagada.
+      await store.setStatus(user.id, 'suspended');
+      const room = await roomCall(env, '/revoke', { 'X-Vz-Revoke': user.id, 'X-Vz-Revoke-Reason': 'suspended' });
+      if (!room.ok) return outcome(action, room, { deleted: false, status: 'suspended' }, user.id);
       const deleted = await store.deleteUser(user.id);
       audit(action, deleted, user.id);
-      return json({ ok: deleted, deleted, closed });
+      return json({ ok: deleted, deleted, room }, deleted ? 200 : 500);
     }
   }
 }
