@@ -111,10 +111,19 @@ describe('textos mínimos da alpha', () => {
     expect(priv).toContain('Sem o código não conseguimos confirmar que a conta é sua');
     expect(readFileSync('public/alpha/termos.html', 'utf8')).toContain('código de titularidade');
   });
-  it('controlador e contato continuam como campos a preencher pelo mantenedor', () => {
-    const all = pages.map((p) => readFileSync(p, 'utf8')).join('\n');
-    expect(all).toContain('[CONTROLADOR A DEFINIR]');
-    expect(all).toContain('[CANAL DE CONTATO A DEFINIR]');
+  it('controlador e contato preenchidos: sem campos pendentes; contato como mailto, o mesmo nos três textos', () => {
+    const texts = Object.fromEntries(pages.map((p) => [p, readFileSync(p, 'utf8')]));
+    const all = Object.values(texts).join('\n');
+    expect(all).not.toMatch(/A DEFINIR|\[[A-ZÇÃÕ ]{6,}\]/);
+    for (const p of ['public/alpha/termos.html', 'public/alpha/privacidade.html']) expect(texts[p], p).toContain('Leandro Goecking');
+    const links = [...all.matchAll(/<a href="mailto:([^"?]+)">([^<]+)<\/a>/g)];
+    for (const p of pages) expect(texts[p], p).toMatch(/href="mailto:/); // os três oferecem o contato
+    expect(links.length).toBeGreaterThanOrEqual(4);
+    const addrs = new Set(links.map((m) => m[1]));
+    expect(addrs.size).toBe(1); // um único canal
+    const [addr] = addrs;
+    expect(addr).toMatch(/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/);
+    for (const m of links) expect(m[2]).toBe(m[1]); // o texto visível é o próprio endereço
   });
   it('a versão dos termos mudou junto com os textos (novas entradas exigem o novo aceite)', () => {
     expect(TERMS_VERSION).toBe('2026-12-alpha1');
