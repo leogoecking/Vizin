@@ -238,7 +238,7 @@ Princípios aplicados:
 | Token de API do Cloudflare para deploy | *Secret* do GitHub no *environment* `production`/`staging`, com escopo mínimo (Workers Scripts, D1 do projeto) | GitHub Actions |
 | Token de leitura do Analytics (opcional) | `wrangler secret` | Cron |
 
-- **Ambiente `test` (CR.1.5):** secrets próprios (`AUTH_SECRET`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, exigidos por `secrets.required`), nunca reaproveitados da alpha. O acesso é restrito por uma aplicação do Cloudflare Access por *hostname* e por uma barreira no Worker que valida o JWT do Access em todo pedido e falha fechada ([registro](cr.1.5-ambiente-test.md#9-segurança)).
+- **Ambiente `test` (CR.1.5):** secrets próprios (`AUTH_SECRET` e `STAGING_ADMISSION_SECRET`, exigidos por `secrets.required`), nunca os valores da alpha. O acesso é restrito pelo convite HMAC da P1.0, num cookie HttpOnly e conferido em todo pedido, com falha fechada, antes da sessão do jogo ([registro](cr.1.5-ambiente-test.md#8-segurança)).
 - **Nada de segredos no repositório.** `.dev.vars` fica no `.gitignore`, e um teste no CI busca padrões de chave. Recomenda-se ativar o *secret scanning* do GitHub (**👤**).
 - **Rotação:** a cada 6 meses e imediatamente após suspeita ou após alguém com acesso deixar o projeto.
 - **CI:** *actions* fixadas por SHA (já é o padrão), `permissions` mínimas e `persist-credentials: false`. O deploy só roda da `main`, com aprovação manual no *environment*.

@@ -54,13 +54,13 @@ describe('CR.1.5: configuração versionada do ambiente test', () => {
     expect(t.compatibility_date).toBe(a.compatibility_date);
   });
 
-  it('mesmas funcionalidades da alpha em modo sessão; cadastro fechado; Access obrigatório; sem sondas', () => {
+  it('mesmas funcionalidades da alpha em modo sessão; cadastro fechado; convite obrigatório; sem sondas', () => {
     const v = TEST().env.test.vars;
-    expect(v).toEqual({ ALLOWED_ORIGINS: '', MP_ENABLED: '1', DEV_PROBES: '0', ROOM_CAPACITY: '25', AUTH_MODE: 'session', SIGNUP_ENABLED: '0', ACCESS_REQUIRED: '1' });
-    expect(TEST().env.test.secrets).toEqual({ required: ['AUTH_SECRET', 'ACCESS_TEAM_DOMAIN', 'ACCESS_AUD'] });
+    expect(v).toEqual({ ALLOWED_ORIGINS: '', MP_ENABLED: '1', DEV_PROBES: '0', ROOM_CAPACITY: '25', AUTH_MODE: 'session', SIGNUP_ENABLED: '0', TEST_ACCESS: '1' });
+    expect(TEST().env.test.secrets).toEqual({ required: ['AUTH_SECRET', 'STAGING_ADMISSION_SECRET'] });
   });
 
-  it('só o hostname workers.dev (sob o Access), sem prévias nem rotas; todo pedido passa pela barreira', () => {
+  it('só o hostname workers.dev, sem prévias nem rotas; todo pedido passa pela barreira', () => {
     const t = TEST();
     for (const s of [t, t.env.test]) { expect(s.workers_dev).toBe(true); expect(s.preview_urls).toBe(false); expect(s.routes).toBeUndefined(); expect(s.route).toBeUndefined(); }
     expect(t.assets.run_worker_first).toBe(true);
@@ -74,7 +74,7 @@ describe('CR.1.5: configuração versionada do ambiente test', () => {
 
   it('nenhum segredo nem dado de conta no arquivo (só o id-marcador do D1)', () => {
     const text = read('wrangler.test.jsonc');
-    expect(text).not.toMatch(/cloudflareaccess\.com"|account_id|[0-9a-f]{64}/i);
+    expect(text).not.toMatch(/account_id|[0-9a-f]{64}/i);
     const ids = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) ?? [];
     expect(ids.every((id) => id.startsWith(PLACEHOLDER))).toBe(true);
     expect(read('.gitignore')).toMatch(/^\.dev\.vars\*$/m); // .dev.vars.test fica fora do git
@@ -116,14 +116,14 @@ describe('CR.1.5: trava de deploy (mutações)', () => {
     has(deploy(extra), /só o ambiente "test"/);
   });
 
-  it('Access desligado, modo token, sondas, origens extras ou segredo em vars: recusa', () => {
-    has(deploy(both(ready(), (s) => { s.vars.ACCESS_REQUIRED = '0'; })), /ACCESS_REQUIRED/);
+  it('convite desligado, modo token, sondas, origens extras ou segredo em vars: recusa', () => {
+    has(deploy(both(ready(), (s) => { s.vars.TEST_ACCESS = '0'; })), /TEST_ACCESS/);
     has(deploy(both(ready(), (s) => { s.vars.AUTH_MODE = 'token'; })), /AUTH_MODE/);
     has(deploy(both(ready(), (s) => { s.vars.DEV_PROBES = '1'; })), /DEV_PROBES/);
     has(deploy(both(ready(), (s) => { s.vars.ALLOWED_ORIGINS = 'https://colai.vizin.workers.dev'; })), /ALLOWED_ORIGINS/);
     has(deploy(both(ready(), (s) => { s.vars.AUTH_SECRET = 'x'; })), /AUTH_SECRET não pode estar em vars/);
-    has(deploy(both(ready(), (s) => { s.vars.ACCESS_AUD = 'x'; })), /ACCESS_AUD não pode estar em vars/);
-    has(deploy(both(ready(), (s) => { s.secrets.required = ['AUTH_SECRET']; })), /secrets.required deve incluir ACCESS_TEAM_DOMAIN/);
+    has(deploy(both(ready(), (s) => { s.vars.STAGING_ADMISSION_SECRET = 'x'; })), /STAGING_ADMISSION_SECRET não pode estar em vars/);
+    has(deploy(both(ready(), (s) => { s.secrets.required = ['AUTH_SECRET']; })), /secrets.required deve incluir STAGING_ADMISSION_SECRET/);
     has(deploy(both(ready(), (s) => { s.vars.ROOM_CAPACITY = '500'; })), /ROOM_CAPACITY/);
     const open = ready(); open.assets.run_worker_first = ['/api/*'];
     has(deploy(open), /run_worker_first/);
@@ -137,7 +137,7 @@ describe('CR.1.5: trava de deploy (mutações)', () => {
   });
 
   it('nível de cima divergente do env.test (deploy sem --env abriria outra coisa): recusa', () => {
-    const t = ready(); t.vars = { ...t.vars, ACCESS_REQUIRED: '0' };
+    const t = ready(); t.vars = { ...t.vars, TEST_ACCESS: '0' };
     has(deploy(t), /divergem em "vars"/);
   });
 

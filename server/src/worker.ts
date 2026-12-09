@@ -3,7 +3,7 @@
 // limite diário gratuito de 100 mil).
 //
 // Ambiente `test` (CR.1.5, wrangler.test.jsonc): todo pedido passa pelo código (run_worker_first)
-// e a barreira do Cloudflare Access (server/src/access.ts) vem antes de qualquer rota.
+// e o convite (server/src/test-gate.ts) vem antes de qualquer rota.
 //
 // Admissão no WebSocket (P1.2a, ADR-0010):
 // - AUTH_MODE=session: só a sessão do cookie __Host-vz_session (validada no D1) admite. O token
@@ -19,7 +19,7 @@ import { Guard } from './auth/guard';
 import { netKey } from './auth/primitives';
 import type { Env } from './env';
 import { json, originAllowed } from './http';
-import { accessGate } from './access';
+import { testGate } from './test-gate';
 
 function authFailure(e: unknown): Response {
   console.log(JSON.stringify({ event: 'auth_error', kind: e instanceof Error ? e.name : typeof e })); // sem mensagem: pode conter dados
@@ -51,8 +51,8 @@ export function createHandler(deps: AuthDeps = defaultDeps(new Guard())) {
     async fetch(req: Request, env: Env): Promise<Response> {
       const url = new URL(req.url);
 
-      // CR.1.5: ambiente `test` — antes de tudo (assets, health, API e WebSocket), falha fechada
-      const denied = await accessGate(req, env);
+      // CR.1.5: ambiente `test` — convite antes de tudo (página, API e WebSocket)
+      const denied = await testGate(req, env);
       if (denied) return denied;
 
       if (url.pathname === '/api/health') {
@@ -95,8 +95,7 @@ export function createHandler(deps: AuthDeps = defaultDeps(new Guard())) {
         const headers = new Headers();
         for (const [k, v] of req.headers) {
           const l = k.toLowerCase();
-          // CR.1.5: o JWT do Access (traz o e-mail de quem homologa) também não segue para a sala
-          if (!l.startsWith('x-vz-') && l !== 'sec-websocket-protocol' && l !== 'cookie' && l !== 'cf-access-jwt-assertion') headers.set(k, v);
+          if (!l.startsWith('x-vz-') && l !== 'sec-websocket-protocol' && l !== 'cookie') headers.set(k, v);
         }
         headers.set('X-Vz-Identity', JSON.stringify(who));
         const stub = env.ROOM.get(env.ROOM.idFromName(`${MP_ROOM_ID}#1`) as never);

@@ -1,7 +1,7 @@
 // CR.1.5 — trava do ambiente `test`: confere o isolamento ANTES de qualquer comando remoto
 // (`npm run deploy:test`, `npm run db:migrate:test`). Recusa (código 1) se:
 // - o comando não foi confirmado (VZ_CONFIRM=vizin-test) ou CLOUDFLARE_ENV aponta outro ambiente;
-// - wrangler.test.jsonc não é o ambiente isolado esperado (nome, D1, DO, Access, cadastro, URLs);
+// - wrangler.test.jsonc não é o ambiente isolado esperado (nome, D1, DO, convite, cadastro, URLs);
 // - qualquer recurso coincide com o da alpha (wrangler.jsonc local, inclusive a configuração privada).
 // Só lê os dois arquivos de configuração; nunca .dev.vars, secrets ou credenciais, e nunca imprime
 // ids de recursos. Roda com `node` (tipos removidos nativamente), sem dependências.
@@ -15,9 +15,9 @@ export const TEST_DB = 'vizin-test';
 export const PLACEHOLDER = '00000000-0000-4000-8000-';
 /** Worker da alpha pública: nunca alvo deste ambiente. */
 export const ALPHA = 'colai';
-export const REQUIRED_SECRETS = ['AUTH_SECRET', 'ACCESS_TEAM_DOMAIN', 'ACCESS_AUD'];
+export const REQUIRED_SECRETS = ['AUTH_SECRET', 'STAGING_ADMISSION_SECRET'];
 /** Nunca em `vars` (ficariam no repositório e no painel em claro). */
-const SECRET_NAMES = ['AUTH_SECRET', 'ACCESS_TEAM_DOMAIN', 'ACCESS_AUD', 'ADMIN_SECRET', 'TURNSTILE_SECRET', 'STAGING_ADMISSION_SECRET', 'CHAT_FILTER_TERMS'];
+const SECRET_NAMES = ['AUTH_SECRET', 'ADMIN_SECRET', 'TURNSTILE_SECRET', 'STAGING_ADMISSION_SECRET', 'CHAT_FILTER_TERMS'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** JSON com comentários (// e /* *\/) e vírgulas finais, como o Wrangler aceita. */
@@ -81,9 +81,9 @@ function checkScope(where: string, s: Obj | undefined, input: GuardInput, alpha:
   if (!s || typeof s !== 'object') { bad('ausente'); return e; }
   if (s.name !== TEST_NAME) bad(`o Worker deve se chamar "${TEST_NAME}"`);
   if (typeof s.name === 'string' && (s.name === ALPHA || alpha.names.has(s.name))) bad('o nome do Worker coincide com um Worker da alpha');
-  if (s.workers_dev !== true) bad('workers_dev deve ser true (a aplicação do Access protege o hostname *.workers.dev)');
-  if (s.preview_urls !== false) bad('preview_urls deve ser false (prévias têm outro hostname, fora do Access)');
-  for (const k of ['route', 'routes']) if (s[k] !== undefined) bad(`"${k}" não é permitido (só o hostname workers.dev, protegido pelo Access)`);
+  if (s.workers_dev !== true) bad('workers_dev deve ser true (o ambiente vive só em vizin-test.<subdomínio>.workers.dev)');
+  if (s.preview_urls !== false) bad('preview_urls deve ser false');
+  for (const k of ['route', 'routes']) if (s[k] !== undefined) bad(`"${k}" não é permitido (só o hostname workers.dev)`);
   // Durable Object: o namespace é do Worker; basta o binding e a migration próprios
   const dos = (s.durable_objects?.bindings ?? []) as Obj[];
   if (dos.length !== 1 || dos[0]?.name !== 'ROOM' || dos[0]?.class_name !== 'RoomDO' || dos[0]?.script_name !== undefined) bad('durable_objects deve ter só ROOM → RoomDO deste Worker (sem script_name)');
@@ -104,7 +104,7 @@ function checkScope(where: string, s: Obj | undefined, input: GuardInput, alpha:
   if (id && alpha.dbs.has(`id:${id}`)) bad('o database_id coincide com um banco da alpha');
   // variáveis
   const v = (s.vars ?? {}) as Obj;
-  const want: Record<string, string> = { AUTH_MODE: 'session', ACCESS_REQUIRED: '1', DEV_PROBES: '0', ALLOWED_ORIGINS: '', MP_ENABLED: '1' };
+  const want: Record<string, string> = { AUTH_MODE: 'session', TEST_ACCESS: '1', DEV_PROBES: '0', ALLOWED_ORIGINS: '', MP_ENABLED: '1' };
   for (const [k, val] of Object.entries(want)) if (v[k] !== val) bad(`vars.${k} deve ser "${val}"`);
   const signupOk = v.SIGNUP_ENABLED === '0' || (v.SIGNUP_ENABLED === '1' && input.env?.VZ_TEST_SIGNUP === 'autorizado');
   if (!signupOk) bad('vars.SIGNUP_ENABLED deve ser "0" (abrir exige VZ_TEST_SIGNUP=autorizado, decisão do proprietário)');
@@ -113,7 +113,6 @@ function checkScope(where: string, s: Obj | undefined, input: GuardInput, alpha:
   if (!Number.isInteger(cap) || cap < 1 || cap > 30) bad('vars.ROOM_CAPACITY deve ficar entre 1 e 30');
   const req = (s.secrets?.required ?? []) as string[];
   for (const k of REQUIRED_SECRETS) if (!req.includes(k)) bad(`secrets.required deve incluir ${k}`);
-  // conta: o ambiente pode morar noutra conta (recomendado), mas nunca com o mesmo nome da alpha
   return e;
 }
 
@@ -138,7 +137,7 @@ export function checkTestEnv(input: GuardInput): string[] {
   errs.push(...checkScope('env.test', cfg.env?.test, input, alpha));
   errs.push(...checkScope('nível de cima', cfg, input, alpha));
   for (const k of SCOPE_KEYS) if (!same(cfg[k], cfg.env?.test?.[k])) errs.push(`o nível de cima e env.test divergem em "${k}"`);
-  if (cfg.assets?.run_worker_first !== true) errs.push('assets.run_worker_first deve ser true (a barreira do Access vale para a página)');
+  if (cfg.assets?.run_worker_first !== true) errs.push('assets.run_worker_first deve ser true (o convite vale para a página)');
   if (cfg.main !== 'server/src/index.ts') errs.push('main deve ser server/src/index.ts (a mesma entrada da alpha)');
   // a alpha nunca pode ter um ambiente `test` (um `--env test` sem -c iria para lá)
   if ((input.alpha as Obj)?.env?.test !== undefined) errs.push('wrangler.jsonc (alpha) não pode ter env.test');
