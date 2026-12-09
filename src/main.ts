@@ -17,6 +17,7 @@ import { loadAvatarAssets } from './render/avatar-assets';
 import { AvatarEditor } from './editor/editor';
 import { AvatarPreview } from './editor/preview';
 import { buildRoom, type RoomScene } from './world/room';
+import { seatPose } from './world/interact';
 import { furnitureCatalog, loadWorldAssets, rooms } from './render/world-assets';
 import { RoomUI } from './ui/room-ui';
 import { Multiplayer, showOfflineNotice, takeToken, wsUrl } from './net/mp';
@@ -183,12 +184,23 @@ if (!NET && NET_CHOICE.reason) showOfflineNotice(NET_CHOICE.reason);
 async function authMode(): Promise<'session' | 'token'> {
   try { const h = await (await fetch('/api/health', { cache: 'no-store' })).json(); return h?.auth === 'session' ? 'session' : 'token'; } catch { return 'token'; }
 }
-const mp = netUrl && (netToken || account) ? new Multiplayer(world, player.id, netUrl, netToken, player.look) : null;
+const mp = netUrl && (netToken || account) ? new Multiplayer(world, player.id, netUrl, netToken, player.look, (id) => (scene ? seatPose(scene, id) : undefined)) : null;
 if (NET && !mp) console.warn('[vizin] multiplayer: modo de rede desconhecido, sem sessão ou sem token (#token=...)');
-// N4 (encaminhamento): no multiplayer, as ações da sala passam pelo cliente de rede
+// N4: no multiplayer, as ações da sala passam pelo cliente de rede (P1.5a: sentar é pedido ao servidor)
 const roomUI: RoomUI | null = scene
-  ? new RoomUI(scene, world, renderer, player.id, mp ? (t) => mp.moveTo(t) : undefined, mp ? { request: (a) => mp.requestInteraction(a, (x) => roomUI!.apply(x)) } : undefined)
+  ? new RoomUI(scene, world, renderer, player.id, mp ? (t) => mp.moveTo(t) : undefined, mp ? mp.port((x) => roomUI!.apply(x)) : undefined)
   : null;
+// P1.5a: recusa de assento vira aviso na sala (texto fixo, nunca dado da rede)
+const SEAT_FAIL: Record<string, string> = {
+  seat_taken: 'Esse lugar já está ocupado', too_far: 'Chegue mais perto para sentar', rate_limited: 'Calma: tente de novo em instantes',
+};
+if (mp && roomUI) {
+  const prev = mp.session.onEvent;
+  mp.session.onEvent = (e) => {
+    prev(e);
+    if (e.kind === 'seat_status' && e.state === 'failed' && e.code !== 'offline') roomUI.say(SEAT_FAIL[e.code ?? ''] ?? 'Não deu para sentar agora');
+  };
+}
 if (AMBIENT_PARAM === 'p02') renderer.setAmbient(AMBIENT_P02);
 
 let editor: AvatarEditor | null = null;

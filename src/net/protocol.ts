@@ -11,9 +11,14 @@ import { CHAT_WIRE_MAX } from './chat-text';
  * antes do envio) e `h` (entradas anteriores ainda não enviadas). v1 não é aceito: um cliente v1
  * prediz cliques com o caminho antigo e seria corrigido a cada clique — recarregar resolve.
  */
-export const PROTO = 2;
-export const PROTO_MIN = 2;
-export const PROTO_MAX = 2;
+export const PROTO = 3;
+export const PROTO_MIN = 3;
+export const PROTO_MAX = 3;
+/**
+ * v3 (P1.5a): assentos (`sit`/`stand` do cliente; evento de estado `seat`; `seat` no avatar).
+ * v2 não é aceito: um cliente v2 não conhece o evento `seat` (veria um buraco de sequência a cada
+ * pessoa que senta) nem desenharia ninguém sentado — recarregar resolve.
+ */
 /**
  * Agrupamento de comandos (v2). O cliente aplica toda entrada na hora e envia no ritmo do
  * controle de frequência; o que se acumulou vai numa só mensagem, cada entrada com seu instante
@@ -59,6 +64,13 @@ export type MotionWire =
   | { k: 'p'; p: P2; t0: number; path: P2[]; ts?: number; a?: number };
 export const TS_WINDOW_MS = 300;
 
+/**
+ * Assento ocupado (v3, P1.5a). `t0` = instante (relógio do servidor) em que a pessoa senta: o
+ * próprio pedido, ou a chegada ao tile de acesso quando o pedido veio com o caminho ainda em curso
+ * (reserva). Até `t0` o assento já é dela (ninguém mais senta), mas ela ainda está andando.
+ */
+export interface SeatWire { id: string; t0: number }
+
 export interface AvatarWire {
   id: string;
   name: string;
@@ -66,6 +78,8 @@ export interface AvatarWire {
   look: unknown;
   dir: 'NE' | 'NW' | 'SE' | 'SW';
   m: MotionWire;
+  /** v3: assento ocupado ou reservado. Ausente = em pé. */
+  seat?: SeatWire;
 }
 
 // Cliente → servidor
@@ -86,7 +100,14 @@ export type ClientMsg =
    * nickname e horário são do servidor. `q` = idempotência por `cs` (não idempotente: exatamente
    * uma vez com o marco, no máximo uma vez sem ele).
    */
-  | { t: 'chat'; text: string; q: number };
+  | { t: 'chat'; text: string; q: number }
+  /**
+   * v3 (P1.5a): sentar no assento `seat` (id da sala, ex. "sofa-1#0"). Idempotente (define estado):
+   * `q ≤ lastQ` só é confirmada de novo. A regra (assento livre, avatar no acesso) é do servidor.
+   */
+  | { t: 'sit'; seat: string; q: number }
+  /** v3: levantar (ou desistir da reserva). Idempotente. Andar também levanta (implícito). */
+  | { t: 'stand'; q: number };
 
 /**
  * Entrada anterior ainda não enviada (v2), da mais antiga para a mais nova: [há quantos ms antes
@@ -117,6 +138,14 @@ export type ServerMsg =
    */
   | { t: 'move'; ep: string; rs: number; id: string; dir: AvatarWire['dir']; m: MotionWire; h?: MotionWire[] }
   | { t: 'move.reject'; m: MotionWire; dir: AvatarWire['dir']; cut: boolean; reason?: string }
+  /**
+   * v3 (P1.5a): assento de um avatar mudou (estado, sequenciado). `seat` = id ocupado/reservado ou
+   * null (levantou, desistiu, ou a reserva foi cancelada); `t0` = quando vale (relógio do servidor:
+   * o observador aplica quando o instante desenhado o alcança). `m`, quando presente, é o
+   * movimento autoritativo depois do evento (parado no tile de acesso). Um `move` do avatar também
+   * o tira do assento, a partir do início do movimento.
+   */
+  | { t: 'seat'; ep: string; rs: number; id: string; seat: string | null; t0: number; dir: AvatarWire['dir']; m?: MotionWire }
   /** P1.1: aparência de um avatar mudou (estado, sequenciado; já saneada). */
   | { t: 'look'; ep: string; rs: number; id: string; look: unknown }
   | { t: 'ack'; q: number }
@@ -130,8 +159,10 @@ export type ServerMsg =
    */
   | { t: 'chat'; id: string; from: string; name: string; text: string; ts: number; q?: number };
 
-export type StateMsg = Extract<ServerMsg, { t: 'join' | 'leave' | 'move' | 'look' }>;
-export const isStateMsg = (m: ServerMsg): m is StateMsg => m.t === 'join' || m.t === 'leave' || m.t === 'move' || m.t === 'look';
+export type StateMsg = Extract<ServerMsg, { t: 'join' | 'leave' | 'move' | 'look' | 'seat' }>;
+export const isStateMsg = (m: ServerMsg): m is StateMsg => m.t === 'join' || m.t === 'leave' || m.t === 'move' || m.t === 'look' || m.t === 'seat';
+/** Forma de um id de assento ("<móvel>#<índice>"); a existência é conferida pela sala. */
+export const SEAT_ID = /^[A-Za-z0-9_.:-]{1,48}#[0-9]{1,2}$/;
 /** Tamanho máximo do JSON de uma aparência (a do catálogo atual tem ~300 B). */
 export const MAX_LOOK_JSON = 1200;
 /** Forma de aparência aceita no fio (objeto, JSON ≤ MAX_LOOK_JSON). O conteúdo é saneado no servidor. */
@@ -171,6 +202,7 @@ const pt = (v: unknown, lim = 1000): v is P2 => Array.isArray(v) && v.length ===
 const onlyKeys = (o: Record<string, unknown>, allowed: string[]): boolean => Object.keys(o).every((k) => allowed.includes(k));
 
 const CS = /^[A-Za-z0-9_-]{8,32}$/;
+const seatOk = (v: unknown): boolean => str(v, 64, SEAT_ID);
 const DIRS = new Set(['NE', 'NW', 'SE', 'SW']);
 
 const utf8 = new TextEncoder();
@@ -228,6 +260,12 @@ export function parseClient(text: string): Parsed<ClientMsg> {
       // forma só; limpeza, tamanho visível e conteúdo vazio são decididos pela sala (cleanChatText)
       if (!onlyKeys(o, ['t', 'text', 'q']) || !int(o.q, 1, 2 ** 31) || typeof o.text !== 'string' || o.text.length > CHAT_WIRE_MAX) return bad();
       return { ok: true, msg: o as ClientMsg };
+    case 'sit':
+      if (!onlyKeys(o, ['t', 'seat', 'q']) || !int(o.q, 1, 2 ** 31) || !seatOk(o.seat)) return bad();
+      return { ok: true, msg: o as ClientMsg };
+    case 'stand':
+      if (!onlyKeys(o, ['t', 'q']) || !int(o.q, 1, 2 ** 31)) return bad();
+      return { ok: true, msg: o as ClientMsg };
     default:
       return bad('unknown_type');
   }
@@ -241,7 +279,8 @@ function motionOk(m: unknown): m is MotionWire {
   return false;
 }
 function avatarOk(a: unknown): a is AvatarWire {
-  return isObj(a) && str(a.id, 64) && str(a.name, 40) && isObj(a.look) && DIRS.has(a.dir as string) && motionOk(a.m);
+  return isObj(a) && str(a.id, 64) && str(a.name, 40) && isObj(a.look) && DIRS.has(a.dir as string) && motionOk(a.m)
+    && (a.seat === undefined || (isObj(a.seat) && onlyKeys(a.seat, ['id', 't0']) && seatOk(a.seat.id) && fin(a.seat.t0, 0, 1e14)));
 }
 
 /** Validação do lado do cliente (defesa em profundidade e testes de contrato). */
@@ -260,6 +299,7 @@ export function parseServer(text: string): Parsed<ServerMsg> {
     case 'leave': return ok(seq() && str(o.id, 64));
     case 'move': return ok(seq() && str(o.id, 64) && DIRS.has(o.dir as string) && motionOk(o.m) && (o.h === undefined || (Array.isArray(o.h) && o.h.length >= 1 && o.h.length <= MAX_BATCH - 1 && o.h.every(motionOk))));
     case 'move.reject': return ok(motionOk(o.m) && DIRS.has(o.dir as string) && typeof o.cut === 'boolean');
+    case 'seat': return ok(seq() && str(o.id, 64) && (o.seat === null || seatOk(o.seat)) && fin(o.t0, 0, 1e14) && DIRS.has(o.dir as string) && (o.m === undefined || motionOk(o.m)));
     case 'look': return ok(seq() && str(o.id, 64) && isObj(o.look) && JSON.stringify(o.look).length <= MAX_LOOK_JSON);
     case 'ack': return ok(int(o.q, 0, 2 ** 31));
     case 'error': return ok(str(o.code, 40) && (o.q === undefined || int(o.q, 0, 2 ** 31)) && (o.wait === undefined || int(o.wait, 0, 864e5)));

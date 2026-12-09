@@ -16,6 +16,13 @@
   "chat com horário do cliente": "bad_fields",
   "chat não texto": "bad_fields",
   "chat longo demais no fio": "bad_fields",
+  "sit sem q": "bad_fields",
+  "sit com assento fora do formato": "bad_fields",
+  "sit com id numérico": "bad_fields",
+  "sit com posição do cliente": "bad_fields",
+  "sit com instante do cliente": "bad_fields",
+  "stand com campo extra": "bad_fields",
+  "stand sem q": "bad_fields",
   "grande demais (> 2 KB)": "too_large",
   "JSON quebrado": "bad_json"
 }

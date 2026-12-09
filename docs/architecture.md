@@ -70,7 +70,7 @@ flowchart LR
 | L2 | Falta avaliação de movimento sob demanda e validação de segmento (`src/core/motion.ts`, puro). Hoje só existe a integração por `dt` | P1.0 |
 | L3 | O `World` não distingue avatar local (predito) de remoto (interpolado). É preciso um modo "remoto" que siga amostras com atraso de interpolação | P1.1 |
 | L4 | `RoomUI` executa ações localmente ("em breve"). As ações precisam virar pedidos ao servidor, com confirmação | P1.4 |
-| L5 | Não há estados de assento ocupado, animações de sentar nem emotes (D4) | P1.4 |
+| L5 | Não há estados de assento ocupado, animações de sentar nem emotes (D4). **Assentos resolvidos na P1.5a** (ocupação autoritativa, [registro](p1.5a-assentos.md)); animações e emotes seguem pendentes | P1.5b/P1.5c |
 | L6 | Não há identidade: o nome de exibição e o id do jogador são locais | P1.2 |
 | L7 | O HUD de depuração aparece na experiência padrão ([dívidas](tech-debt.md)) | P1.1 |
 | L8 | O teste de arquitetura cobre `src/core`, `src/world` e `src/avatar`. Precisa cobrir `src/net` e garantir que `server/` não importe `src/render`, `src/ui` nem `src/editor` | P1.0 |

@@ -214,12 +214,16 @@ flowchart TD
 
 ## P1.5 — Interações com mobiliário e emotes
 
+> **Antecipação durante a A0 (decisão do proprietário, 2026-12-09):** a P1.5 começa durante a alpha experimental [A0](a0-alpha-experimental.md), antes da A1, cujas entradas não mudam. Ela é entregue em incrementos, cada um com PR próprio: **P1.5a** ocupação autoritativa de assentos ([registro](p1.5a-assentos.md)); **P1.5b** arte de sentar e oclusão pelos móveis; **P1.5c** emotes; **P1.5d** interações `order`/`play`/`watch`/`rest`/`work`. A P1.5a troca o protocolo para v3 (ADR-0005 rev. 1.6): no deploy, quem estiver na alpha precisa recarregar a página. Os critérios de saída abaixo valem para a P1.5 inteira.
+
 **Escopo:**
 - sentar e levantar com ocupação autoritativa (CA-03);
 - animações de sentar, acenar e emotes (D4);
 - interações `order`, `play`, `watch`, `rest` e `work` com estados visíveis (D18), com as ações como pedidos confirmados (N4).
 
 **Critérios de saída:** CA-03; legibilidade das novas animações nas sete zonas (Art Bible §10); regressão de avatar.
+
+**Situação (2026-12-09):** P1.5a implementada (PR em revisão): RF-40 e CA-03 verificados LOCAL (unidade, workerd e dois navegadores). Homologação no staging PENDENTE (sem deploy). P1.5b–P1.5d não iniciadas.
 
 ## P1.6 — Perfis e amizades
 

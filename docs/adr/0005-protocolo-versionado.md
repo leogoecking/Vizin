@@ -1,6 +1,6 @@
 # ADR-0005 — Protocolo multiplayer versionado: JSON, *snapshot* + eventos, época da sala
 
-**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 · **Revisão 1.2:** 2026-12-06 · **Revisão 1.3:** 2026-12-06 · **Revisão 1.4:** 2026-12-07 · **Revisão 1.5:** 2026-12-07 · **Fase:** P0.5
+**Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 · **Revisão 1.2:** 2026-12-06 · **Revisão 1.3:** 2026-12-06 · **Revisão 1.4:** 2026-12-07 · **Revisão 1.5:** 2026-12-07 · **Revisão 1.6:** 2026-12-09 · **Fase:** P0.5
 
 > **Revisão 1.1** ([registro](../p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura)):
 > - **Idempotência:** os *nonces* guardados só no anexo da conexão não deduplicavam após reconexão. Passam a valer **sessão do cliente + sequência**, com um marco persistido ao fechar a conexão e garantias de reenvio explícitas.
@@ -32,6 +32,18 @@
 > - Resposta a um chat com `q ≤ lastQ`: `duplicate` **só se a `q` foi aceita**; `chat_stale` se foi processada e não aceita; `chat_unknown` se está fora da janela lembrada.
 > - Sem marco (`lastQ = null`, deploy sem *hook*): a mensagem fica **indeterminada** ("entrega não confirmada"), não "não enviada" — ela pode ter chegado antes do deploy. Continua sem reenvio automático (no máximo uma vez); a pessoa decide.
 > - O cliente tem três desfechos: entregue (só com prova: eco, `duplicate` ou `qs`), recusada (com o código) e indeterminada. Nunca mostra como entregue sem prova.
+>
+> **Revisão 1.6** (2026-12-09, P1.5a, protocolo **v3**, [registro](../p1.5a-assentos.md)) — assentos com ocupação autoritativa:
+> - **C→S** `{t:'sit', seat, q}` (`seat` = id da sala `"<móvel>#<índice>"`, formato fechado) e `{t:'stand', q}`. Só essas chaves: posição e instante nunca vêm do cliente. *Bucket* novo `interact` (2/s, rajada 4, o valor do [orçamento §5](../infrastructure-budget.md#5-limites-iniciais)), contido no `total`.
+> - **S→C de estado** `{t:'seat', ep, rs, id, seat | null, t0, dir, m?}` no lugar de `sit`/`stand` separados: `seat` = assento ocupado ou reservado (`null` = em pé); `t0` = quando vale, no relógio da sala; `m`, quando há, é o movimento autoritativo depois do evento (parado no centro do tile de acesso). **Um `move` do avatar também o tira do assento**, a partir do início do movimento (levantar implícito, sem evento a mais).
+> - O *snapshot* leva o assento **em cada avatar** (`seat?: {id, t0}` em `AvatarWire`), não numa lista `seats` à parte: mesmo conteúdo, um só lugar para validar.
+> - **Movimento nunca entra no assento:** o tile do assento fica dentro do móvel (bloqueado); a posição autoritativa fica no tile de acesso, andável. Retomada, substituição e crédito de correção não mudam.
+> - **Regra:** assento existente; ninguém mais o ocupa ou reservou; avatar a até 0,6 tile do centro do acesso (senta agora; o deslocamento até o centro é uma correção da ADR-0004, julgada por `judgeAnchor`: rota livre e crédito suficiente, senão `too_far`) **ou** com um caminho em curso que termina no acesso e chega em até 750 ms (**reserva**: o assento é dele desde já, `t0` = chegada, sem `m`). Um assento por pessoa. Recusas: `error {code, re:'sit', q}` com `seat_taken`, `too_far` ou `no_seat` (esta soma suspeita).
+> - **Cancelamento da reserva e levantar implícito:** só um movimento **válido que desloca** (teclado com direção, clique com caminho) levanta ou cancela a reserva. Parar, clicar no próprio acesso, mensagem malformada ou recusada por taxa não levantam; a sala responde `error {code:'seated', re}` ao autor quando o movimento não tem efeito, para que toda mensagem de movimento tenha resposta.
+> - **Idempotência:** `sit`/`stand` com `q ≤ lastQ`, o mesmo assento de novo ou `stand` em pé → só `ack {q}`, sem difusão. A confirmação normal é o eco do evento `seat`.
+> - **Ciclo de vida:** o assento vive no anexo (sobrevive à hibernação); a ocupação é derivada dos anexos vivos (sem índice que se perca). Fechar a conexão libera; reconexão e substituição (4002) entram em pé no acesso.
+> - **Observadores** aplicam `seat` quando o instante desenhado alcança `t0` (linha do tempo por avatar): nunca sentado antes de a caminhada terminar na tela.
+> - **`PROTO_MIN = PROTO_MAX = 3`**, como na rev. 1.2 e não pela janela de transição da seção "Evolução": um cliente v2 não conhece o evento `seat` (buraco de sequência a cada assento) e mostraria todos em pé, com a própria interface "sentando" só localmente. Ele recebe `proto_unsupported` (4001) e o aviso "Versão desatualizada — recarregue".
 
 ## Decisão
 
@@ -152,8 +164,10 @@ São três mecanismos com finalidades distintas:
 | C→S | `chat` | — | `text, q` | ≤ 200 caracteres |
 | S→C | `chat` | Efêmera | `id, from, name, text, ts, q?` | `q` só no eco para o autor. Sempre texto puro no cliente |
 | C→S/S→C | `emote` | — / Efêmera | `id` / `id, from, emote` | Lista fechada; sem `q` |
-| C→S | `sit`, `stand`, `interact` | — | `seat \| id, q` | |
-| S→C | `sit`, `stand`, `interact` | Estado | `ep, rs, who, seat \| id` | O primeiro a chegar ao assento vence |
+| C→S | `sit`, `stand` | — | `seat, q` / `q` | v3 (rev. 1.6) |
+| S→C | `seat` | Estado | `ep, rs, id, seat \| null, t0, dir, m?` | v3 (rev. 1.6). O primeiro a chegar ao assento vence |
+| C→S | `interact` | — | `id, q` | P1.5d |
+| S→C | `interact` | Estado | `ep, rs, who, id` | P1.5d |
 | C→S | `look` | — | `look, q` | Saneado com `sanitizeLook` |
 | S→C | `look` | Estado | `ep, rs, id, look` | |
 | S→C | `join`, `leave` | Estado | `ep, rs, avatar` / `ep, rs, id` | |

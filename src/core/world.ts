@@ -41,6 +41,22 @@ export interface Avatar {
    * renderizador não desenha depois disso. `id` muda a cada mensagem (o texto só é refeito então).
    */
   bubble?: { id: string; text: string; until: number };
+  /**
+   * P1.5a: sentado. Desenhado no centro do assento (`pos`), virado para `dir` do assento. A
+   * profundidade usa o lado do acesso (`depth`): quem senta de frente para a câmera fica na frente
+   * do móvel; quem senta de costas, atrás dele (o encosto cobre o corpo).
+   */
+  seat?: SeatPose;
+}
+
+/** Geometria de um assento para o mundo (centros em grade contínua). */
+export interface SeatPose {
+  id: string;
+  /** Centro do tile do assento (onde o avatar é desenhado). */
+  at: Vec2;
+  /** Centro do tile de acesso (onde o avatar fica ao levantar). */
+  access: Vec2;
+  dir: Direction;
 }
 
 export const AVATAR_RADIUS = 0.25; // meia largura da caixa de colisão, em tiles
@@ -101,6 +117,7 @@ export class World {
   setIntent(id: string, v: Vec2): void {
     const a = this.get(id);
     if (a.remote) return; // remoto: só a rede o move
+    if ((v.x !== 0 || v.y !== 0) && a.seat && !a.external) this.setSeat(id, undefined); // andar levanta
     a.intent = { x: v.x, y: v.y };
     if (v.x !== 0 || v.y !== 0) a.path = [];
   }
@@ -109,6 +126,11 @@ export class World {
   moveTo(id: string, tile: Vec2): Vec2[] | null {
     const a = this.get(id);
     if (a.remote) return null; // remoto: só a rede o move
+    if (a.seat && !a.external) {
+      // sentado: só levanta se houver para onde ir (sem caminho, continua sentado)
+      if (!findPathToNearest(this.map, { x: Math.floor(a.seat.access.x), y: Math.floor(a.seat.access.y) }, tile)) return null;
+      this.setSeat(id, undefined);
+    }
     const start = { x: Math.floor(a.pos.x), y: Math.floor(a.pos.y) };
     const path = findPathToNearest(this.map, start, tile);
     a.intent = { x: 0, y: 0 };
@@ -116,6 +138,26 @@ export class World {
     // Se já estiver no tile final, mas fora do centro, ainda assim centraliza.
     if (path && path.length === 0) a.path = [start];
     return path;
+  }
+
+  // ---- assentos (P1.5a) ----
+
+  /**
+   * Sentado/em pé como estado de desenho. Avatar local offline: sentar leva ao assento e para;
+   * levantar volta ao centro do acesso. Avatares movidos por fora (rede) recebem a pose a cada
+   * quadro de quem os move (a posição de movimento continua no acesso).
+   */
+  setSeat(id: string, pose: SeatPose | undefined): void {
+    const a = this.get(id);
+    if (!pose) {
+      if (a.seat && !a.external) a.pos = { ...a.seat.access };
+      a.seat = undefined;
+      return;
+    }
+    a.seat = pose;
+    a.pos = { ...pose.at };
+    a.dir = pose.dir;
+    if (!a.external) { a.path = []; a.intent = { x: 0, y: 0 }; }
   }
 
   /** Vira o avatar parado para uma direção (ex.: o objeto com que vai interagir). */
@@ -131,9 +173,10 @@ export class World {
 
   private updateAvatar(a: Avatar, dt: number): void {
     if (a.external) {
-      this.animate(a, a.external.moving ? 'walk' : 'idle', dt);
+      this.animate(a, a.external.moving && !a.seat ? 'walk' : 'idle', dt);
       return;
     }
+    if (a.seat) { this.animate(a, 'idle', dt); return; } // pose provisória (arte final: P1.5b)
     let move: Vec2 = { x: 0, y: 0 };
     const step = AVATAR_SPEED * dt;
 
@@ -201,6 +244,13 @@ export class World {
       boxes.push({ id: o.id, minX: o.x, minY: o.y, maxX: o.x + o.w, maxY: o.y + o.h });
     }
     for (const a of this.avatars.values()) {
+      if (a.seat) {
+        // logo além da borda do móvel, do lado do acesso (a caixa não se sobrepõe ao footprint)
+        const k = 0.76;
+        const c = { x: a.seat.at.x + (a.seat.access.x - a.seat.at.x) * k, y: a.seat.at.y + (a.seat.access.y - a.seat.at.y) * k };
+        boxes.push({ id: a.id, minX: c.x - AVATAR_RADIUS, minY: c.y - AVATAR_RADIUS, maxX: c.x + AVATAR_RADIUS, maxY: c.y + AVATAR_RADIUS });
+        continue;
+      }
       boxes.push({
         id: a.id,
         minX: a.pos.x - AVATAR_RADIUS,

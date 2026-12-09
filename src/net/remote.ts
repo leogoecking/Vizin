@@ -142,5 +142,35 @@ export class RemoteAvatar {
     return this.posNoQueue(rt);
   }
 
+  // ---------- assento (P1.5a) ----------
+
+  /**
+   * Linha do tempo do assento, no relógio do servidor: cada trecho [from, until) desenha o avatar
+   * sentado. O evento `seat` abre um trecho em `t0` (que pode estar no futuro do instante desenhado:
+   * reserva, ou simplesmente o atraso de interpolação), e levantar/andar o fecha. Aplicar pelo
+   * instante desenhado evita o teletransporte prematuro: o observador vê a caminhada terminar e só
+   * então o avatar senta. Uma reserva cancelada antes de `from` vira trecho vazio (nunca senta).
+   */
+  private seats: Array<{ id: string; from: number; until: number; dir: Direction }> = [];
+
+  setSeat(id: string | null, t: number, dir: Direction): void {
+    for (const s of this.seats) if (s.until > t) s.until = Math.max(s.from, t);
+    if (id !== null) this.seats.push({ id, from: t, until: Infinity, dir });
+    this.seats = this.seats.filter((s) => s.until > s.from).slice(-8);
+  }
+
+  /** Estado imposto (snapshot, join): sentado desde `t0`, ou em pé. */
+  resetSeat(seat: { id: string; t0: number } | null, dir: Direction = this.dir): void {
+    this.seats = seat ? [{ id: seat.id, from: seat.t0, until: Infinity, dir }] : [];
+  }
+
+  /** Assento desenhado em `renderT` (o mesmo instante usado por `pos`), ou null. */
+  seatAt(renderT: number): { id: string; dir: Direction } | null {
+    const rt = renderT - this.extra;
+    this.seats = this.seats.filter((s) => s.until > rt - 5000);
+    const s = this.seats.find((x) => x.from <= rt && rt < x.until);
+    return s ? { id: s.id, dir: s.dir } : null;
+  }
+
   moving(renderT: number): boolean { const rt = this.slew(renderT); this.drain(rt); return evaluate(this.map, this.m, rt).moving; }
 }
