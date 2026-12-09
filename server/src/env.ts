@@ -49,4 +49,11 @@ export interface Env {
    * expulsar, interruptores, titularidade). Ausente = rota desligada (404). Nunca em var.
    */
   ADMIN_SECRET?: string;
+  // ---- CR.1.5: ambiente `test` atrás do Cloudflare Access ----
+  /** "1" exige, em TODO pedido, um JWT válido do Access (server/src/access.ts). Sem equipe/AUD válidos: 503. */
+  ACCESS_REQUIRED?: string;
+  /** Equipe do Access (`<equipe>.cloudflareaccess.com`). Worker Secret: fica fora do repositório. */
+  ACCESS_TEAM_DOMAIN?: string;
+  /** AUD da aplicação do Access (64 hexadecimais). Worker Secret. */
+  ACCESS_AUD?: string;
 }

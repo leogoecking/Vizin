@@ -52,13 +52,14 @@ describe('Worker (unidade)', () => {
 
   it('admitido: a identidade do token é injetada e o X-Vz-* do cliente descartado; o token não segue para o DO', async () => {
     const { e, calls } = env();
-    const res = await handler.fetch(ws({ Origin: ORIGIN, 'Sec-WebSocket-Protocol': good(), 'X-Vz-Identity': '{"id":"admin","name":"x"}', 'X-Vz-Role': 'mod' }), e);
+    const res = await handler.fetch(ws({ Origin: ORIGIN, 'Sec-WebSocket-Protocol': good(), 'X-Vz-Identity': '{"id":"admin","name":"x"}', 'X-Vz-Role': 'mod', 'Cf-Access-Jwt-Assertion': 'jwt.com.email' }), e);
     expect(await res.text()).toBe('do');
     expect(calls).toHaveLength(1);
     const fwd = calls[0];
     expect(JSON.parse(fwd.headers.get('X-Vz-Identity')!)).toEqual({ id: 'ana', name: 'ana' });
     expect(fwd.headers.get('X-Vz-Role')).toBeNull();
     expect(fwd.headers.get('Sec-WebSocket-Protocol')).toBeNull();
+    expect(fwd.headers.get('Cf-Access-Jwt-Assertion')).toBeNull(); // CR.1.5: o e-mail do Access não chega à sala
   });
 
   it('interruptor de orçamento: MP_ENABLED=0 → 503 antes do DO; segredo ausente → ninguém entra', async () => {

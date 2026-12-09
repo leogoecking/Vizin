@@ -111,6 +111,8 @@ npm run dev          # http://localhost:5173
 | `npm run net:e2e-alpha` | A0: multiplayer padrão, saídas offline e sala cheia em navegadores reais; evidências em `docs/evidence/a0/` ([A0](docs/a0-alpha-experimental.md)) |
 | `npm run net:e2e-entry` | P1.2a: entrada por nickname em navegadores reais com o D1 local; evidências em `docs/evidence/p1.2a/` ([P1.2a](docs/p1.2a-identidade-acesso.md)) |
 | `npm run deploy:staging` | P1.0: publicação manual no staging (👤 exige `wrangler login` do proprietário) |
+| `npm run deploy:test` · `db:migrate:test` · `secret:test` | CR.1.5: ambiente de homologação isolado `vizin-test` (Access obrigatório), com trava de isolamento; 👤 só o proprietário, com `VZ_CONFIRM=vizin-test` ([CR.1.5](docs/cr.1.5-ambiente-test.md)) |
+| `npm run check:test-env` | CR.1.5: confere o isolamento de `wrangler.test.jsonc` em relação à alpha, sem acesso remoto |
 | `npm run budget` | Modelo de consumo das franquias gratuitas da Cloudflare (tabelas de `docs/infrastructure-budget.md`) |
 | `npm run export:sprites` | Histórico: pranchas da P0.2.1 em `docs/evidence/p0.2.1/` e a amostra em `assets/samples/` |
 

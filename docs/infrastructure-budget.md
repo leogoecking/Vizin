@@ -398,6 +398,7 @@ No plano gratuito, um ataque que consome franquia vira negação de serviço. Mi
 
 - **Nenhuma conexão WebSocket anônima.** O *upgrade* exige sessão válida e `Origin` permitido, e é validado no Worker antes de acordar o DO. Uma conexão negada custa 1 requisição de Worker e 0 de DO.
 - **Turnstile** (gratuito) no cadastro e em logins suspeitos.
+- **Ambiente `test` (CR.1.5):** atrás do Access, cada pedido recusado custa só 1 invocação de Worker e nenhuma de DO. Na mesma conta, porém, ele consome as **mesmas franquias diárias** da alpha. Ensaios de carga ficam fora dele (conta separada) ([registro](cr.1.5-ambiente-test.md#6-plano-gratuito-e-franquias)).
 - **Limites por conta e por IP** em memória no Worker e na sala.
 - **Regra de *rate limiting* do Cloudflare** na zona, se o plano gratuito oferecer: **verificar na P1.8**.
 - **Lista de permissão na alpha:** contas fora dela nem chegam à sala. *(P1.2a: substituída pelo cadastro fechado por padrão, com teto global de 200 cadastros/dia, 30 por rede/hora e interruptor `flags.signup_paused`.)*

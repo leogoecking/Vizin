@@ -12,11 +12,24 @@ export interface DevServer { url: string; origin: string; secret: string; stop()
 /** Modo sessão (P1.2a): D1 local com as migrations aplicadas e AUTH_MODE=session. */
 export interface AuthOpts { signup?: boolean; dailyCap?: number; netHourlyCap?: number; /** A0: liga POST /api/admin com ADMIN_SECRET = `adm-<segredo>` */ admin?: boolean }
 
-export async function startDevServer(port: number, opts: { probes?: boolean; capacity?: number; logLevel?: 'info' | 'log'; auth?: AuthOpts } = {}): Promise<DevServer> {
+/**
+ * CR.1.5: outra configuração (ex.: wrangler.test.jsonc, ambiente `test`) com as variáveis dela; só
+ * as `vars` dadas aqui entram por `--var` (valores sintéticos). Pronto = qualquer resposta HTTP no
+ * health (o ambiente pode recusar com 403/503 por desenho).
+ */
+export interface ConfigOpts { file: string; env: string; vars?: Record<string, string>; migrate?: boolean }
+
+export async function startDevServer(port: number, opts: { probes?: boolean; capacity?: number; logLevel?: 'info' | 'log'; auth?: AuthOpts; config?: ConfigOpts } = {}): Promise<DevServer> {
   const secret = randomBytes(32).toString('base64url');
   const persist = mkdtempSync(join(tmpdir(), 'vizin-wrangler-'));
   const log: string[] = [];
-  const args = [
+  const cfg = opts.config;
+  const target = cfg ? ['-c', cfg.file, '--env', cfg.env] : ['--env='];
+  const args = cfg ? [
+    'wrangler', 'dev', ...target, '--port', String(port), '--ip', '127.0.0.1', '--persist-to', persist,
+    ...Object.entries(cfg.vars ?? {}).flatMap(([k, v]) => ['--var', `${k}:${v}`]),
+    '--show-interactive-dev-session=false', '--log-level', opts.logLevel ?? 'info',
+  ] : [
     'wrangler', 'dev', '--env=', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', persist,
     '--var', `STAGING_ADMISSION_SECRET:${secret}`, '--var', `DEV_PROBES:${opts.probes === false ? '0' : '1'}`,
     ...(opts.capacity ? ['--var', `ROOM_CAPACITY:${opts.capacity}`] : []),
@@ -39,7 +52,7 @@ export async function startDevServer(port: number, opts: { probes?: boolean; cap
     const deadline = Date.now() + 60_000;
     for (;;) {
       if (child.exitCode !== null) throw new Error(`wrangler dev saiu (${child.exitCode}):\n${log.slice(-20).join('\n')}`);
-      try { const r = await fetch(`${url}/api/health`); if (r.ok) break; } catch { /* ainda subindo */ }
+      try { const r = await fetch(`${url}/api/health`); if (r.ok || (cfg && r.status < 600)) break; } catch { /* ainda subindo */ }
       if (Date.now() > deadline) { try { if (child.pid) process.kill(-child.pid, 'SIGKILL'); } catch { /* */ } throw new Error(`wrangler dev não respondeu:\n${log.slice(-20).join('\n')}`); }
       await new Promise((r) => setTimeout(r, 300));
     }
@@ -63,9 +76,9 @@ export async function startDevServer(port: number, opts: { probes?: boolean; cap
   // com outro segredo e todos os tokens seriam recusados
   try { await fetch(`${url}/api/health`); throw new Error(`porta ${port} ocupada (servidor órfão?)`); }
   catch (e) { if ((e as Error).message.startsWith('porta')) throw e; }
-  if (opts.auth) {
+  if (opts.auth || cfg?.migrate) {
     // D1 local (Miniflare) no mesmo diretório de estado: cria as tabelas pelas migrations reais
-    const m = spawnSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--env=', '--persist-to', persist],
+    const m = spawnSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', ...target, '--persist-to', persist],
       { encoding: 'utf8', env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' } });
     if (m.status !== 0) throw new Error(`migrations do D1 local falharam:\n${m.stdout}\n${m.stderr}`);
   }
