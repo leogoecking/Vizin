@@ -7,8 +7,8 @@ import { MemoryRoom } from '../server/src/room/memory';
 import { scene } from '../server/src/room/factory';
 import { LIMITS, SEAT_ARRIVE_MS, SEAT_REACH } from '../server/src/room/core';
 import { CONTENT_HASH } from '../src/net/content';
-import { CLOSE, encode, PROTO, type MotionWire, type ServerMsg } from '../src/net/protocol';
-import { keyCode, KEY_NONE, pathLength } from '../src/core/motion';
+import { CLOSE, encode, motionFromWire, PROTO, type MotionWire, type ServerMsg } from '../src/net/protocol';
+import { evaluate, keyCode, KEY_NONE, pathLength } from '../src/core/motion';
 import { tileCenter } from '../src/core/iso';
 import { AVATAR_SPEED, World } from '../src/core/world';
 import { WorldSync } from '../src/net/world-sync';
@@ -173,6 +173,55 @@ describe('P1.5a: regras da sala (RF-40)', () => {
     const after = room.conns[0].att;
     expect(after.m!.p).toEqual([a.x, a.y]);
     expect(after.credit!.value).toBeLessThan(c0); // o deslocamento até o centro saiu do crédito
+  });
+});
+
+describe('P1.5a (revisão): sentar ao alcance respeita a ADR-0004 (crédito e rota livre)', () => {
+  /** Ana parada a ~0,3 tile do centro do acesso (ao alcance), crédito ainda cheio. */
+  function nearAccess() {
+    const hz = harness();
+    const seat = SEATS.find((s) => s.id.startsWith('poltrona'))!;
+    const ana = hz.mk('ana');
+    hz.walk(ana, seat.access);
+    const a = center(seat.access);
+    ana.send({ t: 'move.key', d: keyCode(1, 0), p: [a.x, a.y] });
+    hz.h.t += 100;
+    ana.send({ t: 'move.key', d: KEY_NONE, p: [a.x + 0.32, a.y] });
+    const conn = hz.room.conns.find((c) => c.att.id === 'ana')!;
+    return { ...hz, seat, ana, a, conn };
+  }
+
+  it('sem crédito para o deslocamento até o centro: recusa (too_far) e não move nem senta', () => {
+    const { h, seat, ana, a, conn, occupancy } = nearAccess();
+    const p0 = conn.att.m!.p;
+    expect(dist({ x: p0[0], y: p0[1] }, a)).toBeGreaterThan(0.1);
+    conn.att = { ...conn.att, credit: { value: 0, at: h.t } }; // crédito gasto em correções anteriores
+    h.t += 1;
+    ana.sit(seat.id);
+    expect(ana.last('error')).toMatchObject({ code: 'too_far', re: 'sit', q: ana.q });
+    expect(conn.att.m!.p).toEqual(p0); // nenhum deslocamento
+    expect(conn.att.credit!.value).toBeGreaterThanOrEqual(0);
+    expect(occupancy().has(seat.id)).toBe(false);
+    // o crédito volta (0,32/s): o mesmo pedido passa depois e cobra só o que foi usado
+    h.t += 2000;
+    ana.sit(seat.id);
+    expect(occupancy().get(seat.id)).toEqual(['ana']);
+    expect(conn.att.m!.p).toEqual([a.x, a.y]);
+  });
+
+  it('o deslocamento até o centro nunca passa de colisão: posição avaliada fora da área livre é recusada', () => {
+    const { h, seat, ana, a, conn, occupancy } = nearAccess();
+    // estado sintético (anexo de outra versão, por exemplo): parado encostado DENTRO do móvel,
+    // ao alcance do acesso; a rota até o centro não é livre, então não há sentar
+    const toward = { x: seat.tile[0] + 0.5 - a.x, y: seat.tile[1] + 0.5 - a.y };
+    const p = { x: a.x + toward.x * 0.45, y: a.y + toward.y * 0.45 };
+    expect(dist(p, a)).toBeLessThanOrEqual(SEAT_REACH);
+    conn.att = { ...conn.att, m: { k: 'i', p: [p.x, p.y], t0: h.t } };
+    h.t += 1;
+    ana.sit(seat.id);
+    expect(ana.last('error')).toMatchObject({ code: 'too_far', re: 'sit' });
+    expect(conn.att.m!.p).toEqual([p.x, p.y]);
+    expect(occupancy().has(seat.id)).toBe(false);
   });
 });
 
@@ -616,5 +665,178 @@ describe('P1.5a: cliente — sessão, remotos no tempo certo, World', () => {
     room.message(c, encode({ t: 'hello', proto: 2, build: 'x', catalog: CONTENT_HASH, cs: 'velhoxxxxxxxxxxx' }));
     expect(c.closed?.code).toBe(CLOSE.proto_unsupported);
     expect(inbox.some((m) => m.t === 'welcome')).toBe(false);
+  });
+});
+
+describe('P1.5a (revisão): o assento do próprio jogador converge para o da sala', () => {
+  const seat = SEATS.find((s) => s.id.startsWith('sofa-lounge'))!;
+  const access = center(seat.access);
+
+  /**
+   * Bia parada no acesso (em pé) e Ana observando; `drain(pred, bucket)` zera, na SALA, o balde
+   * `bucket` de bia logo antes de processar a próxima mensagem dela que satisfaça `pred` (recusa
+   * por limite de taxa no ponto exato da sequência).
+   */
+  function atAccess(seed = 11) {
+    const sim = new Sim(seed);
+    const link = { base: 40, jitter: 4 };
+    const bia = new SimClient(sim, 'bia', link, seed);
+    const ana = new SimClient(sim, 'ana', link, seed + 1);
+    bia.connect();
+    ana.connect();
+    let t = 0;
+    const step = (until: number, fn?: () => void) => { for (; t <= until; t += 16) { sim.run(t); bia.frame(); ana.frame(); } fn?.(); };
+    const traps: Array<{ pred: (m: { t: string; d?: number }) => boolean; bucket: string }> = [];
+    const orig = sim.room.message.bind(sim.room);
+    sim.room.message = (c, text) => {
+      const m = JSON.parse(text) as { t: string; d?: number };
+      const i = c.att.id === 'bia' ? traps.findIndex((x) => x.pred(m)) : -1;
+      if (i >= 0) { c.att = { ...c.att, buckets: { ...c.att.buckets, [traps[i].bucket]: { tokens: 0, at: sim.t } } }; traps.splice(i, 1); }
+      orig(c, text);
+    };
+    const drain = (pred: (m: { t: string; d?: number }) => boolean, bucket: string) => traps.push({ pred, bucket });
+    let clicked = false;
+    while (!clicked) step(t + 100, () => { clicked = bia.session.click({ x: seat.access[0], y: seat.access[1] }); });
+    step(12_000);
+    expect(dist(bia.session.self!.predictor.eval(t).p, access)).toBeLessThan(1e-6);
+    const att = () => sim.room.conns.find((c) => c.att.id === 'bia' && !c.closed)!.att;
+    /** Tela de bia × sala × o que Ana vê: o mesmo assento (ou nenhum) e a mesma posição. */
+    const agree = () => {
+      const s = att();
+      const me = bia.session.self!.predictor.eval(sim.t).p;
+      const srv = evaluateWire(s.m!, sim.t);
+      const peer = ana.session.peers.get('bia')!;
+      return {
+        screen: bia.session.selfSeat?.id ?? null, room: s.seat?.id ?? null, observer: peer.remote.seatAt(ana.session.renderT())?.id ?? null,
+        pending: bia.session.pendingSit, near: dist(me, srv) < 0.05,
+      };
+    };
+    return { sim, bia, ana, step, drain, att, agree };
+  }
+  const evaluateWire = (w: MotionWire, t: number) => evaluate(scene.map, motionFromWire(w), t).p;
+  const isMove = (m: { t: string; d?: number }) => m.t === 'move.key' && m.d !== KEY_NONE;
+
+  it('sentado, o movimento recusado pela sala (limite) não deixa a tela em pé com o assento ocupado na sala', () => {
+    const { bia, step, drain, att, agree } = atAccess();
+    step(12_100, () => bia.session.sit(seat.id));
+    step(13_000);
+    expect(att().seat?.id).toBe(seat.id);
+    drain(isMove, 'move');
+    // anda e solta logo: as duas mensagens chegam à sala sem ficha; o reenvio do estado atual
+    // (parado) não desloca, e a sala responde `seated`
+    step(13_100, () => bia.session.key(keyCode(1, 0)));
+    step(13_132, () => bia.session.key(KEY_NONE));
+    step(16_000);
+    expect(att().seat?.id).toBe(seat.id); // a sala nunca levantou (o movimento foi recusado)
+    expect(agree()).toEqual({ screen: seat.id, room: seat.id, observer: seat.id, pending: null, near: true });
+  });
+
+  it('pedido em voo cancelado por movimento que a sala recusa: a tela adota o assento concedido', () => {
+    const { bia, step, drain, att, agree } = atAccess(12);
+    drain(isMove, 'move');
+    step(12_100, () => { bia.session.sit(seat.id); bia.session.key(keyCode(1, 0)); });
+    step(12_132, () => bia.session.key(KEY_NONE));
+    step(16_000);
+    expect(att().seat?.id).toBe(seat.id); // concedido, e o movimento seguinte recusado
+    expect(bia.session.seatStats.ignored).toBe(1);
+    expect(agree()).toEqual({ screen: seat.id, room: seat.id, observer: seat.id, pending: null, near: true });
+  });
+
+  it('levantar recusado (limite) depois de um pedido em voo: a tela adota o assento concedido', () => {
+    const { bia, step, drain, att, agree } = atAccess(13);
+    drain((m) => m.t === 'stand', 'interact');
+    step(12_100, () => { bia.session.sit(seat.id); bia.session.stand(); });
+    step(14_000);
+    expect(att().seat?.id).toBe(seat.id);
+    expect(agree()).toEqual({ screen: seat.id, room: seat.id, observer: seat.id, pending: null, near: true });
+    // e o levantar seguinte funciona
+    step(14_100, () => bia.session.stand());
+    step(15_000);
+    expect(agree()).toMatchObject({ screen: null, room: null, observer: null, pending: null });
+  });
+
+  it('eco do assento perdido (lacuna de sequência, simulada): o snapshot da ressincronização resolve o pedido em voo', () => {
+    const { sim, bia, ana, step, att, agree } = atAccess(14);
+    const orig = bia.session.onText.bind(bia.session);
+    let dropped = 0;
+    bia.session.onText = (text) => { if (!dropped && text.includes('"t":"seat"')) { dropped++; return; } orig(text); };
+    step(12_100, () => bia.session.sit(seat.id));
+    step(12_600, () => ana.session.key(keyCode(0, 1))); // o próximo evento de estado revela a lacuna
+    step(12_800, () => ana.session.key(KEY_NONE));
+    step(16_000);
+    expect(dropped).toBe(1);
+    expect(att().seat?.id).toBe(seat.id);
+    expect(bia.session.seq.stats.gaps).toBeGreaterThan(0);
+    expect(agree()).toEqual({ screen: seat.id, room: seat.id, observer: seat.id, pending: null, near: true });
+    expect(bia.session.seatStats).toMatchObject({ requested: 1, seated: 1, failed: 0 });
+    void sim;
+  });
+
+  it('`ack` de um pedido (a sala já tinha a pessoa nesse assento) resolve o pedido em voo', () => {
+    const { bia, step, att } = atAccess(15);
+    step(12_100, () => bia.session.sit(seat.id));
+    step(13_000);
+    // tela divergente (simulada): em pé, sem pedido — pedir de novo recebe `ack` da sala
+    bia.session.selfSeat = null;
+    expect(bia.session.sit(seat.id)).toBe(true);
+    step(14_000);
+    expect(att().seat?.id).toBe(seat.id);
+    expect(bia.session.pendingSit).toBeNull();
+    expect((bia.session.selfSeat as { id: string } | null)?.id).toBe(seat.id);
+  });
+
+  it('propriedade: 3 sessões, 400 ações (andar, sentar, levantar) com recusas injetadas da sala; no repouso tela, sala e observador concordam', () => {
+    // inclui as sementes que acharam o eco com ação em voo (29) e o `ack` sem alinhar a predição (54)
+    let adopted = 0;
+    for (const seed of [1, 7, 13, 29, 54, 77]) {
+      const r = rng(seed * 97);
+      const sim = new Sim(seed);
+      const cs = [0, 1, 2].map((i) => new SimClient(sim, `p${i}`, { base: 30 + 60 * i, jitter: 10 }, seed * 10 + i));
+      cs.forEach((c) => c.connect());
+      let trap: { id: string; bucket: string } | null = null;
+      const orig = sim.room.message.bind(sim.room);
+      sim.room.message = (c, text) => {
+        if (trap && c.att.id === trap.id) { c.att = { ...c.att, buckets: { ...c.att.buckets, [trap.bucket]: { tokens: 0, at: sim.t } } }; trap = null; }
+        orig(c, text);
+      };
+      let t = 0;
+      const run = (until: number) => { for (; t <= until; t += 16) { sim.run(t); cs.forEach((c) => c.frame()); } };
+      run(1500);
+      const seats = SEATS.filter((s) => s.id.startsWith('sofa-telao') || s.id.startsWith('puff-telao')).slice(0, 3);
+      for (let k = 0; k < 400; k++) {
+        const c = cs[Math.floor(r() * 3)];
+        const s = seats[Math.floor(r() * 3)];
+        const x = r();
+        if (x < 0.25) c.session.click({ x: s.access[0], y: s.access[1] });
+        else if (x < 0.45) c.session.sit(s.id);
+        else if (x < 0.55) c.session.stand();
+        else if (x < 0.7) c.session.key(keyCode(Math.floor(r() * 3) - 1, Math.floor(r() * 3) - 1));
+        else if (x < 0.8) c.session.key(KEY_NONE);
+        else if (x < 0.88) {
+          // a próxima mensagem dela chega à sala sem ficha (movimento ou interação)
+          const move = r() < 0.6;
+          trap = { id: c.id, bucket: move ? 'move' : 'interact' };
+          if (r() < 0.5) c.session.sit(s.id);
+          if (move) { c.session.key(keyCode(1, 0)); run(t + 32); c.session.key(KEY_NONE); } else c.session.stand();
+        }
+        run(t + Math.floor(r() * 600));
+      }
+      cs.forEach((c) => c.session.key(KEY_NONE));
+      run(t + 8000);
+      for (const c of cs) {
+        const att = sim.room.conns.find((o) => o.att.id === c.id && !o.closed)!.att;
+        const me = c.session.self!.predictor.eval(sim.t).p;
+        const srv = evaluate(scene.map, motionFromWire(att.m!), sim.t).p;
+        const obs = cs.find((o) => o !== c)!;
+        adopted += c.session.seatStats.adopted;
+        expect({ seed, id: c.id, screen: c.session.selfSeat?.id ?? null, pending: c.session.pendingSit, near: dist(me, srv) < 0.05, observer: obs.session.peers.get(c.id)!.remote.seatAt(obs.session.renderT())?.id ?? null })
+          .toEqual({ seed, id: c.id, screen: att.seat?.id ?? null, pending: null, near: true, observer: att.seat?.id ?? null });
+        expect(c.closes).toEqual([]);
+      }
+      const occ = new Map<string, string[]>();
+      for (const o of sim.room.conns) if (!o.closed && o.att.hello && !o.att.replaced && o.att.seat) occ.set(o.att.seat.id, [...(occ.get(o.att.seat.id) ?? []), o.att.id]);
+      exclusive(occ);
+    }
+    expect(adopted).toBeGreaterThan(0); // o oráculo exercitou a reconciliação, não só o caminho feliz
   });
 });

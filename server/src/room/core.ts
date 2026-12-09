@@ -623,7 +623,7 @@ export class RoomCore {
    * P1.5a: sentar (RF-40, CA-03). Quem chega primeiro leva: validação e mutação sem `await`, um
    * evento por vez no DO. Regras: o assento existe na sala; ninguém mais o ocupa ou reservou; o
    * avatar está a até SEAT_REACH do centro do acesso (senta agora: o movimento vai para o centro do
-   * acesso, cobrando o arredondamento do crédito) ou caminha por um caminho que termina no acesso
+   * acesso, validado e cobrado como correção da ADR-0004) ou caminha por um caminho que termina no acesso
    * com chegada em até SEAT_ARRIVE_MS (reserva até a chegada). Um assento por pessoa: sentar em
    * outro libera o anterior. Idempotente por `q` e por estado.
    */
@@ -651,10 +651,13 @@ export class RoomCore {
       // (preferida mesmo ao alcance: quem observa vê a caminhada terminar antes de sentar)
       next = { ...a, lastQ: msg.q, seat: { id: seat.id, t0: Math.ceil(arrival) } };
     } else if (Math.hypot(ev.p.x - access.x, ev.p.y - access.y) <= SEAT_REACH) {
-      // senta agora: parado no centro do acesso (o deslocamento até ele sai do crédito de correção)
-      const credit = this.chargeQuantization(a.credit ?? newCredit(a.connectedAt), ev.p, access, now);
+      // senta agora: parado no centro do acesso. O deslocamento até ele é uma correção como as do
+      // movimento (ADR-0004): julgado por `judgeAnchor` — rota livre de colisão (reta ou L) e crédito
+      // suficiente. Só a aceitação integral senta; corte ou recusa não move nem cobra nada.
+      const v = judgeAnchor(this.scene.map, ev.p, access, a.credit ?? newCredit(a.connectedAt), now);
+      if (v.kind !== 'accept' || v.p.x !== access.x || v.p.y !== access.y) return fail('too_far');
       m = motionToWire({ kind: 'idle', p: access, t0: now });
-      next = { ...a, lastQ: msg.q, seat: { id: seat.id, t0: now }, m, credit, dir };
+      next = { ...a, lastQ: msg.q, seat: { id: seat.id, t0: now }, m, credit: v.credit, dir };
     } else {
       return fail('too_far');
     }

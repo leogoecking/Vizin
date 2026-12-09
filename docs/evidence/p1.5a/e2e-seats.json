@@ -1,13 +1,13 @@
 {
   "kind": "LOCAL (wrangler dev/workerd + D1 local + 2 Chromium headless via agent-browser; mesma máquina)",
-  "startedAt": "2026-12-09T03:23:23.643Z",
+  "startedAt": "2026-12-09T09:34:11.725Z",
   "sit": {
     "seat": "sofa-lounge#0",
-    "clickToSeatedMs": 1766,
-    "observerFrames": 23,
-    "firstSeatedFrame": 18,
+    "clickToSeatedMs": 1300,
+    "observerFrames": 26,
+    "firstSeatedFrame": 19,
     "beforeFirstSeated": {
-      "t": 6225.199999999255,
+      "t": 6450.30000000447,
       "seat": null,
       "x": 6.5,
       "y": 8.5,
@@ -37,16 +37,18 @@
       "seated": 1,
       "failed": 0,
       "stood": 1,
-      "ignored": 0
+      "ignored": 0,
+      "adopted": 0
     },
     "bia": {
       "requested": 2,
       "seated": 1,
       "failed": 1,
       "stood": 1,
-      "ignored": 0
+      "ignored": 0,
+      "adopted": 0
     }
   },
   "ok": true,
-  "finishedAt": "2026-12-09T03:23:50.960Z"
+  "finishedAt": "2026-12-09T09:34:39.835Z"
 }

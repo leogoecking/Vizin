@@ -200,7 +200,18 @@ export class NetSession {
   selfSeat: { id: string; t0: number } | null = null;
   /** `q` = 0: esperando o registro de movimento esvaziar (o `move.to` até o acesso sai antes). */
   pendingSit: { seat: string; q: number } | null = null;
-  readonly seatStats = { requested: 0, seated: 0, failed: 0, stood: 0, ignored: 0 };
+  /**
+   * Revisão P1.5a: o que a SALA diz do próprio avatar (último assento e movimento confirmados pela
+   * sequência de estado, pelo `welcome` e pelo snapshot), mesmo quando a tela ainda não os adotou
+   * (eco ignorado, movimento local à frente). Sem nada próprio em voo, a tela converge para isto.
+   */
+  private srvSeat: { id: string; t0: number } | null = null;
+  private srvMotion: MotionWire | null = null;
+  /** `q` do `stand` enviado e ainda sem resposta (evento `seat null`, `ack` ou erro). */
+  private standQ = 0;
+  /** Sentado pela sala com a predição ainda não alinhada ao movimento dela (havia ação em voo). */
+  private seatAlign = false;
+  readonly seatStats = { requested: 0, seated: 0, failed: 0, stood: 0, ignored: 0, adopted: 0 };
 
   constructor(private readonly opt: SessionOptions) {
     this.clock = new ClockSync(opt.now);
@@ -276,6 +287,7 @@ export class NetSession {
     this.connected = false;
     this.ready = false;
     if (this.pendingSit) { this.seatFailed('offline'); }
+    this.standQ = 0;
     // a predição continua desenhando o último estado; a fila de respostas se perde com a conexão
   }
 
@@ -424,7 +436,8 @@ export class NetSession {
   stand(): boolean {
     if (!this.connected || !this.ready || (!this.selfSeat && !this.pendingSit)) return false;
     this.pendingSit = null;
-    this.out({ t: 'stand', q: ++this.q });
+    this.standQ = ++this.q;
+    this.out({ t: 'stand', q: this.standQ });
     return true;
   }
 
@@ -447,17 +460,64 @@ export class NetSession {
     this.onEvent({ kind: 'seat_status', seat: p.seat, state: 'failed', code });
   }
 
+  /**
+   * A tela converge para a sala (revisão P1.5a): sem nada próprio em voo — pedido de assento,
+   * `stand`, movimento enviado ou por enviar, tecla segurada —, se o assento da tela difere do que a
+   * sala confirmou, adota o da sala; sentado, adota também o movimento dela (parado no acesso). Cobre
+   * o movimento recusado (limite, sem caminho) depois de levantar só na tela, o pedido cancelado na
+   * tela que a sala concedeu, o `stand` recusado e o eco perdido. Chamado a cada quadro.
+   */
+  private syncSeat(now: number): void {
+    const s = this.self;
+    if (!s || !this.ready || this.pendingSit || this.standQ || this.log.length || s.predictor.pendingCount > 0 || this.heldKey !== KEY_NONE) return;
+    const was = this.selfSeat?.id ?? null;
+    const want = this.srvSeat;
+    if (was === (want?.id ?? null)) {
+      // sentado, mas o eco chegou com ação própria em voo que a sala recusou depois (`seated`, limite):
+      // a predição ficou onde a tela andou; sentado não se anda, então adota o movimento da sala
+      if (want && this.seatAlign && this.srvMotion) s.predictor.reset(this.srvMotion, this.clock.offset, now);
+      this.seatAlign = false;
+      return;
+    }
+    this.seatAlign = false;
+    this.seatStats.adopted++;
+    this.selfSeat = want ? { ...want } : null;
+    if (want) {
+      if (this.srvMotion) s.predictor.reset(this.srvMotion, this.clock.offset, now);
+      this.onEvent({ kind: 'seat_status', seat: want.id, state: 'seated' });
+    } else if (was !== null) {
+      this.seatStats.stood++;
+      this.onEvent({ kind: 'seat_status', seat: was, state: 'stood' });
+    }
+  }
+
+  /** O pedido em voo foi resolvido sem eco (snapshot ou `ack`): sentado se a sala o tem no assento. */
+  private settlePendingSit(): void {
+    const p = this.pendingSit;
+    if (!p || p.q === 0) return;
+    if (this.srvSeat?.id !== p.seat) return this.seatFailed('unknown');
+    this.pendingSit = null;
+    this.selfSeat = { ...this.srvSeat };
+    this.seatAlign = true; // sentado: a predição adota o movimento da sala no repouso
+    this.seatStats.seated++;
+    this.onEvent({ kind: 'seat_status', seat: p.seat, state: 'seated' });
+  }
+
   /** Evento `seat` do próprio avatar. */
   private onSelfSeat(m: Extract<ServerMsg, { t: 'seat' }>, now: number): void {
     const s = this.self!;
+    this.srvSeat = m.seat !== null ? { id: m.seat, t0: m.t0 } : null;
+    if (m.m) this.srvMotion = m.m;
+    if (m.seat === null) this.standQ = 0;
     if (m.seat !== null) {
       // só vale o eco do pedido ainda de pé: se o jogador andou depois de pedir, o `move` que vem
       // em seguida já o levanta na sala — adotar agora faria o avatar piscar no assento
-      if (this.pendingSit?.seat !== m.seat) { this.seatStats.ignored++; return; }
+      if (this.pendingSit?.seat !== m.seat) { if (this.selfSeat?.id !== m.seat) this.seatStats.ignored++; return; }
       this.pendingSit = null;
       this.selfSeat = { id: m.seat, t0: m.t0 };
       s.dir = m.dir;
       if (m.m && !this.log.length && s.predictor.pendingCount === 0) s.predictor.reset(m.m, this.clock.offset, now);
+      else if (m.m) this.seatAlign = true;
       this.seatStats.seated++;
       this.onEvent({ kind: 'seat_status', seat: m.seat, state: 'seated' });
       return;
@@ -630,6 +690,7 @@ export class NetSession {
     if (this.self && this.ready) {
       this.flush(now);
       this.flushSit(now);
+      this.syncSeat(now);
       // reancoragem: só sem nada por enviar (a mensagem que sair já é a âncora) e com ficha
       // (se não houver ficha, a âncora espera no registro como qualquer entrada)
       const e = this.log.length ? null : this.self.predictor.anchorDue(now);
@@ -689,6 +750,9 @@ export class NetSession {
         if (m.t === 'leave') { this.peers.delete(m.id); this.onEvent({ kind: 'leave', id: m.id }); return; }
         if (this.self && m.id === this.self.id) {
           // a sala levantou o avatar (movimento válido): o local já levantou ao andar
+          this.srvSeat = null;
+          this.srvMotion = m.m;
+          this.seatAlign = false;
           if (this.selfSeat) { const was = this.selfSeat.id; this.selfSeat = null; this.seatStats.stood++; this.onEvent({ kind: 'seat_status', seat: was, state: 'stood' }); }
           this.limitedStreak = 0;
           this.earlyStopUsed = false;
@@ -720,13 +784,18 @@ export class NetSession {
         if (m.re === 'look') this.onLookError(m.code, now);
         if (m.re === 'chat') this.onChatError(m.code, m.q, m.wait);
         if (m.re === 'sit' && this.pendingSit && this.pendingSit.q !== 0 && (m.q === undefined || m.q === this.pendingSit.q)) this.seatFailed(m.code);
+        if (m.re === 'stand') this.standQ = 0; // recusado: a sala não mudou (o quadro seguinte reconcilia)
         this.onEvent({ kind: 'error', code: m.code, re: m.re });
         return;
       case 'notice':
         this.onEvent({ kind: 'notice', code: m.code, ...(m.until !== undefined ? { inMs: Math.max(0, m.until - this.clock.serverNow()) } : {}) });
         return;
       case 'chat': return this.onChat(m);
-      case 'ack': return this.onAck(m.q, now);
+      case 'ack':
+        // `sit` confirmado sem evento (a sala já o tinha nesse assento, ou `q` repetida)
+        if (this.pendingSit && this.pendingSit.q !== 0 && m.q >= this.pendingSit.q) this.settlePendingSit();
+        if (this.standQ && m.q >= this.standQ) this.standQ = 0;
+        return this.onAck(m.q, now);
     }
   }
 
@@ -788,7 +857,10 @@ export class NetSession {
       // conexão nova: o assento é o que a sala diz (reconexão e substituição entram em pé)
       const was = this.selfSeat?.id ?? null;
       this.selfSeat = me.seat ? { ...me.seat } : null;
+      this.srvSeat = me.seat ? { ...me.seat } : null;
+      this.srvMotion = me.m;
       this.pendingSit = null;
+      this.standQ = 0;
       if (was !== null && this.selfSeat?.id !== was) { this.seatStats.stood++; this.onEvent({ kind: 'seat_status', seat: was, state: 'stood' }); }
     }
     for (const a of m.avatars) if (a.id !== m.you) this.upsert(a, now, false);
@@ -806,6 +878,11 @@ export class NetSession {
     for (const id of [...this.peers.keys()]) if (!ids.has(id)) this.peers.delete(id);
     for (const a of avatars) {
       if (this.self && a.id === this.self.id) {
+        this.srvSeat = a.seat ? { ...a.seat } : null;
+        this.srvMotion = a.m;
+        // o snapshot responde a um `resync` pedido DEPOIS de a sala processar o `sit` (a lacuna que
+        // o motivou veio do eco): com o assento nele, o pedido está concedido
+        if (this.pendingSit && this.pendingSit.q !== 0 && this.srvSeat?.id === this.pendingSit.seat) this.settlePendingSit();
         // só adota se não há ação local em voo NEM por enviar: as entradas do registro já estão na
         // tela (local-first) e o servidor ainda vai reaplicá-las; adotar agora desfaria o que o
         // jogador fez. O eco do lote reconcilia.
