@@ -20,7 +20,7 @@
 - [ ] Sem novas dependências (ou discutidas antes na issue: #…)
 - [ ] Não muda arte, paletas, salas nem a identidade visual (ou foi combinado antes na issue: #…)
 - [ ] Sem segredos, tokens ou dados pessoais no código, nos testes ou nas capturas
-- [ ] Não altera `wrangler.jsonc`, CI, `tools/contrib/` nem configurações de segurança (ou foi combinado antes)
+- [ ] Não altera os arquivos `wrangler*.jsonc`, CI, `tools/contrib/` nem configurações de segurança (ou foi combinado antes)
 
 ## Fora deste PR
 

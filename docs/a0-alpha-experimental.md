@@ -56,7 +56,7 @@ Sem painel: a rota `POST /api/admin` do Worker, chamada do terminal do propriet�
 - erros de segredo por rede: 5, depois 1 por minuto; insistir bloqueia a rede (1 min, dobrando até 1 h), inclusive para o segredo certo. Há também um limite geral de 60 pedidos em rajada por rede;
 - cada ação gera um log `{"event":"admin","action","ok","user"}` com o id interno, sem nickname nem segredo.
 
-**Preparação (uma vez, no terminal do proprietário):** gerar um segredo aleatório (por exemplo, `openssl rand -base64 48`), guardá-lo no gerenciador de senhas e gravá-lo com `npx wrangler secret put ADMIN_SECRET --env staging`. O comando pede o valor sem mostrá-lo.
+**Preparação (uma vez, no terminal do proprietário):** gerar um segredo aleatório (por exemplo, `openssl rand -base64 48`), guardá-lo no gerenciador de senhas e gravá-lo com `npm run secret:staging -- ADMIN_SECRET` (CR.1.6). O comando pede o valor sem mostrá-lo.
 
 **Uso (o segredo não vai para o histórico nem para a linha de comando do `curl`):**
 
@@ -94,7 +94,7 @@ vz '{"action":"status","nickname":"fulano"}'
 
 **Alternativas e redundância:**
 - `MP_ENABLED: "0"` + deploy continua valendo **só para novas admissões**: o Worker recusa o upgrade e o health anuncia `mp: false`, e a sonda do cliente mostra "multiplayer fechado" com saída offline (não mais "acesso negado"). **O deploy não é garantia de desconexão:** conexões abertas podem sobreviver a ele. Para tirar quem já está conectado, use `mp-close`, que fecha as conexões e confirma quantas fechou;
-- se o Worker estiver sem `ADMIN_SECRET`, os comandos SQL de sempre continuam disponíveis (`npx wrangler d1 execute DB --env staging --remote --command "…"`), mas a suspensão por SQL **não** derruba a conexão aberta (D24).
+- se o Worker estiver sem `ADMIN_SECRET`, os comandos SQL de sempre continuam disponíveis (`npx wrangler d1 execute DB -c wrangler.staging.local.jsonc --env staging --remote --command "…"`), mas a suspensão por SQL **não** derruba a conexão aberta (D24).
 
 Acompanhamento diário: painel da Cloudflare (Workers, Durable Objects, D1) contra o [orçamento](infrastructure-budget.md); com mais de 70% de qualquer franquia, pausar cadastros; com mais de 90%, fechar o multiplayer.
 

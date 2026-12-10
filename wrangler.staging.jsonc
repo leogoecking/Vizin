@@ -1,0 +1,69 @@
+// CR.1.6 — MODELO da configuração da alpha pública (Worker `colai`). Versionado, sem dados de
+// conta: o id do D1 é um marcador e o deploy o recusa. A configuração REAL fica numa cópia local
+// fora do git, `wrangler.staging.local.jsonc` (`npm run config:local` cria a partir deste modelo),
+// e só é usada pelos scripts com trava:
+//   npm run deploy:staging · npm run db:migrate:staging · npm run secret:staging -- NOME
+// Sem a cópia local, a trava recusa o comando antes de chamar o Wrangler
+// (procedimento: docs/cr.1.6-configuracao-local.md).
+// O nível de cima repete o env.staging: `-c` + qualquer `--env`/nenhum publica o mesmo Worker.
+// Sem segredos aqui: AUTH_SECRET, STAGING_ADMISSION_SECRET, TURNSTILE_SECRET e ADMIN_SECRET são
+// Worker Secrets (`npm run secret:staging -- NOME`).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "colai", // → https://colai.vizin.workers.dev
+  "main": "server/src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/ws/*", "/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+  // D1 da identidade: troque o marcador pelo id real SÓ na cópia local
+  "d1_databases": [
+    { "binding": "DB", "database_name": "vizin-staging", "database_id": "00000000-0000-4000-8000-0000000a1fa0", "migrations_dir": "server/migrations" }
+  ],
+  "vars": {
+    // a própria origem do Worker já é aceita; acrescente outras só se necessário
+    "ALLOWED_ORIGINS": "",
+    "MP_ENABLED": "1",
+    "DEV_PROBES": "0",
+    "ROOM_CAPACITY": "25",
+    "AUTH_MODE": "session",
+    // cadastro público: fechado no modelo; abrir é decisão do proprietário, na cópia local
+    "SIGNUP_ENABLED": "0",
+    // chave PÚBLICA do Turnstile (a secreta é Worker Secret); vazia = sem Turnstile
+    "TURNSTILE_SITE_KEY": ""
+  },
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "env": {
+    "staging": {
+      "name": "colai",
+      "workers_dev": true,
+      "preview_urls": false,
+      "durable_objects": {
+        "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "vizin-staging", "database_id": "00000000-0000-4000-8000-0000000a1fa0", "migrations_dir": "server/migrations" }
+      ],
+      "vars": {
+        "ALLOWED_ORIGINS": "",
+        "MP_ENABLED": "1",
+        "DEV_PROBES": "0",
+        "ROOM_CAPACITY": "25",
+        "AUTH_MODE": "session",
+        "SIGNUP_ENABLED": "0",
+        "TURNSTILE_SITE_KEY": ""
+      },
+      "observability": { "enabled": true, "head_sampling_rate": 1 }
+    }
+  }
+}

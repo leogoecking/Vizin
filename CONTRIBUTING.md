@@ -60,7 +60,7 @@ Procure antes se já existe uma issue parecida. Não cole tokens, cookies, senha
 2. Mantenha o PR **pequeno e focado** em um assunto. Refatorações amplas, mudanças de arte ou de infraestrutura precisam de issue aprovada antes.
 3. **Sem novas dependências** sem discussão prévia: o `package-lock.json` não deve mudar à toa. PRs que mudam dependências não conseguem ser reproduzidos no ambiente de auditoria offline e demoram mais.
 4. **Arte:** veja [Arte e identidade](#arte-e-identidade). PRs de arte sem combinação prévia são fechados.
-5. **Não mexa** em `wrangler.jsonc`, nos fluxos de CI, em `tools/contrib/` (auditoria de contribuições) ou em configurações de segurança sem combinar antes. Esses PRs são recusados sem discussão prévia.
+5. **Não mexa** nos arquivos `wrangler*.jsonc`, nos fluxos de CI, em `tools/contrib/` (auditoria de contribuições) ou em configurações de segurança sem combinar antes. Esses PRs são recusados sem discussão prévia.
 6. Preencha o modelo do PR: o que muda, por quê, como testou e o que ficou de fora.
 7. Commits em português ou inglês, com mensagem que diga o que muda (`fix(chat): …`, `feat(avatar): …`), **assinados com `git commit -s`**.
 

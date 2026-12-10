@@ -49,7 +49,7 @@ Não foi presumida compatibilidade. Os testes LOCAL deram dois resultados:
   - token do GitHub do operador;
   - chaves SSH;
   - credencial do Claude;
-  - configuração local de staging (`wrangler.jsonc`, que tem mudanças não versionadas);
+  - configuração local dos ambientes remotos (`wrangler.staging.local.jsonc` e `wrangler.test.local.jsonc`, fora do git desde a CR.1.6; o `git archive` da auditoria nunca as inclui);
   - `~/.wrangler` e `~/.cloudflared`;
   - outros projetos em `~/Projects`;
   - Docker (o socket equivale a root);

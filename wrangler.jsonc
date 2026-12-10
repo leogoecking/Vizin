@@ -1,4 +1,11 @@
-// Vizin — Worker + Durable Object + D1 (plano gratuito da Cloudflare).
+// Vizin — Worker + Durable Object + D1 (plano gratuito da Cloudflare). Este arquivo é só o de
+// DESENVOLVIMENTO LOCAL e da CI (`wrangler dev`, testes de integração): não tem ambientes remotos.
+// A alpha pública (`colai`) e a homologação (`vizin-test`) usam modelos versionados
+// (wrangler.staging.jsonc, wrangler.test.jsonc) e cópias LOCAIS fora do git
+// (wrangler.staging.local.jsonc, wrangler.test.local.jsonc), sempre pelos scripts `npm run
+// deploy:*`, que recusam publicar sem a cópia local (CR.1.6, docs/cr.1.6-configuracao-local.md).
+// `env` VAZIO de propósito: com ele, o Wrangler recusa qualquer `--env staging|test` contra este
+// arquivo (sem a seção, só avisaria e publicaria o nível de cima).
 // Sem segredos aqui: STAGING_ADMISSION_SECRET e AUTH_SECRET são Worker Secrets
 // (`wrangler secret put`) ou .dev.vars local (no .gitignore). Nada pago: Workers Free, DO com
 // backend SQLite (o único do plano gratuito), Static Assets (gratuitos) e D1 Free (P1.2a);
@@ -23,8 +30,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
   // P1.2a (ADR-0010): D1 da identidade. Local: banco do Miniflare (o id abaixo não é de nenhuma
-  // conta; `wrangler d1 migrations apply DB --local` cria as tabelas). O staging ainda não tem D1:
-  // criar o banco remoto é decisão do proprietário (procedimento em docs/p1.2a-identidade-acesso.md).
+  // conta; `wrangler d1 migrations apply DB --local` cria as tabelas).
   "d1_databases": [
     { "binding": "DB", "database_name": "vizin-dev", "database_id": "00000000-0000-4000-8000-000000000000", "migrations_dir": "server/migrations" }
   ],
@@ -39,28 +45,6 @@
     "SIGNUP_ENABLED": "0"
   },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
-  "env": {
-    // Staging fechado: `npx wrangler deploy --env staging` (procedimento em docs/p1.0-multiplayer-poc.md).
-    "staging": {
-      "name": "colai", // → https://colai.vizin.workers.dev
-      "workers_dev": true,
-      "preview_urls": false,
-      "durable_objects": {
-        "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }]
-      },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
-      "vars": {
-        // a própria origem do Worker já é aceita; acrescente outras só se necessário
-        "ALLOWED_ORIGINS": "",
-        "MP_ENABLED": "1",
-        "DEV_PROBES": "0",
-        // ensaio de 30 bots: 30 (máximo do PRD por instância); volte a 25 depois
-        "ROOM_CAPACITY": "25",
-        // P1.2a: o staging segue no token da P1.0 até existir o D1 remoto (sem binding aqui)
-        "AUTH_MODE": "token",
-        "SIGNUP_ENABLED": "0"
-      },
-      "observability": { "enabled": true, "head_sampling_rate": 1 }
-    }
-  }
+  // vazio de propósito (veja o cabeçalho): não acrescente ambientes aqui
+  "env": {}
 }

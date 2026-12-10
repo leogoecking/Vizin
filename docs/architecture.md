@@ -89,7 +89,8 @@ src/core/        + motion.ts  (avaliação sob demanda, validação de segmento 
 src/net/         protocol.ts (tipos + validadores), codes.ts, clock.ts, client.ts (WebSocket, reconexão)
                  → protocol/codes/clock são puros e compartilhados; client.ts só no navegador
 server/
-  wrangler.jsonc       Worker + assets + binding ROOM (RoomDO) + D1, ambientes staging/production
+  wrangler.jsonc       Worker + assets + binding ROOM (RoomDO) + D1, só desenvolvimento/CI (CR.1.6)
+  wrangler.staging.jsonc · wrangler.test.jsonc   modelos dos ambientes remotos; reais em *.local.jsonc (fora do git)
   tsconfig.json        tipos do Workers; inclui src/core, src/world, src/avatar, src/net
   src/index.ts         fetch: roteamento /api/*, /ws/*; nada além de roteamento e admissão
   src/auth/            OAuth (PKCE, state, nonce), sessões, cookies
