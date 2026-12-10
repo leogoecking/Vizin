@@ -2,6 +2,7 @@
 
 **Status:** estrutura implementada e verificada **LOCAL**, em revisão no PR #23 (sem merge, sem provisionamento remoto e sem deploy) · **Data:** 2026-12-09 · **Base:** `main` em `61e614c`
 **Revisão 1 (2026-12-09):** a pedido do proprietário, Cloudflare Access e Zero Trust saíram. O acesso restrito agora reaproveita o convite por token da P1.0.
+**Atualização (CR.1.6, 2026-12-10):** a configuração real fica numa cópia local fora do git (`wrangler.test.local.jsonc`), e `wrangler.test.jsonc` virou modelo. A trava passou a `tools/deploy/guard.ts`. Procedimento em [cr.1.6](cr.1.6-configuracao-local.md).
 
 ## 1. Escopo
 
@@ -16,7 +17,7 @@ Um ambiente Wrangler `test`, com o Worker `vizin-test`, para homologar versões 
 
 | Item | `test` | Alpha (`colai`), inalterada |
 |---|---|---|
-| Configuração | `wrangler.test.jsonc`, arquivo próprio só com o env `test` | `wrangler.jsonc` (cópia privada local) |
+| Configuração | modelo `wrangler.test.jsonc` (só o env `test`) e cópia local `wrangler.test.local.jsonc` (CR.1.6) | modelo `wrangler.staging.jsonc` e cópia local `wrangler.staging.local.jsonc` |
 | Worker / Durable Object | `vizin-test`, com namespace de DO próprio (`ROOM` → `RoomDO`, sem `script_name`) | `colai` |
 | D1 | `vizin-test`, exclusivo, com as mesmas migrations | `vizin-staging` |
 | Secrets | próprios: `AUTH_SECRET` e `STAGING_ADMISSION_SECRET` (obrigatórios); `ADMIN_SECRET` opcional. **Nunca os valores da alpha** | os da alpha |
@@ -32,11 +33,12 @@ Um ambiente Wrangler `test`, com o Worker `vizin-test`, para homologar versões 
 - **Revogação:** trocar o segredo, ou deixar o token vencer.
 
 **Proteções contra deploy acidental na alpha:**
-- **`wrangler.jsonc` sem env `test`:** um `wrangler deploy --env test` contra ele é recusado pelo próprio Wrangler.
+- **`wrangler.jsonc` só de desenvolvimento, com `"env": {}`:** um `wrangler deploy --env test` (ou `staging`) contra ele é recusado pelo próprio Wrangler.
 - **Nível de cima igual ao `env.test`:** um deploy sem `--env` publica o mesmo Worker isolado e fechado.
-- **Trava `tools/deploy/test-guard.ts`,** que roda em `deploy:test`, `db:migrate:test` e `secret:test`:
+- **Trava `tools/deploy/guard.ts`,** que roda em `deploy:test`, `db:migrate:test` e `secret:test`:
+  - recusa sem as cópias locais do `test` e da alpha;
   - exige `VZ_CONFIRM=vizin-test` e recusa um `CLOUDFLARE_ENV` de outro ambiente;
-  - recusa qualquer coincidência com a alpha (comparando com o `wrangler.jsonc` local, inclusive a parte privada): nome de Worker, nome ou id de D1, `script_name`, rotas, prévias, convite desligado, modo token, sondas, segredo em `vars` e o id-marcador do D1;
+  - recusa qualquer coincidência com a alpha (comparando com a cópia local real da alpha): nome de Worker, nome ou id de D1, `script_name`, rotas, prévias, convite desligado, modo token, sondas, segredo em `vars` e o id-marcador do D1;
   - executa o Wrangler com o **alvo fixo** e aceita só uma lista fechada de argumentos extras (um `-- --name colai` é recusado);
   - nunca imprime ids.
 
@@ -46,8 +48,9 @@ Pré-requisito: `npx wrangler login`. Nada abaixo toca o `colai`.
 
 1. **D1:**
    - rode `npx wrangler d1 create vizin-test`;
-   - troque o marcador `00000000-0000-4000-8000-00000000c815` pelo id retornado, **nos dois lugares** de `wrangler.test.jsonc`. O id não é segredo: pode ir para o commit ou ficar como alteração local;
-   - confira com `npm run check:test-env`.
+   - crie as cópias locais com `npm run config:local` (não sobrescreve nada);
+   - troque o marcador `00000000-0000-4000-8000-00000000c815` pelo id retornado, **nos dois lugares** de `wrangler.test.local.jsonc` (nunca no modelo);
+   - confira com `VZ_CONFIRM=vizin-test node tools/deploy/guard.ts test`.
 2. **Migrations:** `VZ_CONFIRM=vizin-test npm run db:migrate:test`.
 3. **Primeiro deploy, com os secrets.** Gere segredos novos, que nunca são os da alpha, e guarde-os no gerenciador de senhas. O arquivo temporário fica fora do repositório e é JSON de propósito: no formato dotenv, o Wrangler expande `$VAR` e o ambiente do processo sobrescreve o arquivo.
    ```sh
@@ -70,7 +73,7 @@ Pré-requisito: `npx wrangler login`. Nada abaixo toca o `colai`.
 
 1. Faça o deploy de `test` a partir de um checkout limpo da `main`, no SHA a homologar.
 2. **Cadastro:**
-   - mude `SIGNUP_ENABLED` para `"1"` nos dois escopos, como alteração local;
+   - mude `SIGNUP_ENABLED` para `"1"` nos dois escopos de `wrangler.test.local.jsonc`;
    - publique com `VZ_CONFIRM=vizin-test VZ_TEST_SIGNUP=autorizado npm run deploy:test`. Sem essa variável, a trava recusa;
    - ao terminar, volte a `"0"` e publique de novo. `signup-pause`/`signup-resume` (A0 §5) também valem aqui.
 3. **Roteiro mínimo**, com dois navegadores, cada um com o próprio convite e um nickname sintético (`teste_01`…):
@@ -92,7 +95,7 @@ Pré-requisito: `npx wrangler login`. Nada abaixo toca o `colai`.
 
 - Confira que `content` e `proto` de `/api/health` são iguais no `test` e no `colai`.
 - Migrations: primeiro no `test`, depois na alpha, do mesmo SHA e só compatíveis com a versão anterior.
-- Reversão no `test`: `npx wrangler rollback -c wrangler.test.jsonc --env test`.
+- Reversão no `test`: `npx wrangler rollback -c wrangler.test.local.jsonc --env test`.
 
 ## 6. Plano gratuito
 
@@ -104,7 +107,7 @@ Pré-requisito: `npx wrangler login`. Nada abaixo toca o `colai`.
 
 | Verificação | Resultado | Onde |
 |---|---|---|
-| `tests/test-env.test.ts`: configuração isolada, igualdade entre escopos, scripts, mutações da trava (inclusive contra a cópia privada simulada; ids nunca impressos) e alvo fixo com 16 argumentos proibidos | 20/20 | LOCAL |
+| `tests/test-env.test.ts` (desde a CR.1.6, `tests/deploy-guard.test.ts`): configuração isolada, igualdade entre escopos, scripts, mutações da trava (inclusive contra a cópia privada simulada; ids nunca impressos) e alvo fixo com 16 argumentos proibidos | 20/20 | LOCAL |
 | `tests/test-gate.test.ts`: falha fechada sem segredo; sem cookie, página de convite e 403 na API e no WebSocket, sem tocar no DO; POST válido grava o cookie sem ecoar o token; POST inválido, de outra origem ou de outro método é recusado; alpha sem mudança; link `--convite` | 7/7 | LOCAL |
 | `itests/test-env.int.test.ts` (workerd, `wrangler dev -c wrangler.test.jsonc --env test`, D1 local): 503 sem segredo e 401/403 sem convite em todas as rotas, inclusive a página e o WebSocket; com convite, a página real, o health em modo sessão, o cadastro fechado e a sala exigindo a sessão; `secrets.required`; nenhum valor nos logs | 4/4 | LOCAL |
 | Navegador real (agent-browser) contra o `wrangler dev` da configuração do `test`: o link `--convite` aberto numa aba nova e numa aba que já mostrava a página de convite (só o fragmento muda e a página não recarrega; achado corrigido com `hashchange`) leva à entrada normal do jogo, com o aviso de cadastro fechado; o cookie não é visível ao JavaScript; o token sai da barra de endereço | ok | LOCAL |
@@ -130,5 +133,4 @@ Pré-requisito: `npx wrangler login`. Nada abaixo toca o `colai`.
 ## 9. Pendências (proprietário)
 
 - Provisionamento (§3).
-- Decidir se o id do D1 vai para o commit.
 - Homologação com dois navegadores (§4) e registro das evidências.

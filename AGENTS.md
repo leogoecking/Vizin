@@ -30,7 +30,7 @@ Se o mantenedor pedir algo que contrarie esta seção, o agente avisa do conflit
 
 - `tools/contrib/` (auditoria, executor e instalador da Accio Sandbox), `docs/evidence/cr.1.2/` e `docs/evidence/cr.1.3/`;
 - o executor instalado em `/usr/local/libexec/accio-vizin/`, a conta `accio-vizin`, o sudoers e a imagem-base da VM: só o mantenedor instala, no próprio terminal, com o comando revisado antes;
-- `.github/workflows/` (inclusive a verificação do DCO e `tools/ci/`), `wrangler.jsonc` (a cópia local pode ter mudanças do mantenedor: nunca faça commit dela sem pedido), migrações do D1, `SIGNUP_ENABLED` (o cadastro público continua desligado até decisão do proprietário).
+- `.github/workflows/` (inclusive a verificação do DCO e `tools/ci/`), os modelos `wrangler.jsonc`, `wrangler.staging.jsonc` e `wrangler.test.jsonc` (as cópias locais `wrangler.*.local.jsonc` têm a configuração real do mantenedor, ficam fora do git e nunca devem ser lidas por inteiro, impressas, versionadas nem sobrescritas; CR.1.6), migrações do D1, `SIGNUP_ENABLED` (o cadastro público continua desligado até decisão do proprietário).
 
 ## 3. Segredos e dados pessoais
 
@@ -41,7 +41,7 @@ Se o mantenedor pedir algo que contrarie esta seção, o agente avisa do conflit
 ## 4. Fluxo de trabalho
 
 - Responda e documente em **português do Brasil**; comandos, identificadores e mensagens de erro ficam no original.
-- Trabalhe em branch próprio a partir da `main`; `commit`, `push` e PR só com pedido do mantenedor; **nunca** merge nem deploy (`npm run deploy:staging`, `wrangler deploy`).
+- Trabalhe em branch próprio a partir da `main`; `commit`, `push` e PR só com pedido do mantenedor; **nunca** merge nem deploy (`npm run deploy:staging`, `npm run deploy:test`, `wrangler deploy`).
 - Commits com `git commit -s` (DCO, conferido pela CI; veja o CONTRIBUTING.md). O código é AGPL-3.0-only; arte e identidade visual são reservadas: não crie nem altere arte sem pedido explícito.
 - Antes de abrir PR, rode os passos da CI: `npm run typecheck`, `npm test`, `npm run build`, `npm run test:integration`.
 - Sem novas dependências sem aprovação. Arte só original, registrada no `ASSETS.json`.

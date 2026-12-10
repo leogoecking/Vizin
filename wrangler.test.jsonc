@@ -1,9 +1,10 @@
 // Vizin — ambiente de homologação isolado `test` (CR.1.5; procedimento em docs/cr.1.5-ambiente-test.md).
 //
-// Arquivo PRÓPRIO, separado do wrangler.jsonc (alpha pública `colai`, com configuração privada
-// local): nada aqui aponta para recursos da alpha, e `wrangler deploy --env test` contra o
-// wrangler.jsonc falha (lá não existe `test`). Use sempre `npm run deploy:test`, que confere o
-// isolamento (tools/deploy/test-guard.ts) e publica com o alvo fixo.
+// MODELO versionado (CR.1.6): o id do D1 é um marcador. A configuração REAL fica na cópia local
+// fora do git, `wrangler.test.local.jsonc` (`npm run config:local` cria a partir deste modelo), e só
+// os scripts com trava a usam (`npm run deploy:test`, `db:migrate:test`, `secret:test`), que conferem
+// o isolamento em relação à alpha (tools/deploy/guard.ts) e publicam com o alvo fixo. Nada aqui
+// aponta para recursos da alpha, e o wrangler.jsonc (só desenvolvimento) não tem ambientes.
 //
 // Mesma arquitetura e funcionalidades da alpha (Worker + RoomDO + D1 + Static Assets, sessão por
 // nickname). Exclusivos deste ambiente: Worker `vizin-test` (namespace próprio de Durable Object),
