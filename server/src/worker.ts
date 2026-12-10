@@ -2,6 +2,9 @@
 // código. Toda recusa acontece AQUI, antes de tocar no Durable Object (cada pedido ao DO conta no
 // limite diário gratuito de 100 mil).
 //
+// Ambiente `test` (CR.1.5, wrangler.test.jsonc): todo pedido passa pelo código (run_worker_first)
+// e o convite (server/src/test-gate.ts) vem antes de qualquer rota.
+//
 // Admissão no WebSocket (P1.2a, ADR-0010):
 // - AUTH_MODE=session: só a sessão do cookie __Host-vz_session (validada no D1) admite. O token
 //   manual da P1.0 é recusado — não há caminho alternativo. Sem D1/segredo: 503 (falha fechada).
@@ -16,6 +19,7 @@ import { Guard } from './auth/guard';
 import { netKey } from './auth/primitives';
 import type { Env } from './env';
 import { json, originAllowed } from './http';
+import { testGate } from './test-gate';
 
 function authFailure(e: unknown): Response {
   console.log(JSON.stringify({ event: 'auth_error', kind: e instanceof Error ? e.name : typeof e })); // sem mensagem: pode conter dados
@@ -46,6 +50,10 @@ export function createHandler(deps: AuthDeps = defaultDeps(new Guard())) {
   return {
     async fetch(req: Request, env: Env): Promise<Response> {
       const url = new URL(req.url);
+
+      // CR.1.5: ambiente `test` — convite antes de tudo (página, API e WebSocket)
+      const denied = await testGate(req, env);
+      if (denied) return denied;
 
       if (url.pathname === '/api/health') {
         let mp = env.MP_ENABLED !== '0';

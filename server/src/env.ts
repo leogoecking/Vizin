@@ -49,4 +49,9 @@ export interface Env {
    * expulsar, interruptores, titularidade). Ausente = rota desligada (404). Nunca em var.
    */
   ADMIN_SECRET?: string;
+  /**
+   * CR.1.5: "1" (só no ambiente `test`) exige em todo pedido o cookie de acesso com um token de
+   * convite da P1.0 válido (STAGING_ADMISSION_SECRET), em server/src/test-gate.ts.
+   */
+  TEST_ACCESS?: string;
 }

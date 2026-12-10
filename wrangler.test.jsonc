@@ -1,0 +1,79 @@
+// Vizin — ambiente de homologação isolado `test` (CR.1.5; procedimento em docs/cr.1.5-ambiente-test.md).
+//
+// Arquivo PRÓPRIO, separado do wrangler.jsonc (alpha pública `colai`, com configuração privada
+// local): nada aqui aponta para recursos da alpha, e `wrangler deploy --env test` contra o
+// wrangler.jsonc falha (lá não existe `test`). Use sempre `npm run deploy:test`, que confere o
+// isolamento (tools/deploy/test-guard.ts) e publica com o alvo fixo.
+//
+// Mesma arquitetura e funcionalidades da alpha (Worker + RoomDO + D1 + Static Assets, sessão por
+// nickname). Exclusivos deste ambiente: Worker `vizin-test` (namespace próprio de Durable Object),
+// D1 `vizin-test` e secrets próprios. Acesso restrito pelo convite da P1.0 (TEST_ACCESS: cookie
+// com o token HMAC de tools/net/mint-token.mjs), antes da sessão do jogo. Plano gratuito.
+//
+// O nível de cima repete o `env.test` de propósito (o teste de isolamento confere a igualdade): um
+// `wrangler deploy -c wrangler.test.jsonc` sem `--env` publica o MESMO Worker isolado e fechado.
+// Sem segredos aqui: AUTH_SECRET e STAGING_ADMISSION_SECRET (e, se usados, ADMIN_SECRET,
+// TURNSTILE_SECRET, CHAT_FILTER_TERMS) são Worker Secrets deste ambiente, nunca os da alpha.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vizin-test",
+  "main": "server/src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  // URLs de prévia publicariam versões fora do fluxo de homologação: desligadas
+  "preview_urls": false,
+  // todo pedido passa pelo Worker (inclusive assets): o convite vale para a página também
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+  // D1 exclusivo. O id abaixo é um marcador: o deploy é recusado até ele ser trocado pelo id do
+  // `wrangler d1 create vizin-test` (procedimento §3). Nunca o id do D1 da alpha.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "vizin-test", "database_id": "00000000-0000-4000-8000-00000000c815", "migrations_dir": "server/migrations" }
+  ],
+  "vars": {
+    // só a própria origem (https://vizin-test.<subdomínio>.workers.dev)
+    "ALLOWED_ORIGINS": "",
+    "MP_ENABLED": "1",
+    "DEV_PROBES": "0",
+    "ROOM_CAPACITY": "25",
+    "AUTH_MODE": "session",
+    // fechado até configuração e autorização do proprietário (procedimento §5)
+    "SIGNUP_ENABLED": "0",
+    "TEST_ACCESS": "1"
+  },
+  "secrets": { "required": ["AUTH_SECRET", "STAGING_ADMISSION_SECRET"] },
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "env": {
+    "test": {
+      "name": "vizin-test",
+      "workers_dev": true,
+      "preview_urls": false,
+      "durable_objects": {
+        "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "vizin-test", "database_id": "00000000-0000-4000-8000-00000000c815", "migrations_dir": "server/migrations" }
+      ],
+      "vars": {
+        "ALLOWED_ORIGINS": "",
+        "MP_ENABLED": "1",
+        "DEV_PROBES": "0",
+        "ROOM_CAPACITY": "25",
+        "AUTH_MODE": "session",
+        "SIGNUP_ENABLED": "0",
+        "TEST_ACCESS": "1"
+      },
+      "secrets": { "required": ["AUTH_SECRET", "STAGING_ADMISSION_SECRET"] },
+      "observability": { "enabled": true, "head_sampling_rate": 1 }
+    }
+  }
+}

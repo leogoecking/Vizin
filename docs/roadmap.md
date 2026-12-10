@@ -33,6 +33,8 @@ flowchart TD
 
 **Caminho crítico:** P1.0 → P1.1 → P1.2 → P1.3 → P1.4 → A1. A avaliação jurídica corre em paralelo e bloqueia a A1 (textos mínimos) e a P1.9 (textos revisados e política de idade).
 
+**Homologação (CR.1.5, 2026-12-09):** as versões passam pelo ambiente isolado `test` (Worker `vizin-test`, acesso por convite da P1.0) antes da alpha pública. A estrutura está em revisão, e o provisionamento é do proprietário ([registro](cr.1.5-ambiente-test.md)).
+
 ---
 
 ## P1.0 — Prova de conceito multiplayer
