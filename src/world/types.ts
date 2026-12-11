@@ -28,6 +28,11 @@ export interface SeatDef {
   hip?: [number, number];
   /** P1.5b: colunas da pose (`sit`: cadeira; `sitLow`: puff e rede). Padrão `sit`. */
   pose?: SeatPoseKind;
+  /**
+   * P1.5b: a frente do móvel (`<sprite>.front`) cobre quem senta aqui. Padrão true; `false` onde
+   * as pernas ficam do lado da câmera e a frente as cortaria (banqueta vista de frente).
+   */
+  occluded?: boolean;
 }
 
 export type SeatPoseKind = 'sit' | 'sitLow';

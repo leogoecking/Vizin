@@ -196,22 +196,18 @@ describe.skipIf(process.env.VZ_E2E === '0')('E2E: assentos (P1.5a + P1.5b)', () 
       const order = (s: string) => js<string[]>(s, 'JSON.stringify(__vizin.world.depthOrder())');
       const state = (s: string, id: string) => js<string>(s, `__vizin.world.avatars.get('${id}')?.state ?? ''`);
       const me = (s: string) => js<string>(s, '__vizin.player.id');
-      const group = (o: string[], f: string, id: string) => { const i = o.indexOf(f); return o[i + 1] === id && o[i + 2] === `${f}#front`; };
-      const TYPES = ['poltrona-1#0', 'banqueta-e1#0', 'sofa-lounge#0', 'poltrona-2#0', 'puff-terraco#0', 'rede#0', 'banco-terraco#0', 'mesa-1#0'];
+      // coberto pela frente: móvel → sentado → frente; banqueta de frente para a câmera: móvel → sentado, sem frente
+      const group = (o: string[], f: string, id: string) => {
+        const i = o.indexOf(f);
+        const covered = scene.seats.filter((x) => x.furniture === f).some((x) => x.occluded);
+        return o[i + 1] === id && (covered ? o[i + 2] === `${f}#front` : !o.includes(`${f}#front`));
+      };
+      const TYPES = ['poltrona-1#0', 'banqueta-e1#0', 'banqueta-e4#0', 'sofa-lounge#0', 'poltrona-2#0', 'puff-terraco#0', 'rede#0', 'banco-terraco#0', 'mesa-1#0', 'mesa-4#0'];
       for (const seatId of TYPES) {
         const seat = scene.seats.find((x) => x.id === seatId)!;
-        // móveis com outra ação (rede: deitar; bancada: computador): o clique escolhe a ação mais
-        // próxima (P1.5a). Nesses, o caminho real é ir ao acesso do assento e apertar E.
-        let via = (await clickSeat(A2, seat.id)) ? 'clique' : 'acesso + E';
-        if (via !== 'clique') {
-          expect(js<boolean>(A2, `__vizin.mp.moveTo({ x: ${seat.access[0]}, y: ${seat.access[1]} })`)).toBe(true);
-          await until(`Ana parada no acesso de ${seat.id}`, () => js<boolean>(A2, '__vizin.world.get(__vizin.player.id).path.length === 0 && __vizin.world.get(__vizin.player.id).state === "idle"') && prompt(A2) !== '', 25_000);
-          await sleep(300);
-          if (prompt(A2).includes('Sentar')) ab(A2, ['press', 'e']);
-          // bancada: a ação "Trabalhar" divide o acesso com o assento e vence no aviso (lacuna da
-          // P1.5a, registrada na P1.5b). O pedido sai pelo mesmo porto que a tecla E usaria.
-          else { via = 'acesso + pedido sit (aviso mostra outra ação)'; expect(js<boolean>(A2, `__vizin.mp.session.sit('${seat.id}')`)).toBe(true); }
-        }
+        // clique real no móvel (inclusive bancada e rede, onde sentar vence a ação "em breve")
+        const via = 'clique';
+        expect(await clickSeat(A2, seat.id), seat.id).toBe(true);
         await until(`Ana sentada em ${seat.id}`, () => seated(A2) === seat.id, 25_000);
         await until(`Bia vê Ana em ${seat.id}`, () => remoteSeat(B2, ana) === seat.id && state(B2, `net:${ana}`) === 'sit');
         await sleep(500);
@@ -274,6 +270,15 @@ describe.skipIf(process.env.VZ_E2E === '0')('E2E: assentos (P1.5a + P1.5b)', () 
         ab(A2, ['press', 'e']);
         await until(`Ana em pé de ${seat.id}`, () => seated(A2) === null);
         await until(`Bia vê Ana em pé de ${seat.id}`, () => remoteSeat(B2, ana) === null && state(B2, `net:${ana}`) !== 'sit');
+        if (seat.furniture === 'rede' || seat.furniture.startsWith('mesa-')) {
+          // tecla E real, parada no acesso: o aviso é "Sentar" (não "Trabalhar/Deitar (em breve)")
+          await until(`aviso Sentar no acesso de ${seat.id}`, () => prompt(A2).includes('Sentar'));
+          ab(A2, ['press', 'e']);
+          await until(`Ana sentada de novo com E em ${seat.id}`, () => seated(A2) === seat.id, 15_000);
+          (c as Record<string, unknown>).keyE = { prompt: 'Sentar', seated: seated(A2) };
+          ab(A2, ['press', 'e']);
+          await until(`Ana em pé de novo de ${seat.id}`, () => seated(A2) === null);
+        }
       }
       // ---- levantar andando: de volta a idle/walk dos dois lados ----
       expect(await clickSeat(A2, 'puff-terraco#0')).toBe(true);

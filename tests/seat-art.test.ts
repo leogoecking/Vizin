@@ -74,8 +74,8 @@ describe('P1.5b: sheets de avatar com 10 colunas', () => {
         const idle = frame(img, row, col('idle0'));
         for (const [name, bob] of [['sit0', 0], ['sit1', 1], ['sitLow0', 0], ['sitLow1', 1]] as const) {
           const f = frame(img, row, col(name));
-          // acima das pernas desenhadas (o joelho alto do sitLow começa em y=40)
-          const until = LOWER.has(id) ? (name.startsWith('sitLow') ? LOW_FROM : LOWER_FROM) : FH;
+          // acima das pernas desenhadas (joelhos do sitLow e da vista de costas começam em y=40)
+          const until = LOWER.has(id) ? (name.startsWith('sitLow') || row === 1 ? LOW_FROM : LOWER_FROM) : FH;
           for (let y = 0; y < until; y++) for (let x = 0; x < FW; x++) {
             const src = y - bob >= 0 && y - bob <= 41 ? y - bob : y > 41 ? y : -1;
             const want = src < 0 ? '0,0,0,0' : px(idle, x, src);
@@ -131,6 +131,20 @@ const TYPES = ['sofa', 'armchair', 'beanbag', 'stool', 'bench', 'hammock', 'work
 const itemOf = (furniture: string) => scene.furniture.find((f) => f.id === furniture)!;
 
 describe('P1.5b: geometria visual declarativa dos 23 assentos', () => {
+  it('frente por assento: só quem senta na banqueta de frente para a câmera fica fora dela (canelas do lado de cá)', () => {
+    for (const s of SEATS) {
+      const def = itemOf(s.furniture).def;
+      expect(s.occluded, s.id).toBe(!(def.id === 'stool' && (s.facing === 'SE' || s.facing === 'SW')));
+    }
+    const stoolFront = SEATS.find((s) => itemOf(s.furniture).def.id === 'stool' && !s.occluded)!;
+    const world = new World(scene.map);
+    world.spawnAvatar('a', { x: scene.spawn().tile[0], y: scene.spawn().tile[1] }, defaultLook());
+    world.setSeat('a', seatPose(scene, stoolFront.id)!);
+    const o = world.depthOrder();
+    expect(o.slice(o.indexOf(stoolFront.furniture), o.indexOf(stoolFront.furniture) + 2)).toEqual([stoolFront.furniture, 'a']);
+    expect(o).not.toContain(stoolFront.furniture + FRONT_SUFFIX);
+  });
+
   it('os 23 assentos dos 7 tipos têm altura, quadril dentro do tile e pose; puff e rede usam sitLow', () => {
     expect(SEATS.length).toBe(23);
     expect(new Set(SEATS.map((s) => itemOf(s.furniture).def.id))).toEqual(new Set(TYPES));
@@ -246,15 +260,17 @@ describe('P1.5b: oclusão — ordem móvel → sentados → frente', () => {
     for (const w of walkers) {
       const me = order.indexOf(w.id);
       const f = order.indexOf(w.furniture);
-      const fr = order.indexOf(w.furniture + FRONT_SUFFIX);
-      expect(fr, w.furniture).toBeGreaterThan(f);
-      if (w.front) expect(me > fr, `${w.id} na frente de ${w.furniture}`).toBe(true);
+      const group = SEATS.filter((s) => s.furniture === w.furniture).map((s) => order.indexOf(`s${SEATS.indexOf(s)}`));
+      const last = Math.max(f, order.indexOf(w.furniture + FRONT_SUFFIX), ...group);
+      if (w.front) expect(me > last, `${w.id} na frente de ${w.furniture}`).toBe(true);
       else expect(me < f, `${w.id} atrás de ${w.furniture}`).toBe(true);
     }
-    // os 23 sentados aparecem uma vez, cada um entre o seu móvel e a frente dele
+    // os 23 sentados aparecem uma vez, depois do seu móvel; os cobertos, antes da frente dele
     for (const [i, s] of SEATS.entries()) {
       const me = order.indexOf(`s${i}`);
-      expect(me > order.indexOf(s.furniture) && me < order.indexOf(s.furniture + FRONT_SUFFIX), s.id).toBe(true);
+      const fr = order.indexOf(s.furniture + FRONT_SUFFIX);
+      expect(me > order.indexOf(s.furniture), s.id).toBe(true);
+      expect(s.occluded ? me < fr : fr === -1 || me > fr, s.id).toBe(true);
     }
     expect(order.length).toBe(new Set(order).size);
   });

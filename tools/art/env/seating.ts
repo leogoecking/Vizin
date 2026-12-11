@@ -45,9 +45,10 @@ export function sofa(facing: 'SE' | 'NE'): Sprite {
   const iso = new Iso(2, 1, 34);
   iso.contactShadow(0, 0, 2, 1);
   for (const [x, y] of [[0.08, 0.08], [1.82, 0.08], [0.08, 0.82], [1.82, 0.82]]) iso.box(x, y, 0.1, 0.1, 0, 4, legs, { edges: false });
-  iso.box(0.06, 0.06, 1.88, 0.88, 4, 8, r, { paint: fabric(r) });
+  // P1.5b: de costas, as pernas pendem do lado de lá: base e os dois braços também as cobrem
+  iso.front(() => iso.box(0.06, 0.06, 1.88, 0.88, 4, 8, r, { paint: fabric(r) }));
   for (const x0 of [0.3, 1.0]) iso.box(x0, 0.08, 0.68, 0.56, 12, 5, r, { paint: (u, v, f) => (f === 'top' && (u === 0 || v === 0) ? r[0] : fabric(r)(u, v, f)) });
-  iso.box(0.06, 0.06, 0.22, 0.88, 12, 10, r, { paint: fabric(r) });
+  iso.front(() => iso.box(0.06, 0.06, 0.22, 0.88, 12, 10, r, { paint: fabric(r) }));
   // frente para quem senta de costas: o braço da direita e o encosto visto por trás
   iso.front(() => {
     iso.box(1.72, 0.06, 0.22, 0.88, 12, 10, r, { paint: fabric(r) });
@@ -78,8 +79,11 @@ export function armchair(facing: 'SE' | 'NE'): Sprite {
     // botões do capitonê no encosto (face +x)
     iso.onFaceX(0.36, 0.2, 0.8, 18, 32, (u, v) => ((u % 6 === 3 && v % 6 === 2) ? r[4] : null));
   } else {
-    iso.box(0.1, 0.1, 0.8, 0.8, 6, 7, r, { paint: fabric(r, 0.2) });
-    iso.box(0.1, 0.1, 0.16, 0.8, 13, 8, r);
+    // P1.5b: de costas, as pernas pendem do lado de lá: base e os dois braços também as cobrem
+    iso.front(() => {
+      iso.box(0.1, 0.1, 0.8, 0.8, 6, 7, r, { paint: fabric(r, 0.2) });
+      iso.box(0.1, 0.1, 0.16, 0.8, 13, 8, r);
+    });
     iso.box(0.27, 0.12, 0.48, 0.5, 13, 4, r, { paint: (u, v, f) => (f === 'top' && (u === 0 || v === 0) ? r[0] : null) });
     iso.front(() => {
       iso.box(0.74, 0.1, 0.16, 0.8, 13, 8, r); // braço da direita
@@ -124,10 +128,14 @@ export function stool(): Sprite {
   const iso = new Iso(1, 1, 30);
   iso.contactShadow(0.25, 0.25, 0.5, 0.5, 0, 55);
   const [cx, cy] = iso.P(0.5, 0.5, 0);
-  // pés em X de metal
-  for (const [dx, dy] of [[-8, -1], [8, -1], [-3, 3], [3, 3]]) iso.line([cx + dx, cy + dy], [cx + dx * 0.3, cy - 20], R.graphite[3]);
-  iso.line([cx - 6, cy - 8], [cx + 6, cy - 8], R.steel[3]); // apoio dos pés
-  iso.cylinder(0.5, 0.5, 0.26, 21, 4, R.woodWarm);
+  // P1.5b: pés, apoio e lateral do assento são a frente para quem senta DE COSTAS (as canelas
+  // pendem do lado de lá); quem senta de frente para a câmera não usa a frente (`occluded: false`)
+  iso.front(() => {
+    // pés em X de metal
+    for (const [dx, dy] of [[-8, -1], [8, -1], [-3, 3], [3, 3]]) iso.line([cx + dx, cy + dy], [cx + dx * 0.3, cy - 20], R.graphite[3]);
+    iso.line([cx - 6, cy - 8], [cx + 6, cy - 8], R.steel[3]); // apoio dos pés
+  });
+  iso.cylinder(0.5, 0.5, 0.26, 21, 4, R.woodWarm, { frontSides: true });
   return iso.done();
 }
 

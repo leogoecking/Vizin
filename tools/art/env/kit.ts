@@ -191,12 +191,13 @@ export class Iso {
   }
 
   /** Cilindro vertical (vaso, mesa redonda, copo): centro na grade, raio em tiles. */
-  cylinder(cx: number, cy: number, r: number, z: number, ht: number, ramp: Ramp, opts: { pc?: PixelCanvas; top?: number | null; band?: (v: number) => number | null } = {}) {
+  cylinder(cx: number, cy: number, r: number, z: number, ht: number, ramp: Ramp, opts: { pc?: PixelCanvas; top?: number | null; band?: (v: number) => number | null; frontSides?: boolean } = {}) {
     const pc = opts.pc ?? this.c;
     const [sx, sy] = this.P(cx, cy, 0);
     const rx = r * TW / Math.SQRT2 * 0.72; // raio horizontal na tela
     const ry = rx / 2;
-    for (let v = 0; v < ht; v++) {
+    // P1.5b: `frontSides` marca só a lateral como frente do móvel (o tampo fica sob quem senta)
+    const sides = () => { for (let v = 0; v < ht; v++) {
       const yy = sy - z - v;
       for (let dx = -Math.ceil(rx); dx <= Math.ceil(rx); dx++) {
         const t = dx / rx;
@@ -210,7 +211,9 @@ export class Iso {
         if (b !== undefined && b !== null) col = mixColor(b, col, 0.35);
         pc.set(Math.floor(sx + dx), yb, col);
       }
-    }
+    } };
+    if (opts.frontSides) this.front(sides);
+    else sides();
     if (opts.top !== null) this.ellipse(sx, sy - z - ht, rx, ry, opts.top ?? ramp[1], pc, ramp[0]);
   }
 

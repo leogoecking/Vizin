@@ -638,7 +638,7 @@ describe('P1.5a: cliente — sessão, remotos no tempo certo, World', () => {
     expect(world.get('me').seat).toBeUndefined();
   });
 
-  it('profundidade (P1.5b): quem senta fica logo depois do próprio móvel e logo antes da frente dele, nos 23 assentos', () => {
+  it('profundidade (P1.5b): quem senta fica logo depois do próprio móvel e, se coberto, logo antes da frente dele, nos 23 assentos', () => {
     for (const s of SEATS) {
       const world = new World(scene.map);
       const sp = scene.spawn();
@@ -647,7 +647,9 @@ describe('P1.5a: cliente — sessão, remotos no tempo certo, World', () => {
       const order = world.depthOrder();
       const f = order.indexOf(s.furniture);
       expect(f, s.id).toBeGreaterThanOrEqual(0);
-      expect(order.slice(f, f + 3), s.id).toEqual([s.furniture, 'me', `${s.furniture}#front`]);
+      // coberto pela frente: móvel → sentado → frente; banqueta de frente para a câmera: sem frente
+      expect(order.slice(f, f + 3), s.id).toEqual(s.occluded ? [s.furniture, 'me', `${s.furniture}#front`] : [s.furniture, 'me', order[f + 2]]);
+      if (!s.occluded) expect(order, s.id).not.toContain(`${s.furniture}#front`);
     }
   });
 

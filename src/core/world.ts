@@ -66,6 +66,8 @@ export interface SeatPose {
   height?: number;
   /** P1.5b: colunas da pose (`sit` ou `sitLow`). */
   pose?: 'sit' | 'sitLow';
+  /** P1.5b: a frente do móvel cobre este assento (padrão true). */
+  occluded?: boolean;
 }
 
 /** Sufixo do id da frente de um móvel na ordem de desenho (P1.5b). */
@@ -295,8 +297,11 @@ export class World {
       const g = groups.get(id);
       if (!g) continue;
       g.sort((p, q) => depth(p) - depth(q) || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
-      for (const a of g) out.push(a.id);
-      out.push(id + FRONT_SUFFIX);
+      // cobertos pela frente, a frente e, por cima dela, quem senta com as pernas do lado da câmera
+      const under = g.filter((a) => a.seat!.occluded !== false);
+      for (const a of under) out.push(a.id);
+      if (under.length) out.push(id + FRONT_SUFFIX);
+      for (const a of g) if (a.seat!.occluded === false) out.push(a.id);
     }
     return out;
   }

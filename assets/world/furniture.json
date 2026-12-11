@@ -469,6 +469,7 @@
             34,
             32
           ],
+          "front": true,
           "seats": [
             {
               "at": [
@@ -485,7 +486,8 @@
                 0.5,
                 0.5
               ],
-              "pose": "sit"
+              "pose": "sit",
+              "occluded": false
             }
           ]
         },
@@ -506,6 +508,7 @@
             34,
             32
           ],
+          "front": true,
           "seats": [
             {
               "at": [

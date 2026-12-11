@@ -31,8 +31,8 @@ export interface ItemSrc extends Omit<FurnitureDef, 'rotations'> {
  * relativo ao canto do tile do assento, sobre o qual o quadril fica (perto do encosto); `pose` =
  * colunas `sit` ou `sitLow`. Não muda a geometria autoritativa (tile, acesso, colisão).
  */
-const seat = (at: [number, number], facing: Facing, access: [number, number], height: number, hip: [number, number] = [0.5, 0.5], pose: 'sit' | 'sitLow' = 'sit'): SeatDef =>
-  ({ at, facing, access, height, hip, pose });
+const seat = (at: [number, number], facing: Facing, access: [number, number], height: number, hip: [number, number] = [0.5, 0.5], pose: 'sit' | 'sitLow' = 'sit', occluded = true): SeatDef =>
+  ({ at, facing, access, height, hip, pose, ...(occluded ? {} : { occluded: false }) });
 const PINTOR = 'volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)';
 
 export const ITEMS: ItemSrc[] = [
@@ -67,7 +67,7 @@ export const ITEMS: ItemSrc[] = [
   {
     id: 'stool', name: 'Banqueta alta', category: 'seating', layer: 'object', blocking: true, height: 30, method: PINTOR,
     rotations: {
-      SE: { paint: S.stool, footprint: [1, 1], seats: [seat([0, 0], 'SE', [-1, 0], 25)] },
+      SE: { paint: S.stool, footprint: [1, 1], seats: [seat([0, 0], 'SE', [-1, 0], 25, [0.5, 0.5], 'sit', false)] }, // de frente: canelas na frente da banqueta
       SW: { mirrorOf: 'SE', footprint: [1, 1] },
       NE: { sameAs: 'SE', footprint: [1, 1], seats: [seat([0, 0], 'NE', [0, 1], 25)] },
       NW: { mirrorOf: 'NE', footprint: [1, 1] },

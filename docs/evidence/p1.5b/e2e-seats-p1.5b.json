@@ -1,17 +1,17 @@
 {
   "kind": "LOCAL (wrangler dev/workerd + D1 local + 2 Chromium headless via agent-browser; mesma máquina)",
-  "startedAt": "2026-12-11T01:22:47.216Z",
+  "startedAt": "2026-12-11T01:52:19.247Z",
   "standWalk": {
     "local": "walk",
     "localColumn": "walk3",
     "remote": "idle",
     "remoteDraw": {
-      "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
-      "x": 95,
-      "y": 280,
-      "cx": 687,
-      "cy": 553,
-      "headCy": 499,
+      "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
+      "x": 80,
+      "y": 288,
+      "cx": 672,
+      "cy": 561,
+      "headCy": 507,
       "column": "idle0",
       "seated": false,
       "shadow": true,
@@ -19,11 +19,11 @@
     },
     "localDraw": {
       "id": "player",
-      "x": 95,
-      "y": 280,
-      "cx": 687,
-      "cy": 553,
-      "headCy": 499,
+      "x": 80,
+      "y": 288,
+      "cx": 672,
+      "cy": 561,
+      "headCy": 507,
       "column": "idle1",
       "seated": false,
       "shadow": true,
@@ -49,7 +49,7 @@
         "z": 25
       },
       "remote": {
-        "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
+        "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
         "x": -61,
         "y": 209,
         "cx": 531,
@@ -87,7 +87,7 @@
       },
       "label": {
         "label": {
-          "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
+          "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
           "text": "Ana.Pose",
           "visible": true,
           "x": 531,
@@ -96,7 +96,7 @@
           "h": 50.5
         },
         "headTop": {
-          "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
+          "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
           "x": -61,
           "y": 209,
           "cx": 531,
@@ -127,7 +127,7 @@
         "z": 12
       },
       "remote": {
-        "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
+        "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
         "x": 64,
         "y": 136,
         "cx": 656,
@@ -141,6 +141,41 @@
       "localGroup": true,
       "remoteGroup": true,
       "frontShown": []
+    },
+    {
+      "seat": "banqueta-e4#0",
+      "facing": "NE",
+      "pose": "sit",
+      "via": "clique",
+      "local": {
+        "id": "player",
+        "x": 0,
+        "y": 168,
+        "cx": 592,
+        "cy": 441,
+        "headCy": 387,
+        "column": "sit1",
+        "seated": true,
+        "shadow": false,
+        "z": 20
+      },
+      "remote": {
+        "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
+        "x": 0,
+        "y": 168,
+        "cx": 592,
+        "cy": 441,
+        "headCy": 387,
+        "column": "sit1",
+        "seated": true,
+        "shadow": false,
+        "z": 20
+      },
+      "localGroup": true,
+      "remoteGroup": true,
+      "frontShown": [
+        "banqueta-e4#front"
+      ]
     },
     {
       "seat": "sofa-lounge#0",
@@ -160,7 +195,7 @@
         "z": 32
       },
       "remote": {
-        "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
+        "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
         "x": -93,
         "y": 255,
         "cx": 499,
@@ -195,7 +230,7 @@
         "z": 33
       },
       "remote": {
-        "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
+        "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
         "x": 61,
         "y": 271,
         "cx": 653,
@@ -230,7 +265,7 @@
         "z": 29
       },
       "remote": {
-        "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
+        "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
         "x": 256,
         "y": 245,
         "cx": 848,
@@ -251,7 +286,7 @@
       "seat": "rede#0",
       "facing": "SW",
       "pose": "sitLow",
-      "via": "acesso + E",
+      "via": "clique",
       "local": {
         "id": "player",
         "x": 371,
@@ -265,7 +300,7 @@
         "z": 22
       },
       "remote": {
-        "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
+        "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
         "x": 371,
         "y": 205,
         "cx": 963,
@@ -280,7 +315,11 @@
       "remoteGroup": true,
       "frontShown": [
         "rede#front"
-      ]
+      ],
+      "keyE": {
+        "prompt": "Sentar",
+        "seated": "rede#0"
+      }
     },
     {
       "seat": "banco-terraco#0",
@@ -300,7 +339,7 @@
         "z": 21
       },
       "remote": {
-        "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
+        "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
         "x": 254,
         "y": 179,
         "cx": 846,
@@ -319,7 +358,7 @@
       "seat": "mesa-1#0",
       "facing": "NE",
       "pose": "sit",
-      "via": "acesso + pedido sit (aviso mostra outra ação)",
+      "via": "clique",
       "local": {
         "id": "player",
         "x": 130,
@@ -333,7 +372,7 @@
         "z": 4
       },
       "remote": {
-        "id": "net:u_4vojjwtdkavd3dqoyfbrzzsanm",
+        "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
         "x": 130,
         "y": 111,
         "cx": 722,
@@ -348,9 +387,52 @@
       "remoteGroup": true,
       "frontShown": [
         "mesa-1#front"
-      ]
+      ],
+      "keyE": {
+        "prompt": "Sentar",
+        "seated": "mesa-1#0"
+      }
+    },
+    {
+      "seat": "mesa-4#0",
+      "facing": "NE",
+      "pose": "sit",
+      "via": "clique",
+      "local": {
+        "id": "player",
+        "x": 226,
+        "y": 159,
+        "cx": 818,
+        "cy": 432,
+        "headCy": 378,
+        "column": "sit1",
+        "seated": true,
+        "shadow": false,
+        "z": 14
+      },
+      "remote": {
+        "id": "net:u_2fxmzmyfnl2bhrkrovsf42nteu",
+        "x": 226,
+        "y": 159,
+        "cx": 818,
+        "cy": 432,
+        "headCy": 378,
+        "column": "sit1",
+        "seated": true,
+        "shadow": false,
+        "z": 14
+      },
+      "localGroup": true,
+      "remoteGroup": true,
+      "frontShown": [
+        "mesa-4#front"
+      ],
+      "keyE": {
+        "prompt": "Sentar",
+        "seated": "mesa-4#0"
+      }
     }
   ],
   "ok": true,
-  "finishedAt": "2026-12-11T01:24:34.225Z"
+  "finishedAt": "2026-12-11T01:54:23.782Z"
 }
