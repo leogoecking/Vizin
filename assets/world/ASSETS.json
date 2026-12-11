@@ -53,12 +53,28 @@
       "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
     },
     {
+      "path": "furniture/armchair.NE.front.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — frente para quem senta (subconjunto exato da base, P1.5b)"
+    },
+    {
       "path": "furniture/armchair.NE.png",
       "origin": "original",
       "author": "Projeto Vizin",
       "license": "LicenseRef-Vizin-AllRightsReserved",
       "source": "tools/art/env",
       "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/armchair.SE.front.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — frente para quem senta (subconjunto exato da base, P1.5b)"
     },
     {
       "path": "furniture/armchair.SE.png",
@@ -69,12 +85,28 @@
       "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
     },
     {
+      "path": "furniture/beanbag.SE.front.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — frente para quem senta (subconjunto exato da base, P1.5b)"
+    },
+    {
       "path": "furniture/beanbag.SE.png",
       "origin": "original",
       "author": "Projeto Vizin",
       "license": "LicenseRef-Vizin-AllRightsReserved",
       "source": "tools/art/env",
       "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/bench.NE.front.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — frente para quem senta (subconjunto exato da base, P1.5b)"
     },
     {
       "path": "furniture/bench.NE.png",
@@ -131,6 +163,14 @@
       "license": "LicenseRef-Vizin-AllRightsReserved",
       "source": "tools/art/env",
       "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/hammock.SE.front.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — frente para quem senta (subconjunto exato da base, P1.5b)"
     },
     {
       "path": "furniture/hammock.SE.png",
@@ -229,12 +269,28 @@
       "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
     },
     {
+      "path": "furniture/sofa.NE.front.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — frente para quem senta (subconjunto exato da base, P1.5b)"
+    },
+    {
       "path": "furniture/sofa.NE.png",
       "origin": "original",
       "author": "Projeto Vizin",
       "license": "LicenseRef-Vizin-AllRightsReserved",
       "source": "tools/art/env",
       "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
+    },
+    {
+      "path": "furniture/sofa.SE.front.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — frente para quem senta (subconjunto exato da base, P1.5b)"
     },
     {
       "path": "furniture/sofa.SE.png",
@@ -307,6 +363,14 @@
       "license": "LicenseRef-Vizin-AllRightsReserved",
       "source": "tools/art/env",
       "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — emissivo"
+    },
+    {
+      "path": "furniture/workstation.SW.front.png",
+      "origin": "original",
+      "author": "Projeto Vizin",
+      "license": "LicenseRef-Vizin-AllRightsReserved",
+      "source": "tools/art/env",
+      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — frente para quem senta (subconjunto exato da base, P1.5b)"
     },
     {
       "path": "furniture/workstation.SW.png",

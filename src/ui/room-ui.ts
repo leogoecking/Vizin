@@ -127,7 +127,9 @@ export class RoomUI {
     const p = this.world.get(this.playerId);
     if (this.paused && !this.tip.hidden) this.hover(undefined, undefined);
     // chegou ao objeto clicado (R2: com o editor aberto, cancela em vez de executar)
-    const due = this.pending.step({ pos: p.pos, idle: p.path.length === 0 && p.state === 'idle', idleFor: p.state === 'idle' ? p.animTime : 0 }, this.paused);
+    // parado = não andando (P1.5b: sentado tem estado próprio, `sit`, e continua parado)
+    const still = p.state !== 'walk';
+    const due = this.pending.step({ pos: p.pos, idle: p.path.length === 0 && still, idleFor: still ? p.animTime : 0 }, this.paused);
     if (due) this.perform(due);
     // aviso de interação no ponto (sentado: levantar; pedido em voo: "sentando…")
     const seated = this.port.seated() !== null;

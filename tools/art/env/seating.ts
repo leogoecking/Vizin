@@ -38,7 +38,7 @@ export function sofa(facing: 'SE' | 'NE'): Sprite {
     for (const y0 of [0.3, 1.0]) iso.box(0.36, y0, 0.56, 0.68, 12, 5, r, { paint: (u, v, f) => (f === 'top' && (u === 0 || v === 0) ? r[0] : fabric(r)(u, v, f)) });
     // almofada de chita encostada
     iso.box(0.36, 1.2, 0.12, 0.5, 17, 9, R.denim, { paint: (u, v) => chita(u * 2, v * 2 + u) });
-    iso.box(0.06, 1.72, 0.88, 0.22, 12, 10, r, { paint: fabric(r) }); // braço da frente
+    iso.front(() => iso.box(0.06, 1.72, 0.88, 0.22, 12, 10, r, { paint: fabric(r) })); // braço da frente: cobre quem senta
     return iso.done();
   }
   // NE: costas para o observador; encosto no lado +y
@@ -48,12 +48,15 @@ export function sofa(facing: 'SE' | 'NE'): Sprite {
   iso.box(0.06, 0.06, 1.88, 0.88, 4, 8, r, { paint: fabric(r) });
   for (const x0 of [0.3, 1.0]) iso.box(x0, 0.08, 0.68, 0.56, 12, 5, r, { paint: (u, v, f) => (f === 'top' && (u === 0 || v === 0) ? r[0] : fabric(r)(u, v, f)) });
   iso.box(0.06, 0.06, 0.22, 0.88, 12, 10, r, { paint: fabric(r) });
-  iso.box(1.72, 0.06, 0.22, 0.88, 12, 10, r, { paint: fabric(r) });
-  iso.box(0.08, 0.64, 1.84, 0.3, 12, 17, r, { paint: fabric(r) }); // encosto (visto por trás)
-  iso.box(0.12, 0.66, 0.85, 0.24, 29, 3, r, { paint: () => r[1] });
-  iso.box(1.03, 0.66, 0.85, 0.24, 29, 3, r, { paint: () => r[1] });
-  // costura das costas
-  iso.onFaceY(0.94, 0.1, 1.9, 14, 28, (u, v) => (u === 28 || (v === 6 && u % 4 === 0) ? r[3] : null));
+  // frente para quem senta de costas: o braço da direita e o encosto visto por trás
+  iso.front(() => {
+    iso.box(1.72, 0.06, 0.22, 0.88, 12, 10, r, { paint: fabric(r) });
+    iso.box(0.08, 0.64, 1.84, 0.3, 12, 17, r, { paint: fabric(r) }); // encosto (visto por trás)
+    iso.box(0.12, 0.66, 0.85, 0.24, 29, 3, r, { paint: () => r[1] });
+    iso.box(1.03, 0.66, 0.85, 0.24, 29, 3, r, { paint: () => r[1] });
+    // costura das costas
+    iso.onFaceY(0.94, 0.1, 1.9, 14, 28, (u, v) => (u === 28 || (v === 6 && u % 4 === 0) ? r[3] : null));
+  });
   return iso.done();
 }
 
@@ -71,16 +74,18 @@ export function armchair(facing: 'SE' | 'NE'): Sprite {
     iso.box(0.12, 0.16, 0.2, 0.68, 33, 2, r, { paint: () => r[0] });
     iso.box(0.1, 0.1, 0.8, 0.16, 13, 8, r);
     iso.box(0.38, 0.27, 0.5, 0.48, 13, 4, r, { paint: (u, v, f) => (f === 'top' && (u === 0 || v === 0) ? r[0] : null) });
-    iso.box(0.1, 0.74, 0.8, 0.16, 13, 8, r);
+    iso.front(() => iso.box(0.1, 0.74, 0.8, 0.16, 13, 8, r)); // braço da frente
     // botões do capitonê no encosto (face +x)
     iso.onFaceX(0.36, 0.2, 0.8, 18, 32, (u, v) => ((u % 6 === 3 && v % 6 === 2) ? r[4] : null));
   } else {
     iso.box(0.1, 0.1, 0.8, 0.8, 6, 7, r, { paint: fabric(r, 0.2) });
     iso.box(0.1, 0.1, 0.16, 0.8, 13, 8, r);
     iso.box(0.27, 0.12, 0.48, 0.5, 13, 4, r, { paint: (u, v, f) => (f === 'top' && (u === 0 || v === 0) ? r[0] : null) });
-    iso.box(0.74, 0.1, 0.16, 0.8, 13, 8, r);
-    iso.box(0.12, 0.64, 0.76, 0.26, 13, 20, r, { paint: fabric(r, 0.2) });
-    iso.box(0.16, 0.66, 0.68, 0.2, 33, 2, r, { paint: () => r[0] });
+    iso.front(() => {
+      iso.box(0.74, 0.1, 0.16, 0.8, 13, 8, r); // braço da direita
+      iso.box(0.12, 0.64, 0.76, 0.26, 13, 20, r, { paint: fabric(r, 0.2) }); // encosto alto, visto por trás
+      iso.box(0.16, 0.66, 0.68, 0.2, 33, 2, r, { paint: () => r[0] });
+    });
   }
   return iso.done();
 }
@@ -102,7 +107,9 @@ export function beanbag(): Sprite {
       if (k < 13) col = mixColor(col, 0x101830, 0.42 - k * 0.03); // camadas de baixo mais escuras: volume
       if (dx > 0.35) col = mixColor(col, 0x1a2240, 0.35 + dx * 0.2); // sombra à direita
       else if (dx < -0.5 && k > 4) col = mixColor(col, 0xffffff, 0.12);
-      iso.px(x, y, col);
+      // P1.5b: a borda da frente (metade de baixo das camadas até a altura do afundado) cobre o quadril
+      if (k <= 10 && dy > 0.2) iso.front(() => iso.px(x, y, col));
+      else iso.px(x, y, col);
     }
   }
   // afundado do assento
@@ -142,7 +149,7 @@ export function bench(facing: 'SE' | 'NE'): Sprite {
     iso.box(0.15, 0.25, 0.2, 0.5, 0, 10, R.concrete);
     iso.box(1.65, 0.25, 0.2, 0.5, 0, 10, R.concrete);
     for (let i = 0; i < 4; i++) iso.box(0.08, 0.18 + i * 0.17, 1.84, 0.14, 10, 3, w);
-    iso.box(0.08, 0.82, 1.84, 0.1, 10, 14, w);
+    iso.front(() => iso.box(0.08, 0.82, 1.84, 0.1, 10, 14, w)); // encosto, visto por trás
   }
   return iso.done();
 }
@@ -170,10 +177,12 @@ export function hammock(): Sprite {
     const stripe = stripes[Math.floor(t * 12) % stripes.length];
     for (let k = -width; k <= width; k++) {
       const col = k > width - 3 ? mixColor(stripe, 0x0d1118, 0.35) : k < -width + 2 ? mixColor(stripe, 0xffffff, 0.2) : stripe;
-      iso.px(sx + k * 0.9, sy + k * 0.45, col);
+      // P1.5b: a beirada de cá do pano (lado +x, para onde quem senta olha) cobre o quadril
+      if (k >= width - 3 && width > 4) iso.front(() => iso.px(sx + k * 0.9, sy + k * 0.45, col));
+      else iso.px(sx + k * 0.9, sy + k * 0.45, col);
     }
     // franja
-    if (i % 3 === 0 && t > 0.15 && t < 0.85) iso.px(sx + width * 0.9 + 1, sy + width * 0.45 + 2, 0xf4e9d7);
+    if (i % 3 === 0 && t > 0.15 && t < 0.85) iso.front(() => iso.px(sx + width * 0.9 + 1, sy + width * 0.45 + 2, 0xf4e9d7));
   }
   // cordas até os ganchos
   iso.line([x0, y0], [x0 + 2, y0 + 8], R.cream[2]);

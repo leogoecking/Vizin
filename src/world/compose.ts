@@ -182,6 +182,8 @@ export function composeStatic(scene: RoomScene, img: ImageSource): StaticScene {
 export interface SpritePlacement {
   image: RGBAImage;
   emissive?: RGBAImage;
+  /** P1.5b: frente do móvel para quem senta (mesmo tamanho e posição da imagem). */
+  front?: RGBAImage;
   /** Canto superior esquerdo do quadro, em pixels de mundo. */
   x: number;
   y: number;
@@ -200,5 +202,6 @@ export function spritePlacement(f: PlacedFurniture, img: ImageSource): SpritePla
   const [ax, ay] = f.rot.mirror ? mirrorAnchor(f.rot.anchor, frameWidth) : f.rot.anchor;
   const p = gridToScreen(f.x, f.y);
   const emissive = f.def.emissiveFrames ? img(`${f.rot.sprite}.emissive`) : undefined;
-  return { image, emissive, x: p.x - ax, y: p.y - ay, frameWidth, frames, emissiveFrames: f.def.emissiveFrames ?? 0, mirror: f.rot.mirror };
+  const front = f.rot.front ? img(`${f.rot.sprite}.front`) : undefined;
+  return { image, emissive, ...(front ? { front } : {}), x: p.x - ax, y: p.y - ay, frameWidth, frames, emissiveFrames: f.def.emissiveFrames ?? 0, mirror: f.rot.mirror };
 }

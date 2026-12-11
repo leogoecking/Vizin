@@ -20,7 +20,7 @@ export interface Action {
   seat?: string;
 }
 
-/** Rótulo de sentar (P1.5a: o sistema existe; a arte final da pose vem na P1.5b). */
+/** Rótulos de sentar e levantar (P1.5a; pose definitiva desde a P1.5b). */
 export const SIT_LABEL = 'Sentar';
 export const STAND_LABEL = 'Levantar';
 
@@ -28,7 +28,10 @@ export const STAND_LABEL = 'Levantar';
 export function seatPose(scene: RoomScene, id: string): SeatPose | undefined {
   const s = scene.seats.find((x) => x.id === id);
   if (!s) return undefined;
-  return { id: s.id, at: tileCenter(s.tile[0], s.tile[1]), access: tileCenter(s.access[0], s.access[1]), dir: s.facing as Direction };
+  return {
+    id: s.id, at: tileCenter(s.tile[0], s.tile[1]), access: tileCenter(s.access[0], s.access[1]), dir: s.facing as Direction,
+    furniture: s.furniture, hip: { x: s.hip[0], y: s.hip[1] }, height: s.height, pose: s.pose,
+  };
 }
 
 /** Ações de um móvel: interações declaradas + assentos ("Sentar"). */

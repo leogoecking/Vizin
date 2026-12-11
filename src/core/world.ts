@@ -10,7 +10,8 @@ import { findPathToNearest } from './pathfinding';
 import { sortByDepth, type DepthBox } from './depth';
 import type { Look } from '../avatar/types';
 
-export type AvatarState = 'idle' | 'walk';
+/** Estado VISUAL (só do cliente; o protocolo não o transporta). `sit` desde a P1.5b. */
+export type AvatarState = 'idle' | 'walk' | 'sit';
 
 /** Aparência do avatar (definida pelo catálogo em src/avatar; a lógica não a interpreta). */
 export type AvatarLook = Look;
@@ -42,9 +43,9 @@ export interface Avatar {
    */
   bubble?: { id: string; text: string; until: number };
   /**
-   * P1.5a: sentado. Desenhado no centro do assento (`pos`), virado para `dir` do assento. A
-   * profundidade usa o lado do acesso (`depth`): quem senta de frente para a câmera fica na frente
-   * do móvel; quem senta de costas, atrás dele (o encosto cobre o corpo).
+   * P1.5a: sentado (estado `sit` desde a P1.5b). Desenhado pelo quadril sobre o assento (`hip`,
+   * `height`), virado para `dir`; na profundidade fica logo depois do próprio móvel e antes da
+   * frente dele (`depthOrder`). A posição de movimento não muda (o acesso, no multiplayer).
    */
   seat?: SeatPose;
 }
@@ -52,12 +53,23 @@ export interface Avatar {
 /** Geometria de um assento para o mundo (centros em grade contínua). */
 export interface SeatPose {
   id: string;
-  /** Centro do tile do assento (onde o avatar é desenhado). */
+  /** Centro do tile do assento. */
   at: Vec2;
   /** Centro do tile de acesso (onde o avatar fica ao levantar). */
   access: Vec2;
   dir: Direction;
+  /** P1.5b (só desenho): móvel dono do assento (para a ordem móvel → sentados → frente). */
+  furniture?: string;
+  /** P1.5b (só desenho): ponto do quadril na grade contínua; ausente = `at`. */
+  hip?: Vec2;
+  /** P1.5b (só desenho): altura da linha de contato do quadril, em px de mundo. */
+  height?: number;
+  /** P1.5b: colunas da pose (`sit` ou `sitLow`). */
+  pose?: 'sit' | 'sitLow';
 }
+
+/** Sufixo do id da frente de um móvel na ordem de desenho (P1.5b). */
+export const FRONT_SUFFIX = '#front';
 
 export const AVATAR_RADIUS = 0.25; // meia largura da caixa de colisão, em tiles
 export const AVATAR_SPEED = 3.2; // tiles por segundo
@@ -173,10 +185,10 @@ export class World {
 
   private updateAvatar(a: Avatar, dt: number): void {
     if (a.external) {
-      this.animate(a, a.external.moving && !a.seat ? 'walk' : 'idle', dt);
+      this.animate(a, a.seat ? 'sit' : a.external.moving ? 'walk' : 'idle', dt);
       return;
     }
-    if (a.seat) { this.animate(a, 'idle', dt); return; } // pose provisória (arte final: P1.5b)
+    if (a.seat) { this.animate(a, 'sit', dt); return; }
     let move: Vec2 = { x: 0, y: 0 };
     const step = AVATAR_SPEED * dt;
 
@@ -236,16 +248,31 @@ export class World {
 
   // ---- consultas para o renderizador ----
 
-  /** Ids (avatares e objetos não-chão) do fundo para a frente. */
+  /**
+   * Ids (avatares e objetos não-chão) do fundo para a frente. P1.5b: quem está sentado num móvel
+   * do mapa sai da ordenação por caixas e entra logo depois do próprio móvel, do fundo para a
+   * frente pelo quadril, seguido de `<móvel>#front` (a frente do móvel, que o cobre). Quem anda
+   * atrás ou na frente do móvel fica atrás ou na frente do grupo inteiro.
+   */
   depthOrder(): string[] {
     const boxes: DepthBox[] = [];
+    const ids = new Set<string>();
     for (const o of this.map.objects) {
       if (o.floor) continue;
       boxes.push({ id: o.id, minX: o.x, minY: o.y, maxX: o.x + o.w, maxY: o.y + o.h });
+      ids.add(o.id);
     }
+    const groups = new Map<string, Avatar[]>();
     for (const a of this.avatars.values()) {
+      const f = a.seat?.furniture;
+      if (f && ids.has(f)) {
+        let g = groups.get(f);
+        if (!g) groups.set(f, (g = []));
+        g.push(a);
+        continue;
+      }
       if (a.seat) {
-        // logo além da borda do móvel, do lado do acesso (a caixa não se sobrepõe ao footprint)
+        // assento sem móvel conhecido (geometria antiga): a aproximação da P1.5a pelo lado do acesso
         const k = 0.76;
         const c = { x: a.seat.at.x + (a.seat.access.x - a.seat.at.x) * k, y: a.seat.at.y + (a.seat.access.y - a.seat.at.y) * k };
         boxes.push({ id: a.id, minX: c.x - AVATAR_RADIUS, minY: c.y - AVATAR_RADIUS, maxX: c.x + AVATAR_RADIUS, maxY: c.y + AVATAR_RADIUS });
@@ -259,7 +286,19 @@ export class World {
         maxY: a.pos.y + AVATAR_RADIUS,
       });
     }
-    return sortByDepth(boxes);
+    const order = sortByDepth(boxes);
+    if (!groups.size) return order;
+    const out: string[] = [];
+    const depth = (a: Avatar) => { const h = a.seat!.hip ?? a.seat!.at; return h.x + h.y; };
+    for (const id of order) {
+      out.push(id);
+      const g = groups.get(id);
+      if (!g) continue;
+      g.sort((p, q) => depth(p) - depth(q) || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
+      for (const a of g) out.push(a.id);
+      out.push(id + FRONT_SUFFIX);
+    }
+    return out;
   }
 
   get(id: string): Avatar {
