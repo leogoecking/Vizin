@@ -25,7 +25,14 @@ export interface ItemSrc extends Omit<FurnitureDef, 'rotations'> {
   rotations: Partial<Record<Facing, RotSrc>>;
 }
 
-const seat = (at: [number, number], facing: Facing, access: [number, number]): SeatDef => ({ at, facing, access });
+/**
+ * Assento (P1.5a) com a geometria VISUAL da P1.5b: `height` = altura em px de mundo da linha de
+ * contato do quadril (pivô (24, 45) do quadro do avatar) acima do chão; `hip` = ponto da grade,
+ * relativo ao canto do tile do assento, sobre o qual o quadril fica (perto do encosto); `pose` =
+ * colunas `sit` ou `sitLow`. Não muda a geometria autoritativa (tile, acesso, colisão).
+ */
+const seat = (at: [number, number], facing: Facing, access: [number, number], height: number, hip: [number, number] = [0.5, 0.5], pose: 'sit' | 'sitLow' = 'sit', occluded = true): SeatDef =>
+  ({ at, facing, access, height, hip, pose, ...(occluded ? {} : { occluded: false }) });
 const PINTOR = 'volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)';
 
 export const ITEMS: ItemSrc[] = [
@@ -33,8 +40,8 @@ export const ITEMS: ItemSrc[] = [
   {
     id: 'sofa', name: 'Sofá coral de 2 lugares', category: 'seating', layer: 'object', blocking: true, height: 34, method: PINTOR,
     rotations: {
-      SE: { paint: () => S.sofa('SE'), footprint: [1, 2], seats: [seat([0, 0], 'SE', [1, 0]), seat([0, 1], 'SE', [1, 1])] },
-      NE: { paint: () => S.sofa('NE'), footprint: [2, 1], seats: [seat([0, 0], 'NE', [0, -1]), seat([1, 0], 'NE', [1, -1])] },
+      SE: { paint: () => S.sofa('SE'), footprint: [1, 2], seats: [seat([0, 0], 'SE', [1, 0], 17, [0.55, 0.5]), seat([0, 1], 'SE', [1, 1], 17, [0.55, 0.5])] },
+      NE: { paint: () => S.sofa('NE'), footprint: [2, 1], seats: [seat([0, 0], 'NE', [0, -1], 17, [0.5, 0.42]), seat([1, 0], 'NE', [1, -1], 17, [0.5, 0.42])] },
       SW: { mirrorOf: 'SE', footprint: [2, 1] },
       NW: { mirrorOf: 'NE', footprint: [1, 2] },
     },
@@ -42,8 +49,8 @@ export const ITEMS: ItemSrc[] = [
   {
     id: 'armchair', name: 'Poltrona mostarda', category: 'seating', layer: 'object', blocking: true, height: 36, method: PINTOR,
     rotations: {
-      SE: { paint: () => S.armchair('SE'), footprint: [1, 1], seats: [seat([0, 0], 'SE', [1, 0])] },
-      NE: { paint: () => S.armchair('NE'), footprint: [1, 1], seats: [seat([0, 0], 'NE', [0, -1])] },
+      SE: { paint: () => S.armchair('SE'), footprint: [1, 1], seats: [seat([0, 0], 'SE', [1, 0], 17, [0.58, 0.5])] },
+      NE: { paint: () => S.armchair('NE'), footprint: [1, 1], seats: [seat([0, 0], 'NE', [0, -1], 17, [0.5, 0.42])] },
       SW: { mirrorOf: 'SE', footprint: [1, 1] },
       NW: { mirrorOf: 'NE', footprint: [1, 1] },
     },
@@ -51,26 +58,26 @@ export const ITEMS: ItemSrc[] = [
   {
     id: 'beanbag', name: 'Puff de chita', category: 'seating', layer: 'object', blocking: true, height: 24, method: PINTOR,
     rotations: {
-      SE: { paint: S.beanbag, footprint: [1, 1], seats: [seat([0, 0], 'SE', [1, 0])] },
+      SE: { paint: S.beanbag, footprint: [1, 1], seats: [seat([0, 0], 'SE', [1, 0], 12, [0.5, 0.5], 'sitLow')] },
       SW: { mirrorOf: 'SE', footprint: [1, 1] },
-      NE: { sameAs: 'SE', footprint: [1, 1], seats: [seat([0, 0], 'NE', [0, -1])] },
+      NE: { sameAs: 'SE', footprint: [1, 1], seats: [seat([0, 0], 'NE', [0, -1], 12, [0.5, 0.5], 'sitLow')] },
       NW: { mirrorOf: 'NE', footprint: [1, 1] },
     },
   },
   {
     id: 'stool', name: 'Banqueta alta', category: 'seating', layer: 'object', blocking: true, height: 30, method: PINTOR,
     rotations: {
-      SE: { paint: S.stool, footprint: [1, 1], seats: [seat([0, 0], 'SE', [-1, 0])] },
+      SE: { paint: S.stool, footprint: [1, 1], seats: [seat([0, 0], 'SE', [-1, 0], 25, [0.5, 0.5], 'sit', false)] }, // de frente: canelas na frente da banqueta
       SW: { mirrorOf: 'SE', footprint: [1, 1] },
-      NE: { sameAs: 'SE', footprint: [1, 1], seats: [seat([0, 0], 'NE', [0, 1])] },
+      NE: { sameAs: 'SE', footprint: [1, 1], seats: [seat([0, 0], 'NE', [0, 1], 25)] },
       NW: { mirrorOf: 'NE', footprint: [1, 1] },
     },
   },
   {
     id: 'bench', name: 'Banco de madeira', category: 'seating', layer: 'object', blocking: true, height: 26, method: PINTOR,
     rotations: {
-      SE: { paint: () => S.bench('SE'), footprint: [1, 2], seats: [seat([0, 0], 'SE', [1, 0]), seat([0, 1], 'SE', [1, 1])] },
-      NE: { paint: () => S.bench('NE'), footprint: [2, 1], seats: [seat([0, 0], 'NE', [0, -1]), seat([1, 0], 'NE', [1, -1])] },
+      SE: { paint: () => S.bench('SE'), footprint: [1, 2], seats: [seat([0, 0], 'SE', [1, 0], 13, [0.45, 0.5]), seat([0, 1], 'SE', [1, 1], 13, [0.45, 0.5])] },
+      NE: { paint: () => S.bench('NE'), footprint: [2, 1], seats: [seat([0, 0], 'NE', [0, -1], 13, [0.5, 0.55]), seat([1, 0], 'NE', [1, -1], 13, [0.5, 0.55])] },
       SW: { mirrorOf: 'SE', footprint: [2, 1] },
       NW: { mirrorOf: 'NE', footprint: [1, 2] },
     },
@@ -78,7 +85,7 @@ export const ITEMS: ItemSrc[] = [
   {
     id: 'hammock', name: 'Rede listrada', category: 'seating', layer: 'object', blocking: true, height: 44, method: PINTOR,
     rotations: {
-      SE: { paint: S.hammock, footprint: [1, 2], seats: [seat([0, 1], 'SE', [1, 1])], interactions: [{ id: 'rest', kind: 'rest', label: 'Deitar na rede (em breve)', access: [1, 0] }] },
+      SE: { paint: S.hammock, footprint: [1, 2], seats: [seat([0, 1], 'SE', [1, 1], 14, [0.5, 0.1], 'sitLow')], interactions: [{ id: 'rest', kind: 'rest', label: 'Deitar na rede (em breve)', access: [1, 0] }] },
       SW: { mirrorOf: 'SE', footprint: [2, 1] },
     },
   },
@@ -118,7 +125,7 @@ export const ITEMS: ItemSrc[] = [
     emissiveFrames: 2, emissivePeriod: 0.55,
     rotations: {
       SW: {
-        paint: F.workstation, footprint: [1, 2], seats: [seat([0, 1], 'NE', [0, 2])],
+        paint: F.workstation, footprint: [1, 2], seats: [seat([0, 1], 'NE', [0, 2], 17, [0.5, 0.45])],
         interactions: [{ id: 'work', kind: 'work', label: 'Trabalhar (em breve)', access: [0, 2] }],
         lights: [{ at: [0.5, 0.6], z: 34, radius: 'small', color: '#76CED4', intensity: 0.55 }],
       },

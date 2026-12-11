@@ -1,0 +1,59 @@
+{
+  "kind": "LOCAL (vite preview + Chromium headless via agent-browser; renderização por software nesta máquina; comparar só antes × depois na mesma máquina)",
+  "label": "depois",
+  "at": "2026-12-11T01:49:30.953Z",
+  "setup": {
+    "seated": 23,
+    "walkers": 12
+  },
+  "mean": {
+    "fps": 9.011,
+    "frameAvgMs": 110.976,
+    "frameP95Ms": 116.7,
+    "syncMs": 0.491,
+    "lightMs": 0.494,
+    "drawMs": 0.161,
+    "heapMB": 16.353
+  },
+  "avatarTextures": 6,
+  "samples": [
+    {
+      "fps": 8.966834358105068,
+      "frameAvgMs": 111.52207792219401,
+      "frameP95Ms": 116.70000000000073,
+      "syncMs": 0.5292326358225923,
+      "lightMs": 0.5558984556974064,
+      "drawMs": 0.18157304052855655,
+      "avatars": 36,
+      "avatarTextures": 6,
+      "heapMB": 15.386053085327148
+    },
+    {
+      "fps": 9.024903304601965,
+      "frameAvgMs": 110.80451127826284,
+      "frameP95Ms": 116.70000000000073,
+      "syncMs": 0.4506682230573342,
+      "lightMs": 0.43979167550432324,
+      "drawMs": 0.14584721527463296,
+      "avatars": 36,
+      "avatarTextures": 6,
+      "heapMB": 17.579654693603516
+    },
+    {
+      "fps": 9.041591320068457,
+      "frameAvgMs": 110.6000000000474,
+      "frameP95Ms": 116.70000000000073,
+      "syncMs": 0.49159995425004543,
+      "lightMs": 0.48681510638618014,
+      "drawMs": 0.1566672909696029,
+      "avatars": 36,
+      "avatarTextures": 6,
+      "heapMB": 16.09276008605957
+    }
+  ],
+  "assetBytes": {
+    "avatarUrbanPng": 9579,
+    "worldFurniturePng": 28715,
+    "distAssetsJs": 885501
+  }
+}

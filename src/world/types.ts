@@ -19,7 +19,23 @@ export interface SeatDef {
   facing: Facing;
   /** Tile de acesso (fora do footprint, andável): onde o avatar para antes de sentar. */
   access: Tile;
+  /**
+   * P1.5b (só desenho): altura, em px de mundo acima do chão, da linha de contato do quadril com
+   * o assento. No quadro do avatar essa linha é `frame.seatPivot` (24, 45) do catálogo de avatar.
+   */
+  height?: number;
+  /** P1.5b (só desenho): ponto da grade, relativo ao canto do tile do assento, sob o quadril. Padrão [0.5, 0.5]. */
+  hip?: [number, number];
+  /** P1.5b: colunas da pose (`sit`: cadeira; `sitLow`: puff e rede). Padrão `sit`. */
+  pose?: SeatPoseKind;
+  /**
+   * P1.5b: a frente do móvel (`<sprite>.front`) cobre quem senta aqui. Padrão true; `false` onde
+   * as pernas ficam do lado da câmera e a frente as cortaria (banqueta vista de frente).
+   */
+  occluded?: boolean;
 }
+
+export type SeatPoseKind = 'sit' | 'sitLow';
 
 export type InteractionKind = 'sit' | 'order' | 'work' | 'play' | 'watch' | 'rest' | 'read' | 'enter';
 
@@ -58,6 +74,8 @@ export interface RotationDef {
   seats?: SeatDef[];
   interactions?: InteractionDef[];
   lights?: LightDef[];
+  /** P1.5b: existe `<sprite>.front` (a frente do móvel que cobre quem senta). */
+  front?: boolean;
 }
 
 export interface FurnitureDef {

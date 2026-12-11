@@ -2,7 +2,7 @@
 // usado por colisão/pathfinding/profundidade e a descrição visual que o renderizador
 // desenha. Nada aqui conhece PixiJS ou o DOM.
 import { TileMap, type WorldObject } from '../core/map';
-import type {
+import type { SeatPoseKind,
   Facing, FurnitureCatalog, FurnitureDef, InteractionKind, LightDef, Placement, Rect, RoomDef, RotationDef,
   Tile, WallSide, ZoneDef,
 } from './types';
@@ -40,7 +40,8 @@ export function resolveRotation(def: FurnitureDef, facing: Facing): ResolvedRota
     mirror: true,
     footprint: swap(src.footprint),
     anchor: src.anchor, // em pixels da imagem original; o renderizador espelha (mirrorAnchor)
-    seats: src.seats?.map((s) => ({ at: swap(s.at), facing: MIRROR[s.facing], access: swap(s.access) })),
+    seats: src.seats?.map((s) => ({ ...s, at: swap(s.at), facing: MIRROR[s.facing], access: swap(s.access), ...(s.hip ? { hip: swap(s.hip) } : {}) })),
+    ...(src.front ? { front: true } : {}),
     interactions: src.interactions?.map((i) => ({ ...i, access: swap(i.access) })),
     lights: src.lights?.map((l) => ({ ...l, at: swap(l.at) })),
   };
@@ -93,6 +94,11 @@ export function validateCatalog(c: FurnitureCatalog): string[] {
       for (const s of r.seats ?? []) {
         if (!inside(s.at)) errs.push(`móvel ${f.id} ${facing}: assento ${s.at} fora do footprint`);
         if (!adjacent(s.access)) errs.push(`móvel ${f.id} ${facing}: acesso do assento ${s.access} deve ser vizinho ao footprint`);
+        // P1.5b: geometria visual declarativa (o quadril dentro do tile; a altura dentro do móvel)
+        if (!(Number.isInteger(s.height) && s.height! >= 4 && s.height! <= f.height)) errs.push(`móvel ${f.id} ${facing}: assento ${s.at} sem altura visual inteira entre 4 e ${f.height} px`);
+        if (s.hip && !s.hip.every((v) => v > 0 && v < 1)) errs.push(`móvel ${f.id} ${facing}: quadril do assento ${s.at} fora do tile`);
+        if (s.pose !== undefined && s.pose !== 'sit' && s.pose !== 'sitLow') errs.push(`móvel ${f.id} ${facing}: pose ${String(s.pose)} desconhecida`);
+        if (s.occluded !== undefined && typeof s.occluded !== 'boolean') errs.push(`móvel ${f.id} ${facing}: occluded do assento ${s.at} não é booleano`);
       }
       for (const i of r.interactions ?? []) {
         if (!f.layer.startsWith('wall') && !adjacent(i.access)) errs.push(`móvel ${f.id} ${facing}: acesso de ${i.id} ${i.access} deve ser vizinho ao footprint`);
@@ -133,6 +139,13 @@ export interface ResolvedSeat {
   tile: Tile;
   facing: Facing;
   access: Tile;
+  /** P1.5b (só desenho): altura da linha de contato do quadril, em px de mundo. */
+  height: number;
+  /** P1.5b (só desenho): ponto do quadril na grade contínua (dentro do tile do assento). */
+  hip: [number, number];
+  pose: SeatPoseKind;
+  /** P1.5b: a frente do móvel cobre quem senta aqui. */
+  occluded: boolean;
 }
 
 export interface ResolvedInteraction {
@@ -359,6 +372,7 @@ export function buildRoom(room: RoomDef, c: FurnitureCatalog): RoomScene {
   for (const f of furniture) {
     (f.rot.seats ?? []).forEach((s, i) => seats.push({
       id: `${f.id}#${i}`, furniture: f.id, tile: [f.x + s.at[0], f.y + s.at[1]], facing: s.facing, access: [f.x + s.access[0], f.y + s.access[1]],
+      height: s.height ?? 0, hip: [f.x + s.at[0] + (s.hip?.[0] ?? 0.5), f.y + s.at[1] + (s.hip?.[1] ?? 0.5)], pose: s.pose ?? 'sit', occluded: s.occluded !== false,
     }));
     for (const it of f.rot.interactions ?? []) interactions.push({ id: `${f.id}:${it.id}`, furniture: f.id, kind: it.kind, label: it.label, access: [f.x + it.access[0], f.y + it.access[1]] });
     (f.rot.lights ?? []).forEach((l, i) => lights.push(light(`${f.id}~${i}`, l, f.x, f.y)));

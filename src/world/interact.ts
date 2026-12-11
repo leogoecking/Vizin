@@ -20,7 +20,15 @@ export interface Action {
   seat?: string;
 }
 
-/** Rótulo de sentar (P1.5a: o sistema existe; a arte final da pose vem na P1.5b). */
+/**
+ * Ações que já têm sistema por trás (as outras anunciam "em breve" até a P1.5d). Uma ação
+ * funcional nunca perde para uma futura: no mesmo acesso (tecla E) e no clique do móvel, sentar
+ * vence "Trabalhar"/"Deitar (em breve)". As futuras continuam declaradas e listadas.
+ */
+export const FUNCTIONAL_KINDS: ReadonlySet<InteractionKind> = new Set<InteractionKind>(['sit']);
+export const isFunctional = (a: Pick<Action, 'kind'>): boolean => FUNCTIONAL_KINDS.has(a.kind);
+
+/** Rótulos de sentar e levantar (P1.5a; pose definitiva desde a P1.5b). */
 export const SIT_LABEL = 'Sentar';
 export const STAND_LABEL = 'Levantar';
 
@@ -28,7 +36,10 @@ export const STAND_LABEL = 'Levantar';
 export function seatPose(scene: RoomScene, id: string): SeatPose | undefined {
   const s = scene.seats.find((x) => x.id === id);
   if (!s) return undefined;
-  return { id: s.id, at: tileCenter(s.tile[0], s.tile[1]), access: tileCenter(s.access[0], s.access[1]), dir: s.facing as Direction };
+  return {
+    id: s.id, at: tileCenter(s.tile[0], s.tile[1]), access: tileCenter(s.access[0], s.access[1]), dir: s.facing as Direction,
+    furniture: s.furniture, hip: { x: s.hip[0], y: s.hip[1] }, height: s.height, pose: s.pose, occluded: s.occluded,
+  };
 }
 
 /** Ações de um móvel: interações declaradas + assentos ("Sentar"). */
@@ -54,20 +65,24 @@ export function actionAt(scene: RoomScene, pos: Vec2, reach = 0.6): Action | nul
   let bestD = Infinity;
   for (const a of allActions(scene)) {
     const d = Math.hypot(pos.x - (a.access[0] + 0.5), pos.y - (a.access[1] + 0.5));
-    // entre ações no mesmo acesso, prefere a interação declarada ao assento genérico
-    const score = d + (a.kind === 'sit' ? 0.01 : 0);
+    // entre ações no mesmo acesso, a funcional vence a futura ("em breve")
+    const score = d + (isFunctional(a) ? 0 : 0.01);
     if (d <= reach && score < bestD) { best = a; bestD = score; }
   }
   return best;
 }
 
-/** Ação de um móvel mais perto do avatar (para o clique). */
+/**
+ * Ação de um móvel para o clique: a funcional mais perto do avatar; só um móvel sem ação
+ * funcional (balcão, fliperama…) cai na futura mais perto, que anuncia "em breve".
+ */
 export function nearestActionOf(scene: RoomScene, furnitureId: string, from: Vec2): Action | null {
-  const list = actionsOf(scene, furnitureId);
+  const all = actionsOf(scene, furnitureId);
+  const list = all.some(isFunctional) ? all.filter(isFunctional) : all;
   let best: Action | null = null;
   let bestD = Infinity;
   for (const a of list) {
-    const d = Math.hypot(from.x - (a.access[0] + 0.5), from.y - (a.access[1] + 0.5)) + (a.kind === 'sit' ? 0.25 : 0);
+    const d = Math.hypot(from.x - (a.access[0] + 0.5), from.y - (a.access[1] + 0.5));
     if (d < bestD) { best = a; bestD = d; }
   }
   return best;

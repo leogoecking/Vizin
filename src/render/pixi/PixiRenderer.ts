@@ -12,13 +12,13 @@ import {
 } from 'pixi.js';
 import { gridToScreen, screenToTile, type Vec2 } from '../../core/iso';
 import type { Avatar, World } from '../../core/world';
-import { AVATAR_RADIUS } from '../../core/world';
+import { AVATAR_RADIUS, FRONT_SUFFIX } from '../../core/world';
 import type { WorldObject } from '../../core/map';
 import type { PixelCanvas } from '../art/pixel';
 import { floorTile, lightTexture, objectArt, tileOutline, wallsArt, type WallArt } from '../art/env';
 import { paintSheet, shadowCanvas, COLS, FRAME_H, FRAME_W } from '../art/avatar/sheets';
 import { BODY_SPECS } from '../art/avatar/bodies';
-import { legacyCatalog, requiredSheets, resolveLayers } from '../../avatar/outfit';
+import { catalog as avatarCatalog, legacyCatalog, requiredSheets, resolveLayers } from '../../avatar/outfit';
 import { RecolorCache, recolorKey } from '../../avatar/composite';
 import { rgbaToCanvas, type AvatarAssets } from '../avatar-assets';
 import type { ResolvedLayer } from '../../avatar/types';
@@ -109,14 +109,36 @@ class FurnitureView {
     this.hl.alpha = on ? 0.22 + 0.08 * Math.sin(time * 5) : 0;
   }
 
-  /** Pixel opaco da arte sob o ponto (pixels de mundo)? */
-  hit(wx: number, wy: number): boolean {
+  /** Pixel opaco da arte sob o ponto (pixels de mundo)? `front`: só a frente (P1.5b). */
+  hit(wx: number, wy: number, front = false): boolean {
     const { p } = this;
+    const img = front ? p.front : p.image;
+    if (!img) return false;
     let lx = Math.floor(wx - this.main.x);
     const ly = Math.floor(wy - this.main.y);
-    if (lx < 0 || ly < 0 || lx >= p.frameWidth || ly >= p.image.height) return false;
+    if (lx < 0 || ly < 0 || lx >= p.frameWidth || ly >= img.height) return false;
     if (p.mirror) lx = p.frameWidth - 1 - lx;
-    return p.image.rgba[(ly * p.image.width + lx) * 4 + 3] > 0;
+    return img.rgba[(ly * img.width + lx) * 4 + 3] > 0;
+  }
+}
+
+/**
+ * Frente de um móvel de assento (P1.5b): o braço próximo, o encosto visto por trás, a borda do
+ * puff. Fica na ordem de desenho depois de quem está sentado nele; no passe emissivo é borracha
+ * (apaga o avatar iluminado onde a frente o cobre, como qualquer objeto na frente).
+ */
+class FrontView {
+  readonly main: Sprite;
+  readonly fx = new Container();
+
+  constructor(readonly owner: FurnitureView, img: RGBAImage) {
+    const t = frameTextures(img, 1, owner.p.mirror)[0];
+    this.main = new Sprite(t);
+    this.main.position.copyFrom(owner.main.position);
+    const eraser = new Sprite(t);
+    eraser.blendMode = 'erase';
+    eraser.position.copyFrom(this.main.position);
+    this.fx.addChild(eraser);
   }
 }
 
@@ -151,9 +173,16 @@ class ObjectView {
   }
 }
 
-const IDLE_FRAMES = [0, 1];
-const WALK_FRAMES = [2, 3, 4, 5];
 const FOOT_Y = 62;
+/** P1.5b: linha (no quadro) do contato do quadril com o assento; vem de `frame.seatPivot`. */
+const HIP_Y = (avatarCatalog.frame.seatPivot ?? [24, 45])[1];
+const COLUMN = new Map(avatarCatalog.frame.columns.map((c, i) => [c, i] as const));
+const cols = (...names: string[]) => names.map((n) => COLUMN.get(n)!).filter((i) => i !== undefined);
+const IDLE_FRAMES = cols('idle0', 'idle1');
+const WALK_FRAMES = cols('walk0', 'walk1', 'walk2', 'walk3');
+const SIT_FRAMES = { sit: cols('sit0', 'sit1'), sitLow: cols('sitLow0', 'sitLow1') };
+/** Respiração sentada: um pouco mais lenta que a de pé (0,7 s). */
+const SIT_RATE = 0.9;
 
 function hexNum(h: string | null): number {
   return h ? parseInt(h.slice(1), 16) : 0xffffff;
@@ -179,9 +208,10 @@ class AvatarArt {
     this.recolor = assets ? new RecolorCache(assets.palettes, 64) : null;
   }
 
-  private static slice(base: Texture, rows: number): Texture[][] {
+  /** Recorta pela largura real: sheets de produção têm 10 colunas; as procedurais históricas, 6. */
+  private static slice(base: Texture, rows: number, columns = COLS): Texture[][] {
     return Array.from({ length: rows }, (_, row) =>
-      Array.from({ length: COLS }, (_, col) =>
+      Array.from({ length: columns }, (_, col) =>
         new Texture({ source: base.source, frame: new Rectangle(col * FRAME_W, row * FRAME_H, FRAME_W, FRAME_H) })));
   }
 
@@ -209,7 +239,7 @@ class AvatarArt {
     }
     const t0 = performance.now();
     const rgba = this.recolor!.get(L.sheet, img, L.recolor);
-    f = AvatarArt.slice(Texture.from(rgbaToCanvas(rgba, img.width, img.height)), img.height / FRAME_H);
+    f = AvatarArt.slice(Texture.from(rgbaToCanvas(rgba, img.width, img.height)), img.height / FRAME_H, img.width / FRAME_W);
     this.frames.set(key, f);
     this.recolorMs += performance.now() - t0;
     return f;
@@ -237,11 +267,16 @@ class AvatarView {
   private rows: Texture[][][] = [];
   private key = '';
   private litMode: boolean | null = null;
+  private readonly shadow: Sprite;
+  /** Sentado (P1.5b): o desenho sobe com o assento; o recorte de clique muda. */
+  seated = false;
+  /** Coluna da sheet desenhada neste quadro (E2E/depuração). */
+  column = 0;
 
   constructor(private readonly art: AvatarArt, shadow: Texture) {
-    const sh = new Sprite(shadow);
-    sh.anchor.set(0.5);
-    this.main.addChild(sh, this.mainFig);
+    this.shadow = new Sprite(shadow);
+    this.shadow.anchor.set(0.5);
+    this.main.addChild(this.shadow, this.mainFig);
     this.fx.addChild(this.fxFig);
   }
 
@@ -263,15 +298,21 @@ class AvatarView {
       this.rows = this.layers.map((L) => this.art.get(L));
       this.litMode = null;
     }
-    const seq = a.state === 'walk' ? WALK_FRAMES : IDLE_FRAMES;
-    const rate = a.state === 'walk' ? 0.11 : 0.7;
-    const col = seq[Math.floor(a.animTime / rate) % seq.length];
+    // sentado só com as colunas de sentar na sheet (as procedurais históricas têm 6): sem elas, de pé
+    const canSit = this.rows.every((r) => r[0].length > SIT_FRAMES.sitLow[1]);
+    const sit = a.state === 'sit' && a.seat && canSit ? SIT_FRAMES[a.seat.pose ?? 'sit'] : null;
+    const seq = a.state === 'walk' ? WALK_FRAMES : sit ?? IDLE_FRAMES;
+    const rate = a.state === 'walk' ? 0.11 : sit ? SIT_RATE : 0.7;
+    const want = seq[Math.floor(a.animTime / rate) % seq.length];
+    this.column = want;
     const n = this.layers.length;
     const modeChanged = this.litMode !== lit;
     this.litMode = lit;
     for (let i = 0; i < n; i++) {
       const L = this.layers[i];
-      const t = this.rows[i][L.row][col];
+      const row = this.rows[i][L.row];
+      // sheet sem as colunas de sentar (procedural histórica): fica na respiração de pé
+      const t = row[want] ?? row[IDLE_FRAMES[Math.floor(a.animTime / 0.7) % IDLE_FRAMES.length]];
       const base = hexNum(L.tint);
       const m = this.sprite(this.mainSprites, this.mainFig, i);
       const f = this.sprite(this.fxSprites, this.fxFig, i);
@@ -288,10 +329,15 @@ class AvatarView {
       this.mainSprites[i].visible = false;
       this.fxSprites[i].visible = false;
     }
-    // Posição em pixel inteiro de mundo: evita "tremor" de subpixel.
-    const s = gridToScreen(a.pos.x, a.pos.y);
+    // Posição em pixel inteiro de mundo: evita "tremor" de subpixel. Sentado (P1.5b): a linha do
+    // quadril (HIP_Y no quadro) fica sobre o ponto `hip` do assento, `height` px acima do chão.
+    const seat = sit ? a.seat : undefined;
+    const hip = seat ? seat.hip ?? seat.at : a.pos;
+    const s = gridToScreen(hip.x, hip.y);
     const x = Math.round(s.x);
-    const y = Math.round(s.y);
+    const y = Math.round(s.y) + (seat ? FOOT_Y - HIP_Y - (seat.height ?? 0) : 0);
+    this.seated = !!seat;
+    this.shadow.visible = !seat; // a sombra de contato é a do móvel
     this.main.position.set(x, y);
     this.fx.position.set(x, y);
   }
@@ -427,6 +473,8 @@ export class PixiRenderer implements WorldRenderer {
   private readonly objectViews = new Map<string, ObjectView | FurnitureView>();
   /** Móveis da sala declarativa, da frente para o fundo na última ordenação (para o clique). */
   private readonly furnitureViews = new Map<string, FurnitureView>();
+  /** P1.5b: frentes dos móveis de assento, por `<móvel>#front`. */
+  private readonly frontViews = new Map<string, FrontView>();
   private readonly wallItemViews: FurnitureView[] = [];
   private highlightId: string | null = null;
   private readonly avatarViews = new Map<string, AvatarView>();
@@ -509,6 +557,14 @@ export class PixiRenderer implements WorldRenderer {
           this.furnitureViews.set(f.id, v);
           this.sorted.addChild(v.main);
           this.fxSorted.addChild(v.fx);
+          if (p.front) {
+            // P1.5b: a frente só aparece quando alguém está sentado (o zIndex a põe depois dele)
+            const fr = new FrontView(v, p.front);
+            fr.main.visible = fr.fx.visible = false;
+            this.frontViews.set(f.id + FRONT_SUFFIX, fr);
+            this.sorted.addChild(fr.main);
+            this.fxSorted.addChild(fr.fx);
+          }
         }
       }
       roomLights = [...room.scene.lights, ...st.panelLights];
@@ -720,6 +776,8 @@ export class PixiRenderer implements WorldRenderer {
     const w = this.clientToWorld(clientX, clientY);
     const order = this.lastOrder ? this.lastOrder.split('|') : [];
     for (let i = order.length - 1; i >= 0; i--) {
+      const fr = this.frontViews.get(order[i]);
+      if (fr) { if (fr.owner.hit(w.x, w.y, true)) return fr.owner.f.id; continue; } // frente: é o móvel
       const v = this.furnitureViews.get(order[i]);
       if (v?.hit(w.x, w.y)) return v.f.id;
       if (!v && this.avatarHit(order[i], w)) return null; // um avatar na frente cobre o móvel
@@ -732,7 +790,8 @@ export class PixiRenderer implements WorldRenderer {
     const v = this.avatarViews.get(id);
     if (!v) return false;
     const dx = w.x - v.main.x, dy = w.y - v.main.y;
-    return Math.abs(dx) < 11 && dy < 2 && dy > -56;
+    // sentado (P1.5b): sem pernas na vertical; o recorte vai da cabeça ao colo
+    return Math.abs(dx) < 11 && dy > -56 && dy < (v.seated ? -13 : 2);
   }
 
   /** Realça um móvel (hover de objeto interativo); null apaga. */
@@ -782,11 +841,13 @@ export class PixiRenderer implements WorldRenderer {
     const key = order.join('|');
     if (key !== this.lastOrder) {
       this.lastOrder = key;
+      for (const fr of this.frontViews.values()) fr.main.visible = fr.fx.visible = false;
       order.forEach((id, i) => {
-        const v = this.objectViews.get(id) ?? this.avatarViews.get(id);
+        const v = this.objectViews.get(id) ?? this.avatarViews.get(id) ?? this.frontViews.get(id);
         if (!v) return;
         v.main.zIndex = i;
         v.fx.zIndex = i;
+        if (v instanceof FrontView) v.main.visible = v.fx.visible = true;
       });
     }
 
@@ -872,6 +933,25 @@ export class PixiRenderer implements WorldRenderer {
     }
   }
 
+  /** Como cada avatar está desenhado (E2E/depuração, P1.5b): pés do quadro, coluna, sombra. */
+  avatarDraws(): Array<{ id: string; x: number; y: number; cx: number; cy: number; headCy: number; column: string; seated: boolean; shadow: boolean; z: number }> {
+    const rect = this.app.canvas.getBoundingClientRect();
+    const k = this.cssScale;
+    const cx = (x: number) => rect.left + this.worldRoot.position.x + x * k;
+    const cy = (y: number) => rect.top + this.worldRoot.position.y + y * k;
+    return [...this.avatarViews].map(([id, v]) => ({
+      id, x: v.main.x, y: v.main.y, cx: cx(v.main.x), cy: cy(v.main.y),
+      // topo da cabeça: linha 8 do quadro, 54 px acima do pivô dos pés (igual de pé e sentado)
+      headCy: cy(v.main.y - (FOOT_Y - 8)),
+      column: avatarCatalog.frame.columns[v.column] ?? String(v.column), seated: v.seated, shadow: v.main.children[0].visible, z: v.main.zIndex,
+    }));
+  }
+
+  /** Frentes de móvel desenhadas agora, com o zIndex (E2E/depuração, P1.5b). */
+  frontsShown(): Array<{ id: string; z: number }> {
+    return [...this.frontViews].filter(([, f]) => f.main.visible).map(([id, f]) => ({ id, z: f.main.zIndex }));
+  }
+
   /** Rótulos visíveis, em coordenadas de cliente (E2E/depuração). */
   nameLabels(): Array<{ id: string; text: string; x: number; y: number; visible: boolean; w: number; h: number }> {
     const rect = this.app.canvas.getBoundingClientRect();
@@ -906,9 +986,12 @@ export class PixiRenderer implements WorldRenderer {
    * de luz, e elevada até um piso mínimo de legibilidade.
    */
   lightAt(a: Avatar): number {
-    const p = gridToScreen(a.pos.x, a.pos.y);
+    // sentado (P1.5b): o peito fica sobre o quadril, `height` acima do chão (mesma conta do desenho)
+    const seat = a.state === 'sit' ? a.seat : undefined;
+    const at = seat ? seat.hip ?? seat.at : a.pos;
+    const p = gridToScreen(at.x, at.y);
     const px = p.x;
-    const py = p.y - 24;
+    const py = p.y - 24 - (seat ? (seat.height ?? 0) - (FOOT_Y - HIP_Y) : 0);
     const amb = this.ambient;
     let r = ((amb >> 16) & 255) / 255;
     let g = ((amb >> 8) & 255) / 255;

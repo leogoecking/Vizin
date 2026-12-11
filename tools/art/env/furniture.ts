@@ -166,7 +166,8 @@ export function workstation(): Sprite {
   for (const [dx, dy] of [[-8, 0], [8, 0], [0, 4], [-4, -3], [4, -3]]) iso.px(cx + dx, cy + dy, R.graphite[4]);
   iso.line([cx, cy], [cx, cy - 12], R.graphite[3]);
   iso.box(0.25, 1.2, 0.5, 0.5, 13, 4, R.graphite, { paint: (_u, _v, f) => (f === 'top' ? R.teal[1] : null) });
-  iso.box(0.27, 1.62, 0.46, 0.1, 17, 16, R.teal, { paint: (u, v, f) => (f === 'left' && v > 2 && v < 13 && u > 2 && u < 12 ? R.teal[1] : null) });
+  // P1.5b: o encosto da cadeira fica entre a câmera e quem senta de costas para ela
+  iso.front(() => iso.box(0.27, 1.62, 0.46, 0.1, 17, 16, R.teal, { paint: (u, v, f) => (f === 'left' && v > 2 && v < 13 && u > 2 && u < 12 ? R.teal[1] : null) }));
   // tela (emissivo, 2 quadros: cursor piscando)
   const frames = [0, 1].map((f) => {
     const e = iso.blank();

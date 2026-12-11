@@ -5,7 +5,8 @@
     "width": 48,
     "height": 64,
     "pivot": [24, 62],
-    "columns": ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3"]
+    "columns": ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "sit0", "sit1", "sitLow0", "sitLow1"],
+    "seatPivot": [24, 45]
   },
   "portrait": {
     "width": 96,

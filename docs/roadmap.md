@@ -225,7 +225,7 @@ flowchart TD
 
 **Critérios de saída:** CA-03; legibilidade das novas animações nas sete zonas (Art Bible §10); regressão de avatar.
 
-**Situação (2026-12-09):** P1.5a implementada (PR em revisão): RF-40 e CA-03 verificados LOCAL (unidade, workerd e dois navegadores). Homologação no staging PENDENTE (sem deploy). P1.5b–P1.5d não iniciadas.
+**Situação (2026-12-10):** P1.5a implementada: RF-40 e CA-03 verificados LOCAL (unidade, workerd e dois navegadores). P1.5b implementada (PR em revisão), com a arte de sentar nas 4 direções e a oclusão pela frente dos móveis nos 23 assentos, verificadas LOCAL ([registro](p1.5b-arte-assentos.md)). Homologação no staging PENDENTE (sem deploy). P1.5c–P1.5d não iniciadas.
 
 ## P1.6 — Perfis e amizades
 

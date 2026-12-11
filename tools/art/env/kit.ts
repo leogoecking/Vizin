@@ -80,6 +80,12 @@ export interface Sprite {
   anchor: [number, number];
   emissive?: PixelCanvas[];
   frames?: PixelCanvas[];
+  /**
+   * P1.5b: a FRENTE do móvel para quem senta (braço próximo, encosto visto por trás, borda do
+   * puff, beirada da rede): subconjunto exato dos pixels de `base`, com o contorno. O renderer a
+   * desenha por cima do avatar sentado, no passe principal e como borracha no passe emissivo.
+   */
+  front?: PixelCanvas;
 }
 
 export class Iso {
@@ -185,12 +191,13 @@ export class Iso {
   }
 
   /** Cilindro vertical (vaso, mesa redonda, copo): centro na grade, raio em tiles. */
-  cylinder(cx: number, cy: number, r: number, z: number, ht: number, ramp: Ramp, opts: { pc?: PixelCanvas; top?: number | null; band?: (v: number) => number | null } = {}) {
+  cylinder(cx: number, cy: number, r: number, z: number, ht: number, ramp: Ramp, opts: { pc?: PixelCanvas; top?: number | null; band?: (v: number) => number | null; frontSides?: boolean } = {}) {
     const pc = opts.pc ?? this.c;
     const [sx, sy] = this.P(cx, cy, 0);
     const rx = r * TW / Math.SQRT2 * 0.72; // raio horizontal na tela
     const ry = rx / 2;
-    for (let v = 0; v < ht; v++) {
+    // P1.5b: `frontSides` marca só a lateral como frente do móvel (o tampo fica sob quem senta)
+    const sides = () => { for (let v = 0; v < ht; v++) {
       const yy = sy - z - v;
       for (let dx = -Math.ceil(rx); dx <= Math.ceil(rx); dx++) {
         const t = dx / rx;
@@ -204,7 +211,9 @@ export class Iso {
         if (b !== undefined && b !== null) col = mixColor(b, col, 0.35);
         pc.set(Math.floor(sx + dx), yb, col);
       }
-    }
+    } };
+    if (opts.frontSides) this.front(sides);
+    else sides();
     if (opts.top !== null) this.ellipse(sx, sy - z - ht, rx, ry, opts.top ?? ramp[1], pc, ramp[0]);
   }
 
@@ -264,9 +273,51 @@ export class Iso {
     }
   }
 
+  private frontMask: Uint8Array | null = null;
+
+  /**
+   * Pinta `fn` normalmente na base e marca os pixels como frente do móvel (P1.5b). O pixel é da
+   * frente se a ÚLTIMA pintura nele veio de dentro de `front()`: o que for pintado depois, fora
+   * dela (o afundado do puff por cima da borda, por exemplo), volta a ser só base.
+   */
+  front(fn: () => void): void {
+    const c = this.c;
+    if (!this.frontMask) {
+      const mask = (this.frontMask = new Uint8Array(c.width * c.height));
+      const orig = PixelCanvas.prototype.set;
+      c.set = (x: number, y: number, col: number, a = 255) => {
+        orig.call(c, x, y, col, a);
+        if (x >= 0 && y >= 0 && x < c.width && y < c.height) mask[y * c.width + x] = this.inFront ? 1 : 0;
+      };
+    }
+    this.inFront = true;
+    try { fn(); } finally { this.inFront = false; }
+  }
+  private inFront = false;
+
   done(extra: Omit<Sprite, 'base' | 'anchor'> = {}, outline = true): Sprite {
     if (outline) this.outline();
-    return { base: this.c, anchor: [this.ox, this.oy], ...extra };
+    const out: Sprite = { base: this.c, anchor: [this.ox, this.oy], ...extra };
+    if (this.frontMask) {
+      out.front = this.frontLayer(this.frontMask);
+      delete (this.c as { set?: unknown }).set; // a base volta ao PixelCanvas comum
+    }
+    return out;
+  }
+
+  /** Pixels da base marcados como frente, mais o contorno que encosta neles (4-vizinhança). */
+  private frontLayer(mask: Uint8Array): PixelCanvas {
+    const { width: W, height: H, data } = this.c;
+    const f = new PixelCanvas(W, H);
+    const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && data[(y * W + x) * 4 + 3] > 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (!opaque(x, y)) continue;
+      const i = y * W + x;
+      const near = mask[i] || ((data[i * 4] << 16 | data[i * 4 + 1] << 8 | data[i * 4 + 2]) === OUTLINE &&
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < W && y + dy < H && mask[(y + dy) * W + x + dx]));
+      if (near) f.data.set(data.subarray(i * 4, i * 4 + 4), i * 4);
+    }
+    return f;
   }
 }
 

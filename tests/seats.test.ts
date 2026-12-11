@@ -638,23 +638,19 @@ describe('P1.5a: cliente — sessão, remotos no tempo certo, World', () => {
     expect(world.get('me').seat).toBeUndefined();
   });
 
-  it('profundidade (pose provisória): ordenado pelo lado do ACESSO — atrás do móvel quando o acesso fica no fundo (o encosto cobre quem senta de costas), na frente quando fica do lado da câmera', () => {
-    let behind = 0;
+  it('profundidade (P1.5b): quem senta fica logo depois do próprio móvel e, se coberto, logo antes da frente dele, nos 23 assentos', () => {
     for (const s of SEATS) {
       const world = new World(scene.map);
       const sp = scene.spawn();
       world.spawnAvatar('me', { x: sp.tile[0], y: sp.tile[1] }, defaultLook());
       world.setSeat('me', seatPose(scene, s.id)!);
       const order = world.depthOrder();
-      const me = order.indexOf('me');
       const f = order.indexOf(s.furniture);
       expect(f, s.id).toBeGreaterThanOrEqual(0);
-      const front = s.access[0] + s.access[1] > s.tile[0] + s.tile[1];
-      expect({ seat: s.id, front: me > f }).toEqual({ seat: s.id, front });
-      // sofás, pufes e poltronas de costas para a câmera: atrás (o encosto cobre o corpo)
-      if (/^(sofa|puff|poltrona)/.test(s.id) && (s.facing === 'NE' || s.facing === 'NW')) { expect(me < f, s.id).toBe(true); behind++; }
+      // coberto pela frente: móvel → sentado → frente; banqueta de frente para a câmera: sem frente
+      expect(order.slice(f, f + 3), s.id).toEqual(s.occluded ? [s.furniture, 'me', `${s.furniture}#front`] : [s.furniture, 'me', order[f + 2]]);
+      if (!s.occluded) expect(order, s.id).not.toContain(`${s.furniture}#front`);
     }
-    expect(behind).toBe(6);
   });
 
   it('o protocolo v3 recusa o hello v2 também pela sessão real (cliente antigo vê "desatualizado")', () => {

@@ -46,6 +46,10 @@ export function validateAssets(input: AssetInput): string[] {
   const allKeys = new Map<number, ColorChannel>();
   for (const ch of COLOR_CHANNELS) for (const k of keysOf(palettes, ch)) allKeys.set(hexToNum(k), ch);
 
+  // P1.5b: colunas de sentar precisam do pivô do quadril; as de pé seguem a regra dos pés
+  const seated = c.frame.columns.map((n) => n.startsWith('sit'));
+  const hip = c.frame.seatPivot;
+  if (seated.some(Boolean) && !hip) errs.push('catalog.json: colunas de sentar sem frame.seatPivot (pivô do quadril)');
   const expected = new Set<string>();
   const licenses = input.allowedLicenses ?? DEFAULT_LICENSES;
   const origins = input.allowedOrigins ?? DEFAULT_ORIGINS;
@@ -90,20 +94,25 @@ export function validateAssets(input: AssetInput): string[] {
       const isFrontOnly = req.sheet.includes('/expr.') || req.piece?.layer === 'faceAcc';
       for (let row = 0; row < req.rows; row++) {
         for (let col = 0; col < cols; col++) {
-          let n = 0, maxY = -1, edge = false;
+          let n = 0, maxY = -1, edge = false, onHip = false;
           for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
             const a = img.rgba[(((row * H + y) * img.width) + col * W + x) * 4 + 3];
             if (!a) continue;
             n++;
             if (y > maxY) maxY = y;
             if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edge = true;
+            if (hip && y === hip[1] && Math.abs(x - hip[0]) <= 2) onHip = true;
           }
           const at = `${file} [linha ${row}, coluna ${c.frame.columns[col]}]`;
           if (edge) errs.push(`${at}: pixels na borda do quadro (seriam cortados)`);
           if (maxY > FOOT_ROW) errs.push(`${at}: desce abaixo do pivô (y=${maxY} > ${FOOT_ROW})`);
-          if (isBody && maxY !== FOOT_ROW) errs.push(`${at}: os pés do corpo devem tocar y=${FOOT_ROW} (pivô ${c.frame.pivot.join(',')}), estão em ${maxY}`);
+          if (isBody && !seated[col] && maxY !== FOOT_ROW) errs.push(`${at}: os pés do corpo devem tocar y=${FOOT_ROW} (pivô ${c.frame.pivot.join(',')}), estão em ${maxY}`);
+          // sentado: o corpo apoia na linha do quadril (sobre o pivô) e não sobe acima dela com a base
+          if (isBody && seated[col] && hip && (!onHip || maxY < hip[1])) errs.push(`${at}: o corpo sentado deve ocupar a linha do quadril (${hip.join(',')})`);
           const expectEmpty = isFrontOnly && row === 1;
-          if (!expectEmpty && n === 0 && !(req.item?.asymmetric === false && row === 1 && req.piece?.layer === 'hairBack')) {
+          // sentado de costas, os pés ficam sob o assento (P1.5b): tênis podem não aparecer
+          const hiddenFeet = seated[col] && row === 1 && req.piece?.layer === 'shoes';
+          if (!expectEmpty && !hiddenFeet && n === 0 && !(req.item?.asymmetric === false && row === 1 && req.piece?.layer === 'hairBack')) {
             errs.push(`${at}: quadro vazio`);
           }
           if (expectEmpty && n > 0) errs.push(`${at}: peça só de frente com pixels na vista de costas`);

@@ -37,10 +37,12 @@ export function spritesOf(room: RoomDef, c: FurnitureCatalog = furnitureCatalog)
     const def = c.furniture.find((x) => x.id === pl.item);
     const r = def?.rotations[pl.facing];
     if (!def || !r) continue;
-    const src = r.mirrorOf ? def.rotations[r.mirrorOf]?.sprite : r.sprite;
+    const drawn = r.mirrorOf ? def.rotations[r.mirrorOf] : r;
+    const src = drawn?.sprite;
     if (!src) continue;
     out.add(src);
     if (def.emissiveFrames) out.add(`${src}.emissive`);
+    if (drawn.front) out.add(`${src}.front`); // P1.5b
   }
   return [...out];
 }

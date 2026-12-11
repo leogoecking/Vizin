@@ -111,12 +111,12 @@ Animações iniciais:
 
 - Idle (2 quadros, validado).
 - Caminhada (4 quadros, validado).
-- Sentar.
+- Sentar (P1.5b: `sit` para cadeiras e `sitLow` para puff e rede, 2 quadros cada).
 - Digitar.
 - Acenar.
 - Reações e emotes básicos. As expressões faciais (neutra, feliz e surpresa) já existem como camada `face`.
 
-O movimento deve ser responsivo, natural e compatível com teclado e mouse. Todas as camadas de um avatar seguem o mesmo layout de quadros (colunas `idle0, idle1, walk0…walk3`), para que qualquer combinação anime em sincronia.
+O movimento deve ser responsivo, natural e compatível com teclado e mouse. Todas as camadas de um avatar seguem o mesmo layout de quadros (colunas `idle0, idle1, walk0…walk3, sit0, sit1, sitLow0, sitLow1`), para que qualquer combinação anime em sincronia.
 
 ## 06. Construção do mundo
 
@@ -183,9 +183,10 @@ Validados no protótipo da P0.1 (medições e evidências no [registro](p0.1-mot
 | Renderização | PixiJS v8 (WebGL), atrás de uma interface própria de renderizador; a lógica do mundo não importa o motor | **Consolidado** |
 | Tile isométrico | 64 × 32 px, projeção 2:1; bordas desenhadas pelo centro do pixel | **Consolidado** |
 | Sprite-base do avatar | Quadro 48 × 64 px; pivô em (24, 62), a linha dos pés; pés na linha 61 | **Consolidado** |
+| Avatar sentado | Pivô do quadril em (24, 45), a linha de contato com o assento; o renderer põe essa linha a `height` px acima do ponto `hip` declarado em cada assento. Pernas sentadas desenhadas à mão; tronco e cabeça iguais ao `idle0`. A "frente" do móvel (braço, encosto visto por trás, borda) é um subconjunto da própria arte, desenhado por cima de quem senta ([P1.5b](p1.5b-arte-assentos.md)) | **Consolidado** (P1.5b) |
 | Retrato do avatar | 96 × 96 px, desenhado na resolução nativa (não é ampliação do sprite), mesmos atributos e paletas do sprite | **Validado como prova de conceito** (P0.3; arte final pendente) |
 | Direções | 4 direções isométricas (SE, SW, NE, NW). Frente e costas desenhadas; SW/NW por espelhamento, exceto itens assimétricos | **Consolidado** |
-| Formato | PNG **indexada** (tipo 3) transparente, uma sprite sheet por peça (6 colunas × 2 ou 4 direções de 48×64), manifesto de origem/licença por arquivo, validação automática no CI | **Consolidado** (pipeline da P0.3) |
+| Formato | PNG **indexada** (tipo 3) transparente, uma sprite sheet por peça (10 colunas × 2 ou 4 direções de 48×64; 6 até a P1.5b), manifesto de origem/licença por arquivo, validação automática no CI | **Consolidado** (pipeline da P0.3) |
 | Escala | Somente múltiplos inteiros do pixel do dispositivo (escala CSS = zoom ÷ DPR); posições de sprite em pixel inteiro do mundo; amostragem `nearest` | **Consolidado** (100% de alinhamento medido em DPR 1, 1,25, 1,5 e 2) |
 | Profundidade | **Ordenação por footprint** (comparação de caixas no chão + ordenação topológica), substituindo a ordenação pela posição dos pés, que falha com objetos de vários tiles | **Consolidado** |
 | Iluminação | Mapa de luz na resolução do mundo: cor ambiente (**#6A789E**) + luzes radiais em faixas com dither, aplicadas por multiplicação; emissivos (janelas, telas, cúpulas) num passe com oclusão | **Consolidado** |

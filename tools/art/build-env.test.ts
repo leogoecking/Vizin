@@ -50,7 +50,7 @@ test('gera a arte de cenário', () => {
   const furniture: FurnitureDef[] = ITEMS.map((it) => {
     const { method, rotations, ...meta } = it;
     const out: FurnitureDef = { ...meta, rotations: {} };
-    const drawn = new Map<string, { sprite: string; anchor: [number, number] }>();
+    const drawn = new Map<string, { sprite: string; anchor: [number, number]; front?: boolean }>();
     for (const [facing, r] of Object.entries(rotations)) {
       if (!r.paint) continue;
       const sp = r.paint();
@@ -62,7 +62,11 @@ test('gera a arte de cenário', () => {
         if (sp.emissive.length !== want) throw new Error(`${rel}: ${sp.emissive.length} quadros de emissivo, catálogo diz ${want}`);
         write(`${rel}.emissive`, strip(sp.emissive), 'tools/art/env', `${method} — emissivo`);
       } else if (it.emissiveFrames) throw new Error(`${rel}: catálogo pede emissivo e o pintor não gerou`);
-      drawn.set(facing, { sprite: rel, anchor: sp.anchor });
+      if (sp.front) {
+        if (frames.length > 1) throw new Error(`${rel}: frente de móvel animado não é suportada`);
+        write(`${rel}.front`, sp.front, 'tools/art/env', `${method} — frente para quem senta (subconjunto exato da base, P1.5b)`);
+      }
+      drawn.set(facing, { sprite: rel, anchor: sp.anchor, ...(sp.front ? { front: true } : {}) });
     }
     for (const [facing, r] of Object.entries(rotations)) {
       const rot: RotationDef = { footprint: r.footprint };

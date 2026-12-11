@@ -456,4 +456,4 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 // Ganchos para validação automatizada no navegador.
-Object.assign(window, { __vizin: { world, renderer, perf, player, catalog, equip, assets, openEditor, editor: () => editor, scene, roomUI, worldAssets, mp, chat } });
+Object.assign(window, { __vizin: { world, renderer, perf, player, catalog, equip, assets, openEditor, editor: () => editor, scene, roomUI, worldAssets, mp, chat, seatPose: (id: string) => (scene ? seatPose(scene, id) : undefined) } });

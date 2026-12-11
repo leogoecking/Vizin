@@ -57,8 +57,8 @@ describe('assets PNG do catálogo de produção', () => {
   });
 
   it('detecta peça assimétrica com só 2 direções', () => {
-    const e = validateAssets(withImage('urban/torso.crossbody.torso', (i) => ({ ...i, height: 128, rgba: i.rgba.slice(0, 288 * 128 * 4) })));
-    expect(e.some((m) => m.includes('torso.crossbody.torso.png: 288×128, esperado 288×256'))).toBe(true);
+    const e = validateAssets(withImage('urban/torso.crossbody.torso', (i) => ({ ...i, height: 128, rgba: i.rgba.slice(0, 480 * 128 * 4) })));
+    expect(e.some((m) => m.includes('torso.crossbody.torso.png: 480×128, esperado 480×256'))).toBe(true);
   });
 
   it('detecta pixel na borda do quadro e abaixo do pivô', () => {

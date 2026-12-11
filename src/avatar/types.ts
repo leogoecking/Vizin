@@ -85,7 +85,8 @@ export interface Catalog {
   aliases?: Record<string, string>;
   /** Retrato (P0.3): quadro único por peça, sempre de frente. */
   portrait?: { width: number; height: number; layerOrder: LayerId[] };
-  frame: { width: number; height: number; pivot: [number, number]; columns: string[] };
+  /** `seatPivot` (P1.5b): ponto do quadro na linha de contato do quadril com o assento. */
+  frame: { width: number; height: number; pivot: [number, number]; columns: string[]; seatPivot?: [number, number] };
   layerOrder: Record<Facing, LayerId[]>;
   palettes: Record<string, string[]>;
   bodies: BodyDef[];

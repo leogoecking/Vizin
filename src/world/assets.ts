@@ -20,8 +20,8 @@ export interface WorldAssetInput {
   allowedLicenses?: string[];
 }
 
-/** Nome de sprite: pasta/id[.orientação][.N|.W][.emissive], minúsculas, números, '.' e '-'. */
-export const SPRITE_NAME = /^(floors|walls|furniture)\/[a-z0-9]+(?:[.-][a-z0-9]+)*(?:\.(?:SE|SW|NE|NW|N|W))?(?:\.emissive)?$/;
+/** Nome de sprite: pasta/id[.orientação][.N|.W][.emissive|.front], minúsculas, números, '.' e '-'. */
+export const SPRITE_NAME = /^(floors|walls|furniture)\/[a-z0-9]+(?:[.-][a-z0-9]+)*(?:\.(?:SE|SW|NE|NW|N|W))?(?:\.emissive|\.front)?$/;
 /** Semitransparência só para sombra de contato, vapor e halo: alfa até este valor. Superfícies são opacas. */
 export const MAX_SEMI_ALPHA = 160;
 
@@ -108,6 +108,22 @@ export function validateWorldAssets(input: WorldAssetInput): string[] {
             errs.push(`${r.sprite}.png${k ? ' (espelhado)' : ''}: canto ${gx},${gy} do footprint cai fora da imagem (${x.toFixed(0)},${y.toFixed(0)})`);
             break;
           }
+        }
+      }
+      if (r.front && frames > 1) errs.push(`${r.sprite}: frente (P1.5b) em móvel animado não é suportada`);
+      else if (r.front) {
+        // P1.5b: a frente é um subconjunto EXATO da base (mesmo tamanho; cada pixel opaco igual ao da base)
+        const fr = need(`${r.sprite}.front`, `frente de ${f.id}`);
+        if (fr && (fr.width !== img.width || fr.height !== img.height)) errs.push(`${r.sprite}.front.png: tamanho difere da base`);
+        else if (fr) {
+          let diff = 0, n = 0;
+          for (let i = 0; i < fr.rgba.length; i += 4) {
+            if (!fr.rgba[i + 3]) continue;
+            n++;
+            if (fr.rgba[i] !== img.rgba[i] || fr.rgba[i + 1] !== img.rgba[i + 1] || fr.rgba[i + 2] !== img.rgba[i + 2] || fr.rgba[i + 3] !== img.rgba[i + 3]) diff++;
+          }
+          if (!n) errs.push(`${r.sprite}.front.png: vazia`);
+          if (diff) errs.push(`${r.sprite}.front.png: ${diff} pixels diferentes da base`);
         }
       }
       if (f.emissiveFrames) {

@@ -1,0 +1,54 @@
+{
+  "kind": "LOCAL (wrangler dev/workerd + D1 local + 2 Chromium headless via agent-browser; mesma máquina)",
+  "startedAt": "2026-12-11T01:51:51.123Z",
+  "sit": {
+    "seat": "sofa-lounge#0",
+    "clickToSeatedMs": 1893,
+    "observerFrames": 29,
+    "firstSeatedFrame": 21,
+    "beforeFirstSeated": {
+      "t": 6617.899999991059,
+      "seat": null,
+      "x": 6.5,
+      "y": 8.5,
+      "moving": false
+    },
+    "seatedWhileMoving": 0,
+    "drawnAt": {
+      "x": 6.5,
+      "y": 9.5,
+      "dir": "NE"
+    },
+    "prompt": "ELevantar"
+  },
+  "taken": {
+    "toast": "Esse lugar já está ocupado",
+    "biaSeated": null,
+    "anaStill": "sofa-lounge#0"
+  },
+  "implicitStand": {
+    "biaSeated": null,
+    "anaSeesBia": null,
+    "timeline": null
+  },
+  "stats": {
+    "ana": {
+      "requested": 1,
+      "seated": 1,
+      "failed": 0,
+      "stood": 1,
+      "ignored": 0,
+      "adopted": 0
+    },
+    "bia": {
+      "requested": 2,
+      "seated": 1,
+      "failed": 1,
+      "stood": 1,
+      "ignored": 0,
+      "adopted": 0
+    }
+  },
+  "ok": true,
+  "finishedAt": "2026-12-11T01:52:19.246Z"
+}

@@ -26,7 +26,7 @@ Este documento consolida as dívidas das fases P0.1 a P0.4 (Art Bible §12, D1�
 |---|---|---|---|---|
 | ~~D1~~, ~~D2~~ | Escolha do avatar; pipeline de PNGs | — | — | Resolvidas na P0.3 |
 | D3 | Retrato 96×96 com arte final | M | P1.6 | O perfil usa o retrato |
-| D4 | Animações sentar, digitar, acenar e emotes + ocupação de assentos. **Ocupação feita na P1.5a** ([registro](p1.5a-assentos.md)): sentar e levantar com autoridade do servidor, pose provisória (quadro parado no assento, ordenado pelo lado do acesso). Faltam a arte de sentar (P1.5b), digitar, acenar e emotes (P1.5c) | M (a parte A, ocupação, foi resolvida) | P1.5b/P1.5c | A alpha 1 pode ter sentar sem animação final; a alpha 2 exige o conjunto |
+| D4 | Animações sentar, digitar, acenar e emotes + ocupação de assentos. **Ocupação feita na P1.5a** ([registro](p1.5a-assentos.md)): sentar e levantar com autoridade do servidor, **arte de sentar e oclusão feitas na P1.5b** ([registro](p1.5b-arte-assentos.md)). Faltam levantar animado, digitar, acenar e emotes (P1.5c) | M (ocupação e pose resolvidas) | P1.5c | A alpha 1 pode ter sentar sem animação final; a alpha 2 exige o conjunto |
 | D5 | Medição em GPU integrada, mobile, Firefox e Safari; caminho sem aceleração | M | P1.8 | Define o público real (RNF-03, RNF-10) |
 | D6 | Ordenação de profundidade O(n²) | P | — | 30 avatares por sala: irrelevante |
 | D7 | Passe emissivo redesenha a cena | P | — | Monitorar em GPU integrada (D5) |
