@@ -58,9 +58,9 @@ export const ITEMS: ItemSrc[] = [
   {
     id: 'beanbag', name: 'Puff de chita', category: 'seating', layer: 'object', blocking: true, height: 24, method: PINTOR,
     rotations: {
-      SE: { paint: S.beanbag, footprint: [1, 1], seats: [seat([0, 0], 'SE', [1, 0], 12, [0.5, 0.5], 'sitLow')] },
+      SE: { paint: S.beanbag, footprint: [1, 1], seats: [seat([0, 0], 'SE', [1, 0], 10, [0.64, 0.5], 'sitLow', false)] },
       SW: { mirrorOf: 'SE', footprint: [1, 1] },
-      NE: { sameAs: 'SE', footprint: [1, 1], seats: [seat([0, 0], 'NE', [0, -1], 12, [0.5, 0.5], 'sitLow')] },
+      NE: { sameAs: 'SE', footprint: [1, 1], seats: [seat([0, 0], 'NE', [0, -1], 10, [0.5, 0.4], 'sitLow', false)] },
       NW: { mirrorOf: 'NE', footprint: [1, 1] },
     },
   },

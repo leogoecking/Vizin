@@ -10,10 +10,10 @@
 // nádegas com o assento. O renderer põe essa linha na altura declarada do assento (`height`, em
 // px de mundo acima do chão), sobre o ponto `hip` do tile; os pés ficam onde a pose os põe.
 //
-// - `sit`    (cadeira, joelho a 90°): sofá, poltrona, banco, banqueta e cadeira da estação. As
-//   coxas vêm para a frente no colo (linhas 44–48) e as canelas caem até o chão (linha 61).
-// - `sitLow` (assento baixo, joelhos para cima): puff e rede. As coxas sobem até o joelho
-//   (linha 43), logo abaixo da barra do topo, e os pés ficam recolhidos perto do corpo.
+// - `sit`    (cadeira): sofá, poltrona, banco, banqueta e cadeira da estação. As coxas vêm para a
+//   frente (linhas 44–48), com os joelhos levemente abertos e os pés apoiados separadamente.
+// - `sitLow` (assento baixo): puff e rede. Joelhos ligeiramente elevados e separados, canelas
+//   curtas e pés recolhidos mais altos que em `sit`, encaixados na borda do puff e sob a rede.
 //
 // Os mapas usam letras de região; cada material (pele, jeans, jogger) as traduz para as letras
 // da legenda (tools/art/urban/legend.ts), como `legs(near, far)` em bottoms.ts:
@@ -31,25 +31,25 @@ export type SitPose = 'sit' | 'sitLow';
 
 // ---------------------------------------------------------------- mapas de região (x0 = 12)
 
-// SE, cadeira: cintura e quadril (42–43), colo com as coxas vindo para a frente e para a direita
-// da tela (44–47), a dobra do joelho (48) e as canelas caindo lado a lado até a barra (56–57).
+// SE, cadeira: cintura e quadril (42–43), coxas separadas vindo para a frente (44–46), joelhos
+// abertos (47) e canelas paralelas descendo até as barras (55–56 na distante, 56–57 na próxima).
 const SIT_SE = [
   /* 42 */ '.....K222222222222K.......',
   /* 43 */ '.....K222222322223KK......',
-  /* 44 */ '.....K1111111111112KK.....',
-  /* 45 */ '.....K111111111111112KK...',
-  /* 46 */ '.....K2222222222222212K...',
-  /* 47 */ '......K33333333322222K....',
-  /* 48 */ '.......KKKKKKKK3222K22K...',
-  /* 49 */ '..............K3222K322K..',
-  /* 50 */ '..............K3222K322K..',
-  /* 51 */ '..............K3222K322K..',
-  /* 52 */ '..............K3122K432K..',
-  /* 53 */ '..............K3222K432K..',
-  /* 54 */ '..............K3222K432K..',
-  /* 55 */ '..............K3222K433K..',
-  /* 56 */ '..............K5555K555K..',
-  /* 57 */ '..............K5555K555K..',
+  /* 44 */ '.....K11111123111122KKK...',
+  /* 45 */ '.....K11111111232111122KK.',
+  /* 46 */ '.....K222221122KKK3221122K',
+  /* 47 */ '......K33332222K..KK32222K',
+  /* 48 */ '.......KKKK3222K....K3222K',
+  /* 49 */ '..........K3222K....K3222K',
+  /* 50 */ '..........K3122K....K3222K',
+  /* 51 */ '..........K3222K....K4322K',
+  /* 52 */ '..........K3222K....K4322K',
+  /* 53 */ '..........K3222K....K4322K',
+  /* 54 */ '..........K3222K....K4332K',
+  /* 55 */ '..........K3322K....K5555K',
+  /* 56 */ '..........K5555K....K5555K',
+  /* 57 */ '..........K5555K..........',
 ];
 
 /** Linha de um mapa por segmentos: [início relativo a x0 = 12, texto]. */
@@ -60,23 +60,21 @@ const seg = (...parts: Array<[number, string]>) => {
   return r.join('');
 };
 
-// SE, baixo: joelhos para cima, à direita da barra do topo (40–43), coxas subindo do quadril,
-// canelas descendo inclinadas para trás (os pés ficam perto do corpo) até a barra (51–52).
-const LOW_SE_FROM = 40;
+// SE, baixo: joelhos ligeiramente elevados e abertos (43–46), canelas curtas paralelas (47–52)
+// e pés recolhidos mais altos que em `sit`, com folga clara entre as pernas (puff e rede).
+const LOW_SE_FROM = 42;
 const LOW_SE = [
-  /* 40 */ seg([20, 'KKKK']),
-  /* 41 */ seg([19, 'K1111K']),
-  /* 42 */ seg([5, 'K222222222222K11112K']),
-  /* 43 */ seg([5, 'K2222223222222222223K']),
-  /* 44 */ seg([5, 'K222222222222K32223K']),
-  /* 45 */ seg([6, 'K3333333333KK3222K322K']),
-  /* 46 */ seg([7, 'KKKKKKKKKK'], [17, 'K3222K322K']),
-  /* 47 */ seg([17, 'K3222K322K']),
-  /* 48 */ seg([16, 'K3222K322K']),
-  /* 49 */ seg([16, 'K3222K432K']),
-  /* 50 */ seg([16, 'K4322K432K']),
-  /* 51 */ seg([16, 'K5555K555K']),
-  /* 52 */ seg([16, 'K5555K555K']),
+  /* 42 */ '.....K222222222222KKK....',
+  /* 43 */ '.....K111111231111222KK..',
+  /* 44 */ '.....K1111111232111122KK.',
+  /* 45 */ '.....K22221122KKK3221122K',
+  /* 46 */ '......K3332222K..KK32222K',
+  /* 47 */ '.......KKK3222K....K3222K',
+  /* 48 */ '.........K3122K....K3222K',
+  /* 49 */ '.........K3222K....K4322K',
+  /* 50 */ '.........K3322K....K5555K',
+  /* 51 */ '.........K5555K....K5555K',
+  /* 52 */ '.........K5555K..........',
 ];
 
 // NE (costas), cadeira: o quadril apoia no assento e as coxas vão para longe (para cima e para a
@@ -85,33 +83,36 @@ const LOW_SE = [
 // inteiras: quem as esconde, onde for o caso, é a frente do móvel (encosto, lateral da banqueta).
 const SIT_NE_FROM = 40;
 const SIT_NE = [
-  /* 40 */ seg([19, 'KKKKK']),
-  /* 41 */ seg([18, 'K11112K']),
-  /* 42 */ seg([5, 'K222222222222K11112223K']),
-  /* 43 */ seg([5, 'K2222223222222222222223K']),
-  /* 44 */ seg([4, 'K222222222222222233K3222K']),
-  /* 45 */ seg([4, 'K3222222222222234K'], [21, 'K3222K']),
-  /* 46 */ seg([5, 'KK33333333333KK'], [21, 'K3222K']),
-  /* 47 */ seg([7, 'KKKKKKKKKK'], [16, 'K322KK3222K']),
-  /* 48 */ seg([16, 'K322KK3222K']),
-  /* 49 */ seg([16, 'K322KK3222K']),
-  /* 50 */ seg([16, 'K432KK4322K']),
-  /* 51 */ seg([16, 'K555KK4322K']),
-  /* 52 */ seg([16, 'K555KK5555K']),
-  /* 53 */ seg([21, 'K5555K']),
+  /* 40 */ seg([20, 'KKKKK']),
+  /* 41 */ seg([19, 'K11112K']),
+  /* 42 */ seg([5, 'K222222222222K1111222K']),
+  /* 43 */ seg([5, 'K222222322222222222222K']),
+  /* 44 */ seg([4, 'K22222222222222233222222K']),
+  /* 45 */ seg([4, 'K3222222222222234KK32222K']),
+  /* 46 */ seg([5, 'KK333333333333KK'], [23, 'K3222K']),
+  /* 47 */ seg([7, 'KKKKKKK'], [14, 'K3222K'], [23, 'K3222K']),
+  /* 48 */ seg([14, 'K3222K'], [23, 'K3222K']),
+  /* 49 */ seg([14, 'K3222K'], [23, 'K3222K']),
+  /* 50 */ seg([14, 'K4322K'], [23, 'K4322K']),
+  /* 51 */ seg([14, 'K5555K'], [23, 'K4322K']),
+  /* 52 */ seg([14, 'K5555K'], [23, 'K5555K']),
+  /* 53 */ seg([23, 'K5555K']),
 ];
 
-// NE (costas), baixo: o quadril afunda e os joelhos aparecem por cima, à direita.
+// NE (costas), baixo: quadril apoiado baixo, joelho próximo dobrado à direita com canela curta
+// recolhida (46–49); a perna distante fica encoberta pelo tronco/quadril.
 const LOW_NE_FROM = 40;
 const LOW_NE = [
-  /* 40 */ seg([19, 'KKK']),
-  /* 41 */ seg([18, 'K112K']),
-  /* 42 */ seg([5, 'K222222222222K11223K']),
-  /* 43 */ seg([5, 'K2222223222222222234K']),
-  /* 44 */ seg([4, 'K2222222222222222334K']),
-  /* 45 */ seg([4, 'K322222222222222334K']),
-  /* 46 */ seg([5, 'KK33333333333333KK']),
-  /* 47 */ seg([7, 'KKKKKKKKKKKKK']),
+  /* 40 */ seg([19, 'KKKKK']),
+  /* 41 */ seg([18, 'K11112K']),
+  /* 42 */ seg([5, 'K222222222222K11122K']),
+  /* 43 */ seg([5, 'K2222223222222222222K']),
+  /* 44 */ seg([4, 'K222222222222223322222K']),
+  /* 45 */ seg([4, 'K322222222222234KK3222K']),
+  /* 46 */ seg([5, 'KK33333333333KK'], [21, 'K3222K']),
+  /* 47 */ seg([7, 'KKKKKKKKKKK'], [21, 'K4322K']),
+  /* 48 */ seg([21, 'K5555K']),
+  /* 49 */ seg([21, 'K5555K']),
 ];
 
 // ---------------------------------------------------------------- materiais
@@ -151,34 +152,36 @@ export const lowerJoggers = (pose: SitPose) => lower(pose, JOGGER, joggerDetail)
 
 // ---------------------------------------------------------------- tênis sentados
 
-// SE cadeira: os dois pés no chão, lado a lado, bicos para a direita (o lado do olhar).
-const SNEAK_SIT_SE = kf(58, [
-  /* 58 */ '.............KPOOQKKPPQPK..',
-  /* 59 */ '.............KPOOOOPKPPPQPK',
-  /* 60 */ '.............KYXXXXXKYXXXXK',
-  /* 61 */ '..............KKKKKKKKKKKK.',
+// SE cadeira: solas separadas com leve desnível isométrico (pé distante 1 px acima).
+const SNEAK_SIT_SE = kf(57, [
+  /* 57 */ seg([20, 'KPPQPK']),
+  /* 58 */ seg([10, 'KPOOQK'], [20, 'KPPPPQPK']),
+  /* 59 */ seg([10, 'KPOOOOPK'], [20, 'KYXXXXXK']),
+  /* 60 */ seg([10, 'KYXXXXXK'], [21, 'KKKKKK']),
+  /* 61 */ seg([11, 'KKKKKK']),
 ]);
-// SE baixo: pés recolhidos, perto do corpo, sob os joelhos.
-const SNEAK_LOW_SE = kf(53, [
-  /* 53 */ seg([15, 'KPOOQOKPPQPK']),
-  /* 54 */ seg([15, 'KPOOOOPKPPPQK']),
-  /* 55 */ seg([15, 'KYXXXXXKYXXXK']),
-  /* 56 */ seg([16, 'KKKKKKKKKKKK']),
+// SE baixo: pés recolhidos e mais altos, separados com leve desnível isométrico.
+const SNEAK_LOW_SE = kf(52, [
+  /* 52 */ seg([19, 'KPPQPK']),
+  /* 53 */ seg([9, 'KPOOQK'], [19, 'KPPPPQPK']),
+  /* 54 */ seg([9, 'KPOOOOPK'], [19, 'KYXXXXXK']),
+  /* 55 */ seg([9, 'KYXXXXXK'], [20, 'KKKKKK']),
+  /* 56 */ seg([10, 'KKKKKK']),
 ]);
-// NE baixo: as solas aparecem à direita do quadril, sob os joelhos.
-const SNEAK_LOW_NE = kf(44, [
-  /* 44 */ seg([22, 'KYK']),
-  /* 45 */ seg([21, 'KYYK']),
-  /* 46 */ seg([22, 'KK']),
+// NE baixo: calcanhar do tênis próximo recolhido sob a canela.
+const SNEAK_LOW_NE = kf(49, [
+  /* 49 */ seg([21, 'KPOOPK']),
+  /* 50 */ seg([20, 'KYXXXYK']),
+  /* 51 */ seg([21, 'KKKKK']),
 ]);
 
-// NE cadeira: os calcanhares dos dois tênis sob as canelas (o de perto mais baixo).
+// NE cadeira: os calcanhares dos dois tênis sob as canelas (o de perto mais baixo e separado).
 const SNEAK_SIT_NE = kf(52, [
-  /* 52 */ seg([15, 'KPOOPK']),
-  /* 53 */ seg([15, 'KYXXYK'], [20, 'KPOOOPK']),
-  /* 54 */ seg([16, 'KKKK'], [20, 'KPOOOQK']),
-  /* 55 */ seg([20, 'KYXXXYK']),
-  /* 56 */ seg([21, 'KKKKK']),
+  /* 52 */ seg([14, 'KPOOPK']),
+  /* 53 */ seg([13, 'KYXXXYK'], [22, 'KPOOOPK']),
+  /* 54 */ seg([14, 'KKKKK'], [22, 'KPOOOQK']),
+  /* 55 */ seg([22, 'KYXXXYK']),
+  /* 56 */ seg([23, 'KKKKK']),
 ]);
 
 export const sneakers = (pose: SitPose) => (pose === 'sit' ? { SE: [SNEAK_SIT_SE], NE: [SNEAK_SIT_NE] } : { SE: [SNEAK_LOW_SE], NE: [SNEAK_LOW_NE] });
