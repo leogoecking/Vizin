@@ -85,14 +85,6 @@
       "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env)"
     },
     {
-      "path": "furniture/beanbag.SE.front.png",
-      "origin": "original",
-      "author": "Projeto Vizin",
-      "license": "LicenseRef-Vizin-AllRightsReserved",
-      "source": "tools/art/env",
-      "method": "volumes isométricos com rampas de material + detalhes pixel a pixel (tools/art/env) — frente para quem senta (subconjunto exato da base, P1.5b)"
-    },
-    {
       "path": "furniture/beanbag.SE.png",
       "origin": "original",
       "author": "Projeto Vizin",

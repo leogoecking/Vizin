@@ -131,18 +131,23 @@ const TYPES = ['sofa', 'armchair', 'beanbag', 'stool', 'bench', 'hammock', 'work
 const itemOf = (furniture: string) => scene.furniture.find((f) => f.id === furniture)!;
 
 describe('P1.5b: geometria visual declarativa dos 23 assentos', () => {
-  it('frente por assento: só quem senta na banqueta de frente para a câmera fica fora dela (canelas do lado de cá)', () => {
+  it('frente por assento: banqueta de frente para a câmera e puff (sem encosto) ficam fora da frente', () => {
     for (const s of SEATS) {
       const def = itemOf(s.furniture).def;
-      expect(s.occluded, s.id).toBe(!(def.id === 'stool' && (s.facing === 'SE' || s.facing === 'SW')));
+      const open = def.id === 'beanbag' || (def.id === 'stool' && (s.facing === 'SE' || s.facing === 'SW'));
+      expect(s.occluded, s.id).toBe(!open);
     }
-    const stoolFront = SEATS.find((s) => itemOf(s.furniture).def.id === 'stool' && !s.occluded)!;
-    const world = new World(scene.map);
-    world.spawnAvatar('a', { x: scene.spawn().tile[0], y: scene.spawn().tile[1] }, defaultLook());
-    world.setSeat('a', seatPose(scene, stoolFront.id)!);
-    const o = world.depthOrder();
-    expect(o.slice(o.indexOf(stoolFront.furniture), o.indexOf(stoolFront.furniture) + 2)).toEqual([stoolFront.furniture, 'a']);
-    expect(o).not.toContain(stoolFront.furniture + FRONT_SUFFIX);
+    for (const openSeat of [
+      SEATS.find((s) => itemOf(s.furniture).def.id === 'stool' && !s.occluded)!,
+      SEATS.find((s) => itemOf(s.furniture).def.id === 'beanbag' && !s.occluded)!,
+    ]) {
+      const world = new World(scene.map);
+      world.spawnAvatar('a', { x: scene.spawn().tile[0], y: scene.spawn().tile[1] }, defaultLook());
+      world.setSeat('a', seatPose(scene, openSeat.id)!);
+      const o = world.depthOrder();
+      expect(o.slice(o.indexOf(openSeat.furniture), o.indexOf(openSeat.furniture) + 2)).toEqual([openSeat.furniture, 'a']);
+      expect(o).not.toContain(openSeat.furniture + FRONT_SUFFIX);
+    }
   });
 
   it('os 23 assentos dos 7 tipos têm altura, quadril dentro do tile e pose; puff e rede usam sitLow', () => {

@@ -111,9 +111,8 @@ export function beanbag(): Sprite {
       if (k < 13) col = mixColor(col, 0x101830, 0.42 - k * 0.03); // camadas de baixo mais escuras: volume
       if (dx > 0.35) col = mixColor(col, 0x1a2240, 0.35 + dx * 0.2); // sombra à direita
       else if (dx < -0.5 && k > 4) col = mixColor(col, 0xffffff, 0.12);
-      // P1.5b: a borda da frente (metade de baixo das camadas até a altura do afundado) cobre o quadril
-      if (k <= 10 && dy > 0.2) iso.front(() => iso.px(x, y, col));
-      else iso.px(x, y, col);
+      // Puff redondo sem encosto: não usa camada frontal sobre quem senta (evita amputar pernas/pés)
+      iso.px(x, y, col);
     }
   }
   // afundado do assento
