@@ -59,17 +59,18 @@ describe('CR.1.4: documentos da comunidade', () => {
     for (const [, s] of ci.matchAll(/run: (npm (?:run [\w:-]+|test))/g)) expect(contrib, s).toContain(s);
   });
 
-  it('AGENTS.md exige o workflow seguro e só cita subcomandos reais do auditoria.sh', () => {
+  it('AGENTS.md exige auditoria privada e falha segura sem divulgar a operação', () => {
     const agents = read('AGENTS.md');
-    const sh = read('tools/contrib/auditoria.sh');
-    expect(agents).toMatch(/Obrigatório:\*\* contribuições externas só são analisadas pelo procedimento da \[CR\.1\.2\]/);
-    // títulos e outros campos escritos por terceiros também são conteúdo não confiável
+    expect(agents).toMatch(/Obrigatório:\*\* contribuições externas só são analisadas pela infraestrutura privada de auditoria homologada/);
     expect(agents).toMatch(/título de issue ou PR, nome de branch/);
     expect(agents).toMatch(/`gh issue list` ou `gh pr list` com a saída padrão \(que mostra títulos\)/);
     expect(agents).not.toMatch(/metadados \(número, título/);
     expect(agents).toMatch(/gh pr list --json number,state,createdAt/);
-    for (const [, cmd] of agents.matchAll(/auditoria\.sh ([a-z-]+)/g)) expect(sh, cmd).toMatch(new RegExp(`^  ${cmd}\\) `, 'm'));
-    for (const [, cmd] of agents.matchAll(/`(validar[a-z-]*)`/g)) expect(sh, cmd).toMatch(new RegExp(`^  ${cmd}\\) `, 'm'));
+    expect(agents).toContain('interrompa o trabalho sobre a contribuição');
+    expect(agents).toContain('não execute código externo no host');
+    expect(agents).toContain('autorização humana explícita');
+    expect(agents).toContain('não aprovam automaticamente');
+    expect(agents).not.toMatch(/tools\/contrib\/|\.local\/share\/|\/usr\/local\/libexec\//);
   });
 
   it('SECURITY.md manda relatar em particular, nunca em issue pública', () => {
