@@ -15,7 +15,7 @@ import { evaluate, keyCode, q3 } from '../../src/core/motion';
 import { defaultLook } from '../../src/avatar/looks';
 import { rng } from './sim';
 
-const OUT = 'docs/evidence/p1.0';
+const OUT = 'evidence/p1.0';
 const pct = (xs: number[], p: number) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
 const stat = (xs: number[]) => ({ n: xs.length, p50: +pct(xs, 0.5).toFixed(4), p95: +pct(xs, 0.95).toFixed(4), p99: +pct(xs, 0.99).toFixed(4), max: +Math.max(...xs).toFixed(4) });
 

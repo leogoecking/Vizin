@@ -1,36 +1,17 @@
-# Arquitetura da Vizin — MVP multiplayer
+# Arquitetura da Vizin
 
-**P0.5 · Versão 1.1 · 2026-12-06 · Situação: proposta, aguardando aprovação do proprietário** (revisão: [registro](p0.5-product-architecture.md#revisão-11--contratos-de-arquitetura))
+A alpha usa cliente TypeScript/PixiJS, Worker na mesma origem, D1 para sessões e controles e um Durable Object autoritativo por sala. Os registros e propostas históricas abaixo devem ser lidos com as decisões atuais indicadas aqui e nas [ADRs](adr/README.md).
 
-Este documento define a arquitetura alvo do MVP. As decisões estão nas [ADRs](adr/README.md), os custos no [orçamento](infrastructure-budget.md), as proteções em [segurança](security-and-safety.md) e a ordem de construção no [roadmap](roadmap.md). **Nada aqui está implementado:** a P0.5 só planeja.
-
----
+Na P1.2b, o Worker emite sessão opaca de visitante; o RoomDO decide a unicidade do nickname e conserva a janela de reconexão. Nickname e aparência são lembrados no navegador, e a aparência é enviada à sala. As tabelas e rotas de conta legada permanecem para evolução futura, sem criar conta permanente para visitantes. Não há OAuth nem senha no fluxo atual. Veja [acesso como visitante](a0-alpha-experimental.md#acesso-temporário-como-visitante).
 
 ## 1. Visão geral
 
 ```mermaid
 flowchart LR
-  subgraph Navegador
-    UI[Interface DOM<br/>src/ui, src/editor]
-    R[Renderizador PixiJS<br/>src/render]
-    W[World local<br/>src/core]
-    N[Cliente de rede<br/>src/net/client]
-  end
-  subgraph Cloudflare["Cloudflare (plano Free)"]
-    SA[Static Assets<br/>dist/ — grátis]
-    WK[Worker<br/>/api/* e /ws/*]
-    DO[(RoomDO<br/>1 por sala lógica<br/>SQLite + hibernação)]
-    D1[(D1<br/>contas, social, moderação)]
-  end
-  OAuth[Google / Discord<br/>OIDC · OAuth]
-
-  Navegador -- GET / e assets --> SA
-  N -- HTTPS JSON --> WK
-  N -- WebSocket --> WK
-  WK -- upgrade autenticado --> DO
-  WK <--> D1
-  DO <--> D1
-  WK <--> OAuth
+  Navegador[Cliente TypeScript e PixiJS] -->|HTTPS e WebSocket| Worker[Cloudflare Worker]
+  Worker -->|sessões e controles| D1[(D1)]
+  Worker -->|admissão autenticada| Room[RoomDO autoritativo]
+  Room --> SQLite[(SQLite da sala)]
 ```
 
 | Componente | Responsabilidade | Não faz |
@@ -112,14 +93,14 @@ sequenceDiagram
   participant W as Worker
   participant D as D1
   participant R as RoomDO
-  C->>W: GET /ws/room/a-resenha (Upgrade, cookie, Origin)
+  C->>W: GET /ws/room (Upgrade, cookie, Origin)
   W->>W: Origin permitido? modo de orçamento?
   W->>D: sessão (hash) válida? banida? (1 consulta, db.batch)
   W->>R: fetch(upgrade) + X-Vz-Identity {userId, nome, papéis}
-  R->>R: lotação? conexão anterior do mesmo usuário → close 4002
+  R->>R: lotação, nickname disponível e sessão anterior?
   R->>R: ctx.acceptWebSocket(ws, ["u:<id>"]) · serializeAttachment(estado inicial)
   C->>R: hello {proto, build, catalog, cs, resume?}
-  R-->>C: welcome {you, ep, rs, now, lastQ, room, avatars, seats}
+  R-->>C: welcome após admissão, ou recusa de nickname
   C->>R: time {c} ×3 (sincronização de relógio)
   R-->>C: time {c, s}
   R-->>Outros: join {avatar}
@@ -135,6 +116,8 @@ sequenceDiagram
 ```
 
 ### Presença
+
+**Atual:** a presença é local à sala. Presença global e lista de amigos abaixo são planejamento, não funcionalidades disponíveis.
 - **Na sala, a presença é derivada das conexões:** `ctx.getWebSockets()` + anexos. Não há uma tabela que possa divergir.
 - **Conexões mortas:** sem um *close* limpo, a plataforma entrega `webSocketClose`/`webSocketError` quando detecta. Além disso, a cada evento a sala verifica `getWebSocketAutoResponseTimestamp(ws)`. Sem `ping` há mais de 75 s, a conexão é encerrada e um `leave` é difundido.
 - **Presença global** ("amigo online em A Resenha"):
@@ -230,38 +213,11 @@ Resumo da [ADR-0004](adr/0004-movimento-orientado-a-eventos.md):
 
 ## 6. Dados (D1)
 
-Esquema inicial (a migração `0001` é escrita na P1.2):
-
-| Tabela | Campos principais | Retenção |
-|---|---|---|
-| `users` | `id`, `handle` (único, normalizado), `display_name`, `created_at`, `status` (ativo, suspenso, banido, excluído), `birth_ym_ok` (booleano: declarou 18+) | Até a exclusão da conta |
-| `identities` | `provider`, `subject` (únicos juntos), `user_id`, `created_at` | idem |
-| `sessions` | `token_hash` (PK), `user_id`, `created_at`, `expires_at`, `last_seen_at`, `revoked_at`, `ua_family` | 30 dias após expirar |
-| `looks` | `user_id`, `look_json` (saneado), `catalog`, `updated_at` | Até a exclusão |
-| `friendships` | `a`, `b` (a < b), `status` (pedido_a, pedido_b, aceita), `updated_at` | Até desfazer ou excluir |
-| `blocks` | `blocker`, `blocked`, `created_at` | idem |
-| `presence` | `user_id`, `room`, `since` | Sobrescrita a cada sessão |
-| `reports` | `id`, `reporter`, `target`, `room`, `category`, `note`, `context_json`, `created_at`, `status`, `resolved_by` | 180 dias após a resolução (**proprietário**) |
-| `mod_actions` | `id`, `actor`, `target`, `action`, `reason`, `report_id?`, `created_at`, `expires_at?`, `revoked_by?` | 1 ano (**proprietário/jurídico**) |
-| `audit_log` | `id`, `actor`, `action`, `subject`, `meta_json`, `created_at` | Somente inserção; 1 ano |
-| `usage_daily` | `day_utc`, `room`, `conns`, `msgs` | 90 dias |
-| `access_log` | `user_id`, `ip`, `created_at` | **Só se exigido** (Marco Civil, art. 15; jurídico) |
+As migrations [0001](../server/migrations/0001_identidade.sql) e [0002](../server/migrations/0002_visitantes.sql) são o registro do esquema. `guest_sessions` guarda identidade e validade da sessão, declaração de idade e aceite; `counters` e `flags` sustentam cotas e controles. As tabelas de conta e aparência legadas permanecem, sem serem usadas para criar contas permanentes para visitantes. A aparência do visitante fica no navegador e é enviada à sala.
 
 ## 7. API HTTP (Worker)
 
-Todas as rotas exigem sessão, exceto as de autenticação. Métodos que alteram estado exigem `Origin` permitido e corpo JSON.
-
-| Rota | Função |
-|---|---|
-| `GET /api/auth/:provider/start`, `GET /api/auth/:provider/callback`, `POST /api/auth/logout` | OAuth e sessão |
-| `GET /api/me`, `PATCH /api/me` | Conta, nome, aparência salva |
-| `DELETE /api/me` | Exclusão de conta (LGPD) |
-| `GET /api/me/export` | Exportação dos dados (LGPD) |
-| `GET/POST/DELETE /api/friends[...]` | Pedidos, aceite, remoção, lista com presença |
-| `GET/POST/DELETE /api/blocks[...]` | Bloqueios |
-| `POST /api/reports` | Denúncia (a sala anexa o contexto via RPC) |
-| `GET /api/status` | Modo de orçamento e horário de reabertura (cacheado) |
-| `/api/admin/*` | Painel de moderação, atrás de Cloudflare Access + papel no D1 ([segurança §13](security-and-safety.md#13-procedimentos-administrativos-auditáveis)) |
+`GET/POST/DELETE /api/session` consultam, criam e encerram a sessão; `/api/account/proof` e `/api/admin` apoiam a operação autorizada; `/api/health` informa disponibilidade; `/ws/room` admite a conexão autenticada. `PUT /api/look` permanece para contas legadas. Rotas e validações reais estão em `server/src/`, com testes em `tests/` e `itests/`. OAuth e recursos sociais descritos em propostas históricas não estão implementados.
 
 ## 8. Ambientes, deploy e observabilidade
 

@@ -7,7 +7,7 @@
 //     STAGING_ADMISSION_SECRET=... npm run net:load   # staging (segredo só no ambiente)
 //   Com 30 bots, a sala precisa de ROOM_CAPACITY=30 (local: automático; staging: --var ROOM_CAPACITY:30 no deploy).
 //
-// Saída: docs/evidence/p1.0/load-<rótulo>.json e .md (sem tokens nem segredo).
+// Saída: evidence/p1.0/load-<rótulo>.json e .md (sem tokens nem segredo).
 import { test } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { mint } from './mint-token.mjs';
@@ -24,7 +24,7 @@ const SEED = Number(env.VZ_SEED ?? 1);
 const PATTERN = env.VZ_PATTERN === 'spam' ? 'spam' as const : 'normal' as const;
 const SPAM_GAP = Number(env.VZ_SPAM_GAP ?? 120);
 const UNTHROTTLED = env.VZ_UNTHROTTLED === '1';
-const OUT = 'docs/evidence/p1.0';
+const OUT = 'evidence/p1.0';
 
 test(`carga: ${BOTS} bots × ${MINUTES} min`, async () => {
   let srv: DevServer | null = null;

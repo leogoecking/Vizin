@@ -1,4 +1,4 @@
-// Pranchas de evidência da P1.5b (docs/evidence/p1.5b). Uso: npm run evidence:p15b
+// Pranchas de evidência da P1.5b (evidence/p1.5b). Uso: npm run evidence:p15b
 // - poses.png: três looks × 4 direções × as 10 colunas (idle, caminhada, sit, sitLow), com luz
 //   do dia e noturna (com o piso de legibilidade);
 // - pecas.png: cada peça do catálogo sozinha, nas 4 colunas sentadas e nas 4 direções;
@@ -13,7 +13,7 @@ import { loadUrbanSheets, palettes } from './art/load';
 import { AMBIENT, LEGIBILITY_FLOOR } from '../src/render/art/palette';
 import type { Dir, Look } from '../src/avatar/types';
 
-const OUT = 'docs/evidence/p1.5b';
+const OUT = 'evidence/p1.5b';
 const BG = 0x2a3044;
 const sheets = loadUrbanSheets();
 const cache = new RecolorCache(palettes, 2048);

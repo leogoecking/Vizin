@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { startDevServer } from './devserver';
 
 const browser = process.env.VZ_AGENT_BROWSER ?? 'agent-browser';
 const sessions = [`vz-guest-a-${process.pid}`, `vz-guest-b-${process.pid}`];
-const output = 'docs/evidence/p1.2a-visitante';
+const output = 'evidence/p1.2a-visitante';
 const run = (session: string, ...args: string[]) => execFileSync(browser, ['--session', session, ...args], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: 60_000 });
 const evaluate = (session: string, code: string): unknown => {
   const response = JSON.parse(execFileSync(browser, ['--session', session, '--json', 'eval', '--stdin'], { input: code, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: 60_000 }));
@@ -23,6 +23,7 @@ async function until(session: string, code: string) {
 describe('entrada visitante em dois navegadores', () => {
   it('acessa, recusa o nome ocupado e libera na saída', async () => {
     mkdirSync(output, { recursive: true });
+    rmSync(`${output}/nickname-ocupado.png`, { force: true });
     const port = Number(process.env.VZ_E2E_PORT ?? 8975);
     const server = await startDevServer(port, { auth: { signup: true } });
     try {
@@ -51,6 +52,7 @@ describe('entrada visitante em dois navegadores', () => {
       }
       await until(sessions[1], "document.querySelector('#vz-entry-err')?.textContent === 'Este nickname já está em uso. Escolha outro.'");
       run(sessions[1], 'screenshot', `${output}/nickname-ocupado.png`);
+      expect(existsSync(`${output}/nickname-ocupado.png`)).toBe(true);
       expect(evaluate(sessions[1], "document.querySelector('#vz-entry-nick').value")).toBe('Visita.Teste');
       expect(evaluate(sessions[1], "document.activeElement === document.querySelector('#vz-entry-nick')")).toBe(true);
       expect(evaluate(sessions[1], "document.querySelector('#vz-entry-adult').checked && document.querySelector('#vz-entry-terms').checked")).toBe(true);

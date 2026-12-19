@@ -5,7 +5,7 @@ import { test } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { keyboardScript, mixedScript, twoClients } from './sim';
 
-const OUT = 'docs/evidence/p1.0';
+const OUT = 'evidence/p1.0';
 const SEEDS = Number(process.env.VZ_SEEDS ?? 30);
 const JITTER = 50;
 

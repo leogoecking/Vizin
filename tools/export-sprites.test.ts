@@ -1,5 +1,5 @@
 // Exporta as sheets nativas e pranchas comparativas das propostas A, B, C e D.
-// Uso: npm run export:sprites  (grava em docs/evidence/p0.2.1/; as evidências da P0.2 ficam preservadas)
+// Uso: npm run export:sprites  (grava em evidence/p0.2.1/; as evidências da P0.2 ficam preservadas)
 import { test } from 'vitest';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -15,7 +15,7 @@ import { AMBIENT_P02 as AMBIENT, AMBIENT_SOFT, LEGIBILITY_FLOOR } from '../src/r
 import { encodePNG } from './png';
 import { sampleFrames } from './samples/d-urban-fashion-se';
 
-const OUT = 'docs/evidence/p0.2.1';
+const OUT = 'evidence/p0.2.1';
 const sheets = buildAvatarSheets(catalog);
 const BODIES = catalog.bodies.map((b) => b.id);
 
@@ -148,7 +148,7 @@ test('exportar sprites e pranchas', () => {
   const strip = new PixelCanvas(FRAME_W * 2, FRAME_H);
   strip.blit(s0, 0, 0);
   strip.blit(s1, FRAME_W, 0);
-  save('assets/samples/p0.2.1/d-urban-fashion-se-idle.png', strip);
+  save('evidence/p0.2.1/d-urban-fashion-se-idle.png', strip);
   const lit = (pc: PixelCanvas, li: number) => {
     const out = new PixelCanvas(pc.width, pc.height);
     for (let y = 0; y < pc.height; y++) for (let x = 0; x < pc.width; x++) {

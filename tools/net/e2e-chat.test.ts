@@ -2,7 +2,7 @@
 // RoomDO + D1 local (`wrangler dev`, AUTH_MODE=session). Confere o que é DESENHADO: o histórico no
 // DOM (textContent) e os balões no canvas (PixiRenderer.chatBubbles), não só o que a sessão recebe.
 // Teclado real: Enter abre/foca e envia, Esc tira o foco e fecha; WASD digitado não move o avatar.
-// Evidência: docs/evidence/p1.3a/ (JSON + capturas).
+// Evidência: evidence/p1.3a/ (JSON + capturas).
 //
 //   npm run net:e2e-chat    (precisa do agent-browser; VZ_AGENT_BROWSER troca o comando)
 import { describe, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startDevServer, type DevServer } from './devserver';
 
-const OUT = 'docs/evidence/p1.3a';
+const OUT = 'evidence/p1.3a';
 const AB = (process.env.VZ_AGENT_BROWSER ?? 'agent-browser').split(' ');
 const PORT = Number(process.env.VZ_E2E_PORT ?? 8796);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

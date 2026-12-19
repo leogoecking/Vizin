@@ -1,5 +1,7 @@
 # ADR-0010 — Identidade experimental por nickname, sessão opaca no D1 e OIDC como vinculação futura
 
+> **P1.2b:** as decisões sobre entrada e persistência de visitantes deste registro foram parcialmente substituídas pelo [acesso como visitante](../a0-alpha-experimental.md#acesso-temporário-como-visitante). O texto abaixo preserva a decisão histórica.
+
 **Situação:** Aceita (decisões do proprietário, 2026-12-06) · **Fase:** P1.2a · **Substitui parcialmente:** [ADR-0006](0006-autenticacao-oauth-sem-senhas.md) (login social obrigatório e lista de convidados) · **Revisa:** RF-01, RF-03 e RF-06 do [PRD](../prd.md)
 
 ## Contexto

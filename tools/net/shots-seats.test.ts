@@ -15,7 +15,7 @@ import { inflateSync } from 'node:zlib';
 import { decodePNG } from '../../src/avatar/png';
 import { encodePNG } from '../png';
 
-const OUT = 'docs/evidence/p1.5b';
+const OUT = 'evidence/p1.5b';
 const TMP = `${OUT}/.shots-tmp`;
 const AB = (process.env.VZ_AGENT_BROWSER ?? 'agent-browser').split(' ');
 const PORT = Number(process.env.VZ_SHOTS_PORT ?? 4793);

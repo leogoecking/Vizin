@@ -1,7 +1,7 @@
 // E2E com navegadores reais (P1.1): dois Chromium (agent-browser) contra o Worker + RoomDO no
 // runtime local da Cloudflare (`wrangler dev`). Cobre CA-01 (teclado e clique, mesmo tile), CA-09
 // (queda de 20 s), CA-11 (aparência pelo editor < 1 s; aparência adulterada saneada), R1/R2/R3/R5
-// no navegador e o modo remoto (N1). Evidência: docs/evidence/p1.1/e2e-browsers.{json,md} + capturas.
+// no navegador e o modo remoto (N1). Evidência: evidence/p1.1/e2e-browsers.{json,md} + capturas.
 //
 //   npm run net:e2e          (precisa do agent-browser; VZ_AGENT_BROWSER troca o comando)
 //
@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { startDevServer, type DevServer } from './devserver';
 import { mint } from './mint-token.mjs';
 
-const OUT = 'docs/evidence/p1.1';
+const OUT = 'evidence/p1.1';
 const AB = (process.env.VZ_AGENT_BROWSER ?? 'agent-browser').split(' ');
 const PORT = Number(process.env.VZ_E2E_PORT ?? 8793);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

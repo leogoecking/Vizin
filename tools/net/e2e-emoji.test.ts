@@ -2,7 +2,7 @@
 // Ana no desktop (1280×800, mouse e teclado) e Bia num celular emulado (iPhone 14: toque, tela
 // estreita). Confere no DOM e no canvas: inserção no cursor sem perder texto nem foco, Esc e clique
 // externo fechando, recentes guardados no navegador, limite de 200, movimento travado e a mensagem
-// chegando ao outro navegador (histórico e balão). Evidência: docs/evidence/p1.3a-emoji/.
+// chegando ao outro navegador (histórico e balão). Evidência: evidence/p1.3a-emoji/.
 //
 //   npm run net:e2e-emoji    (precisa do agent-browser; VZ_AGENT_BROWSER troca o comando)
 import { describe, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startDevServer, type DevServer } from './devserver';
 
-const OUT = 'docs/evidence/p1.3a-emoji';
+const OUT = 'evidence/p1.3a-emoji';
 const AB = (process.env.VZ_AGENT_BROWSER ?? 'agent-browser').split(' ');
 const PORT = Number(process.env.VZ_E2E_PORT ?? 8797);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

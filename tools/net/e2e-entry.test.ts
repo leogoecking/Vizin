@@ -4,7 +4,7 @@
 // sala, retomada da identidade e da aparência no mesmo navegador após recarregar, nickname
 // duplicado com mensagem, dois jogadores se vendo, cookie HttpOnly invisível ao JavaScript e a
 // aparência na conta ("salvo na conta" só após confirmação; falha de rede + recarregar recupera).
-// Evidência: docs/evidence/p1.2a/e2e-entry.json + capturas.
+// Evidência: evidence/p1.2a/e2e-entry.json + capturas.
 //
 //   npm run net:e2e-entry    (precisa do agent-browser; VZ_AGENT_BROWSER troca o comando)
 import { describe, expect, it } from 'vitest';
@@ -12,7 +12,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startDevServer, type DevServer } from './devserver';
 
-const OUT = 'docs/evidence/p1.2a';
+const OUT = 'evidence/p1.2a';
 const AB = (process.env.VZ_AGENT_BROWSER ?? 'agent-browser').split(' ');
 const PORT = Number(process.env.VZ_E2E_PORT ?? 8794);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -76,6 +76,17 @@ describe.skipIf(process.env.VZ_E2E === '0')('E2E: entrada por nickname', () => {
       // cookie HttpOnly: o JavaScript da página não o enxerga
       report.cookieHiddenFromJs = !js<string>(ANA, 'document.cookie').includes('vz_session');
       expect(report.cookieHiddenFromJs).toBe(true);
+
+      // Exercita a compatibilidade com conta legada usando somente o D1 local. A sessão já
+      // criada pelo navegador é preservada, sem ler seu cookie; visitantes novos seguem P1.2b.
+      const legacy = `INSERT INTO users (id, nickname, nickname_norm, status, adult_declared_at, terms_version, terms_accepted_at, created_at)
+        SELECT user_id, nickname, 'ana_teste', 'active', adult_declared_at, terms_version, terms_accepted_at, created_at FROM guest_sessions WHERE nickname = 'Ana.Teste';
+        INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at)
+        SELECT id_hash, user_id, created_at, expires_at, last_seen_at FROM guest_sessions WHERE nickname = 'Ana.Teste';
+        DELETE FROM guest_sessions WHERE nickname = 'Ana.Teste';`;
+      execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--env=', '--persist-to', dev.persistDir, '--command', legacy], { stdio: 'ignore' });
+      ab(ANA, ['reload']);
+      await until('conta legada de volta', () => online(ANA, 0));
 
       // aparência pelo editor: "salvo neste navegador" na hora; "salvo na conta" só após o 200
       const acct = (s: string) => js<string>(s, `document.querySelector('.vz-me-account')?.textContent ?? ''`);

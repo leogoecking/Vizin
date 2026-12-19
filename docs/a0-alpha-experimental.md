@@ -1,5 +1,7 @@
 # A0 — Alpha experimental (acesso aberto, identidade simplificada)
 
+> **Estado atual:** a P1.2b usa sessão de visitante, nickname exclusivo na sala e aparência local. Afirmações antigas sobre conta persistente, cadastro fechado ou publicação pendente abaixo são históricas ou planos futuros. Veja [acesso como visitante](a0-alpha-experimental.md#acesso-temporário-como-visitante).
+
 ## Acesso temporário como visitante
 
 A entrada cria uma sessão de visitante identificada pelo servidor. O nickname é exclusivo na sala enquanto a sessão está conectada e por 60 segundos após a desconexão. A saída explícita libera o nickname. Nickname e aparência ficam no navegador, e a aparência é enviada à sala ao conectar. A moderação autenticada consulta `active-users` para obter os identificadores e usa `suspend-guest` com `userId` para suspender uma sessão. Uma nova identidade pode contornar a suspensão de sessão.
@@ -118,7 +120,7 @@ Acompanhamento diário: painel da Cloudflare (Workers, Durable Objects, D1) cont
 
 ## 6. Liberação (fora desta etapa; decisão e execução do proprietário)
 
-1. ~~Preencher controlador e canal de contato nos três textos~~ — **feito** (§11): controlador Leandro Goecking; contato pelo e-mail do mantenedor, como link `mailto:`.
+1. ~~Preencher controlador e canal de contato nos três textos~~ — **feito** (§11): controlador o controlador identificado nos textos legais; contato pelo e-mail do mantenedor, como link `mailto:`.
 2. Gravar o `ADMIN_SECRET` (§5) e testar `status` e `mp-close`/`mp-open` no staging antes de abrir o cadastro.
 3. Merge desta branch e deploy a partir da cópia com a configuração privada (`AUTH_MODE=session`, D1 `vizin-staging`, chave do Turnstile). Conferir depois: `/api/health` com `auth: 'session'` e `content` igual ao da `main`.
 4. Decidir os tetos (opcional, variáveis `SIGNUP_DAILY_CAP` e `SIGNUP_NET_HOURLY_CAP`; padrão 200/dia e 30/rede/hora) e então `SIGNUP_ENABLED: "1"` + deploy.
@@ -170,7 +172,7 @@ Limites mantidos: 25 por sala, tetos de cadastro, Turnstile, limites do Guard. S
 
 ## 11. Textos legais finalizados
 
-Por decisão do mantenedor, os três textos da alpha identificam o controlador (Leandro Goecking) e publicam o contato: o mesmo e-mail usado nos commits, como link `mailto:`. É o canal para dúvidas, denúncias e pedidos de acesso ou exclusão (com o código de titularidade, §5). É uma exceção deliberada e restrita a `public/alpha/` à regra do [AGENTS.md §3](../AGENTS.md#3-segredos-e-dados-pessoais), que segue valendo para os demais arquivos, commits e evidências.
+Por decisão do mantenedor, os três textos da alpha identificam o controlador (o controlador identificado nos textos legais) e publicam o contato: o mesmo e-mail usado nos commits, como link `mailto:`. É o canal para dúvidas, denúncias e pedidos de acesso ou exclusão (com o código de titularidade, §5). É uma exceção deliberada e restrita a `public/alpha/` à regra do [AGENTS.md §3](../AGENTS.md#3-segredos-e-dados-pessoais), que segue valendo para os demais arquivos, commits e evidências.
 
 Junto com isso, as regras de convivência passaram a dizer "as mensagens recentes ficam disponíveis para a análise por até 72 horas", alinhadas à retenção descrita na privacidade (§10). Funcionalidades, infraestrutura e configurações de segurança não mudaram. `tests/alpha.test.ts` passou a exigir:
 - nenhum campo pendente;
