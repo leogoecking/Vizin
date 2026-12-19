@@ -98,6 +98,7 @@ export interface Host {
   conns(): Conn[];
   random(): number;
   claimName?(name: string, user: string, now: number): boolean;
+  ownsName?(name: string, user: string, now: number): boolean;
   holdName?(name: string, user: string, until: number): void;
   nicknameBlocked?(net: string, now: number): boolean;
   nicknameCollision?(net: string, now: number): void;
@@ -340,12 +341,12 @@ export class RoomCore {
       c.close(CLOSE.unauthorized, 'network_unavailable');
       return;
     }
-    if (net && this.host.nicknameBlocked?.(net, now)) {
+    const nickname = normalizeNick(a.name);
+    if (net && this.host.nicknameBlocked?.(net, now) && !inherited && !this.host.ownsName?.(nickname, a.id, now)) {
       c.setAtt(a);
       c.close(CLOSE.rate_limited, 'nickname_rate_limited');
       return;
     }
-    const nickname = normalizeNick(a.name);
     const occupied = this.live().some((other) => other !== c && other.att.id !== a.id && normalizeNick(other.att.name) === nickname);
     if (occupied || (this.host.claimName && !this.host.claimName(nickname, a.id, now))) {
       if (net) this.host.nicknameCollision?.(net, now);

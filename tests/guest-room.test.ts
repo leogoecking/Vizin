@@ -10,6 +10,17 @@ function enter(room: MemoryRoom, id: string, name: string, net?: string) {
 }
 
 describe('nickname de visitante na sala', () => {
+  it('permite reconectar o ocupante mesmo após colisões na mesma rede', () => {
+    let now = 1_000_000;
+    const room = new MemoryRoom(() => now);
+    const owner = enter(room, 'owner', 'visitante', 'rede-compartilhada');
+    for (let i = 0; i < 5; i++) {
+      expect(enter(room, `other${i}`, 'visitante', 'rede-compartilhada').closed?.code).toBe(CLOSE.nickname_taken);
+    }
+    room.clientClose(owner);
+    now += 30_000;
+    expect(enter(room, 'owner', 'visitante', 'rede-compartilhada').closed).toBeNull();
+  });
   it('limita colisões repetidas por rede sem bloquear outras redes', () => {
     const room = new MemoryRoom(() => 1_000_000);
     expect(enter(room, 'owner', 'visitante', 'rede-a').closed).toBeNull();

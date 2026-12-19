@@ -10,6 +10,8 @@ A migration incremental `0002_visitantes.sql` remove as contas existentes e suas
 
 Na revisão de segurança foram examinados emissão e revogação da sessão, origem das requisições, cotas atômicas, colisões de nickname e a corrida entre logout e upgrade. A revogação do visitante bloqueia também um upgrade já admitido pelo Worker. Se a sala estiver indisponível, o logout pode ser repetido para confirmar a liberação. A suspensão de uma sessão não impede que a pessoa crie outra identidade.
 
+O bloqueio temporário por colisões repetidas preserva a reconexão da identidade que já ocupa o nickname, inclusive durante a janela de retomada. **LOCAL:** teste reproduziu a recusa anterior e passou após a correção.
+
 **ESTIMATIVA de franquia:** a sessão de visitante acrescenta uma linha e dois índices no D1, além dos dois contadores de entrada já existentes. A sala grava reservas temporárias de nickname e revogações em SQLite do Durable Object. As limpezas usam índices para limitar leituras de sessões e revogações expiradas. O consumo real depende de entradas, reconexões e saídas e permanece **PENDENTE** de medição na infraestrutura real.
 
 Registro da preparação da Vizin para uma alpha experimental com acesso online aberto. Muda o

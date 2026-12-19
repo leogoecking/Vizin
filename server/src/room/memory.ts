@@ -56,6 +56,10 @@ export class MemoryRoom {
       random: () => this.rand(),
       nicknameBlocked: (net, now) => nicknameGuard.suspicious(net, now),
       nicknameCollision: (net, now) => nicknameGuard.flag(net, now),
+      ownsName: (name, user, now) => {
+        const entry = this.names.get(name);
+        return !!entry && entry.user === user && entry.until > now;
+      },
       claimName: (name, user, now) => {
         for (const [key, entry] of this.names) if (entry.until <= now) this.names.delete(key);
         const entry = this.names.get(name);

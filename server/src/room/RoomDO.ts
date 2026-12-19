@@ -77,6 +77,9 @@ export class RoomDO extends DurableObject<Env> {
       random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32,
       nicknameBlocked: (net, now) => this.nicknameGuard.suspicious(net, now),
       nicknameCollision: (net, now) => this.nicknameGuard.flag(net, now),
+      ownsName: (name, user, now) => ctx.storage.sql.exec(
+        'SELECT 1 FROM nickname_leases WHERE name = ? AND user = ? AND expires_at > ?', name, user, now,
+      ).toArray().length > 0,
       claimName: (name, user, now) => {
         ctx.storage.sql.exec('DELETE FROM nickname_leases WHERE expires_at <= ?', now);
         const rows = ctx.storage.sql.exec<{ user: string }>('SELECT user FROM nickname_leases WHERE name = ?', name).toArray();
