@@ -159,7 +159,7 @@ if (netUrl) {
       console.warn('[vizin] identidade indisponível agora; seguindo offline');
       showOfflineNotice('unavailable');
     }
-    if (account) {
+    if (account && !account.guest) {
       // aparência na conta: só "salva" depois da confirmação do servidor (src/account/look-sync.ts)
       lookSync = new AccountLookSync({
         userId: account.user.id, serverRev: account.lookRev ?? 0, fetch: (i, init) => fetch(i, init), now: () => Date.now(),
@@ -241,6 +241,24 @@ if (mp) {
   chat = panel;
   const prev = mp.session.onEvent;
   mp.session.onEvent = (e) => { prev(e); panel.onSession(e); };
+}
+
+if (account?.guest) {
+  const leave = h('button', 'Sair', 'vz-guest-leave') as HTMLButtonElement;
+  leave.type = 'button';
+  leave.addEventListener('click', async () => {
+    leave.disabled = true;
+    try {
+      const response = await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' });
+      if (!response.ok) throw new Error('logout');
+      mp?.transport.stop();
+      location.reload();
+    } catch {
+      leave.disabled = false;
+      leave.textContent = 'Não foi possível sair. Tente novamente.';
+    }
+  });
+  document.body.append(leave);
 }
 
 // ---- editor de avatar + retrato no HUD ----

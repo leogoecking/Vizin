@@ -103,7 +103,7 @@ describe('textos mínimos da alpha', () => {
     expect(CHAT_RETENTION_MS).toBe(72 * 3600_000);
     expect(SESSION_TTL_MS).toBe(30 * 24 * 3600_000);
     for (const s of ['72 horas', 'remoção física acontece na próxima vez que alguém sai da sala', '30 dias depois do último uso',
-      'registro da sessão encerrada continua guardado', 'em até 2 dias', 'Workers Logs', 'sem o nickname']) expect(priv).toContain(s);
+      'registro expirado é removido gradualmente', 'em até 2 dias', 'Workers Logs', 'sem o nickname']) expect(priv).toContain(s);
   });
   it('pedidos de acesso/exclusão exigem o código de titularidade, obtido só com a sessão', () => {
     const priv = readFileSync('public/alpha/privacidade.html', 'utf8');
@@ -126,7 +126,7 @@ describe('textos mínimos da alpha', () => {
     for (const m of links) expect(m[2]).toBe(m[1]); // o texto visível é o próprio endereço
   });
   it('a versão dos termos mudou junto com os textos (novas entradas exigem o novo aceite)', () => {
-    expect(TERMS_VERSION).toBe('2026-12-alpha1');
+    expect(TERMS_VERSION).toBe('2026-12-alpha2');
   });
 });
 

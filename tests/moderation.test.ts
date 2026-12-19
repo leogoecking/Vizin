@@ -11,7 +11,7 @@ import { checkProof, ownershipProof } from '../server/src/auth/admin';
 import { CLOSE, SUBPROTOCOL } from '../src/net/protocol';
 import { WsTransport, type NetStatus, type WsLike } from '../src/net/transport';
 import type { NetSession } from '../src/net/session';
-import { SqliteD1 } from './helpers/d1-sqlite';
+import { SqliteD1, legacyAccountFixture } from './helpers/d1-sqlite';
 import { AdmissionGate } from '../server/src/room/gate';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -101,10 +101,14 @@ function rig(over: Partial<Env> = {}) {
 }
 
 const ip = '203.0.113.9';
-const signup = (r: ReturnType<typeof rig>, nickname: string, net = ip) => r.call(new Request(`${ORIGIN}/api/session`, {
+const signup = async (r: ReturnType<typeof rig>, nickname: string, net = ip) => {
+  const response = await r.call(new Request(`${ORIGIN}/api/session`, {
   method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'CF-Connecting-IP': net },
   body: JSON.stringify({ nickname, adult: true, terms: TERMS_VERSION }),
-}));
+  }));
+  await legacyAccountFixture(r.db, response);
+  return response;
+};
 const cookieOf = (res: Response) => (res.headers.get('set-cookie') ?? '').split(';')[0];
 const me = (r: ReturnType<typeof rig>, cookie: string) => r.call(new Request(`${ORIGIN}/api/session`, { headers: { Cookie: cookie, 'CF-Connecting-IP': ip } }));
 const wsUp = (r: ReturnType<typeof rig>, cookie: string) => r.call(new Request(`${ORIGIN}/ws/room`, {

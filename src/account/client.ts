@@ -2,7 +2,7 @@
 // sessão é HttpOnly — o JavaScript nunca o lê; o navegador o envia sozinho na mesma origem.
 import { NICK_MESSAGES, type NickError } from './nickname';
 
-export interface Me { user: { id: string; nickname: string }; look: unknown; lookRev?: number; expiresAt: number }
+export interface Me { user: { id: string; nickname: string }; look: unknown; lookRev?: number; guest?: boolean; expiresAt: number }
 export interface SignupState { signup: boolean; terms: string; turnstile?: string }
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;

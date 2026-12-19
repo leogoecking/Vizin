@@ -1,5 +1,17 @@
 # A0 — Alpha experimental (acesso aberto, identidade simplificada)
 
+## Acesso temporário como visitante
+
+A entrada cria uma sessão de visitante identificada pelo servidor. O nickname é exclusivo na sala enquanto a sessão está conectada e por 60 segundos após a desconexão. A saída explícita libera o nickname. Nickname e aparência ficam no navegador, e a aparência é enviada à sala ao conectar. A moderação autenticada consulta `active-users` para obter os identificadores e usa `suspend-guest` com `userId` para suspender uma sessão. Uma nova identidade pode contornar a suspensão de sessão.
+
+A migration incremental `0002_visitantes.sql` remove as contas existentes e suas dependências, conforme autorização do proprietário para as contas de teste. A aplicação remota permanece **PENDENTE**. A estrutura de contas e as rotas legadas continuam disponíveis para evolução posterior. Os interruptores, cotas de entrada, Turnstile e validação de idade e termos continuam no fluxo de visitante. A versão dos termos é `2026-12-alpha2`.
+
+**LOCAL:** testes focados em sessões e disputa de nicknames, integração com D1 local e E2E de dois Chromium. As capturas ficam em `docs/evidence/p1.2a-visitante/`. A prova anterior de hash e suas limitações permanecem no registro da P1.2a.
+
+Na revisão de segurança foram examinados emissão e revogação da sessão, origem das requisições, cotas atômicas, colisões de nickname e a corrida entre logout e upgrade. A revogação do visitante bloqueia também um upgrade já admitido pelo Worker. Se a sala estiver indisponível, o logout pode ser repetido para confirmar a liberação. A suspensão de uma sessão não impede que a pessoa crie outra identidade.
+
+**ESTIMATIVA de franquia:** a sessão de visitante acrescenta uma linha e dois índices no D1, além dos dois contadores de entrada já existentes. A sala grava reservas temporárias de nickname e revogações em SQLite do Durable Object. As limpezas usam índices para limitar leituras de sessões e revogações expiradas. O consumo real depende de entradas, reconexões e saídas e permanece **PENDENTE** de medição na infraestrutura real.
+
 Registro da preparação da Vizin para uma alpha experimental com acesso online aberto. Muda o
 cliente (multiplayer padrão e saídas offline), os textos e a versão dos termos e, depois da
 revisão do PR #20 (§9), acrescenta a moderação manual restrita no Worker. **Nada foi publicado:**

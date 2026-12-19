@@ -71,11 +71,9 @@ describe('identidade com D1 local (wrangler dev)', () => {
     a.sock.close();
   });
 
-  it('nickname duplicado sob concorrência real: 10 pedidos simultâneos, exatamente 1 conta', async () => {
+  it('a criação concorrente não reserva nickname no D1', async () => {
     const all = await Promise.all(Array.from({ length: 10 }, (_, i) => post(signupBody(i % 2 ? 'corrida.int' : 'Corrida-Int'), { 'CF-Connecting-IP': `203.0.113.${i + 1}` })));
-    const codes = all.map((r) => r.status).sort();
-    expect(codes.filter((c) => c === 201)).toHaveLength(1);
-    expect(codes.filter((c) => c === 409)).toHaveLength(9);
+    expect(all.filter((r) => r.status === 201)).toHaveLength(10);
   });
 
   it('sem bypass: token manual válido, sem cookie ou cookie inventado não entram', async () => {
@@ -127,12 +125,27 @@ describe('identidade com D1 local (wrangler dev)', () => {
     const codes = all.map((r) => r.status);
     expect(codes.filter((c) => c === 201)).toHaveLength(5);
     expect(codes.filter((c) => c === 429)).toHaveLength(3);
-    expect(d1("SELECT COUNT(*) AS n FROM users WHERE nickname_norm LIKE 'teto_%'")[0].n).toBe(5);
+    expect(d1("SELECT COUNT(*) AS n FROM guest_sessions WHERE nickname LIKE 'Teto_%'")[0].n).toBe(5);
   });
+
+  // Prepara conta anterior de forma explícita para manter a cobertura das rotas legadas.
+  const legacy = async (nickname: string) => {
+    const response = await post(signupBody(nickname));
+    const body = await response.clone().json() as { user?: { id: string; nickname: string }; error?: string };
+    if (!body.user) throw new Error(`fixture da conta: ${response.status} ${body.error ?? 'desconhecido'}`);
+    const id = body.user.id;
+    const norm = nickname.toLowerCase().replace(/[.-]/g, '_');
+    d1(`INSERT INTO users (id, nickname, nickname_norm, status, adult_declared_at, terms_version, terms_accepted_at, created_at)
+      SELECT user_id, nickname, '${norm}', 'active', adult_declared_at, terms_version, terms_accepted_at, created_at FROM guest_sessions WHERE user_id = '${id}';
+      INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at)
+      SELECT id_hash, user_id, created_at, expires_at, last_seen_at FROM guest_sessions WHERE user_id = '${id}';
+      DELETE FROM guest_sessions WHERE user_id = '${id}';`);
+    return response;
+  };
 
   it('aparência no D1 real: revisão antiga não sobrescreve; o contador global só conta gravações efetivas (changes())', async () => {
     ip = newNet();
-    const cookie = cookieOf(await post(signupBody('Visual_Int')));
+    const cookie = cookieOf(await legacy('Visual_Int'));
     const put = async (rev: number, expression: string) => (await fetch(`${base()}/api/look`, {
       method: 'PUT', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', Cookie: cookie, 'CF-Connecting-IP': ip },
       body: JSON.stringify({ look: { body: 'urban', expression }, rev }),
@@ -147,7 +160,7 @@ describe('identidade com D1 local (wrangler dev)', () => {
     const back = await (await me(cookie)).json();
     expect(back).toMatchObject({ lookRev: 200 });
     expect(back.look.expression).toBe('neutral');
-  });
+  }, 20_000);
 
   // ---- A0: moderação manual no RoomDO e no D1 reais ----
   const admin = (body: unknown) => fetch(`${base()}/api/admin`, {
@@ -155,9 +168,24 @@ describe('identidade com D1 local (wrangler dev)', () => {
   });
   const health = async () => (await (await fetch(`${base()}/api/health`)).json()) as { mp: boolean };
 
+  it('moderação encontra o id ativo e suspende apenas a sessão de visitante', async () => {
+    ip = newNet();
+    const response = await post(signupBody('Moderacao_Visitante'));
+    const body = await response.clone().json() as { user: { id: string } };
+    const cookie = cookieOf(response);
+    const socket = ws(cookie);
+    await until(() => socket.msgs.some((m) => m.t === 'welcome'), 8000, 'welcome do visitante');
+    const roster = await (await admin({ action: 'active-users' })).json() as { users: Array<{ userId: string; nickname: string }> };
+    expect(roster.users).toContainEqual({ userId: body.user.id, nickname: 'Moderacao_Visitante' });
+    expect((await admin({ action: 'suspend-guest', userId: body.user.id })).status).toBe(200);
+    await until(() => socket.close !== null, 5000, 'sessão suspensa');
+    expect(socket.close!.code).toBe(CLOSE.banned);
+    expect((await me(cookie)).status).toBe(401);
+  }, 20_000);
+
   it('A0: suspender expulsa na hora a conexão aberta (4007), sem deploy; a reconexão é recusada', async () => {
     ip = newNet();
-    const cookie = cookieOf(await post(signupBody('Suspensa_Int')));
+    const cookie = cookieOf(await legacy('Suspensa_Int'));
     const a = ws(cookie);
     await until(() => a.msgs.some((m) => m.t === 'welcome'), 8000, 'welcome');
     const r = await admin({ action: 'suspend', nickname: 'suspensa_int' });
@@ -168,7 +196,7 @@ describe('identidade com D1 local (wrangler dev)', () => {
     await until(() => b.close !== null, 5000, 'reconexão recusada');
     expect(b.open).toBe(false);
     expect((await me(cookie)).status).toBe(401);
-  });
+  }, 20_000);
 
   it('A0: mp-close fecha as conexões abertas (4005), o health anuncia mp:false e ninguém entra; mp-open reabre', async () => {
     ip = newNet();
@@ -195,7 +223,7 @@ describe('identidade com D1 local (wrangler dev)', () => {
 
   it('A0: exclusão só com o código de titularidade; no D1 real a cascata leva sessões e aparência', async () => {
     ip = newNet();
-    const cookie = cookieOf(await post({ ...signupBody('Apagar_Int'), look: { body: 'b' } }));
+    const cookie = cookieOf(await legacy('Apagar_Int'));
     expect((await admin({ action: 'delete', nickname: 'apagar_int', code: '0000-0000-0000' })).status).toBe(403);
     const p = (await (await fetch(`${base()}/api/account/proof`, { headers: { Cookie: cookie, 'CF-Connecting-IP': ip } })).json()) as { code: string };
     const id = d1("SELECT id FROM users WHERE nickname_norm = 'apagar_int'")[0].id as string;
@@ -204,14 +232,14 @@ describe('identidade com D1 local (wrangler dev)', () => {
     expect(d1(`SELECT (SELECT count(*) FROM users WHERE id = '${id}') AS u, (SELECT count(*) FROM sessions WHERE user_id = '${id}') AS s, (SELECT count(*) FROM looks WHERE user_id = '${id}') AS l`)[0])
       .toEqual({ u: 0, s: 0, l: 0 });
     expect((await me(cookie)).status).toBe(401);
-  });
+  }, 20_000);
 
   // Corrida (comprovada antes da correção: a sala aceitava): o Worker lê o D1 ANTES da moderação e
   // o upgrade chega à sala DEPOIS. Reproduzido no runtime real deixando o D1 "atrasado" por SQL —
   // o Worker admite, e só o portão da sala pode recusar.
   it('A0 corrida: admissão com leitura do D1 anterior à suspensão é recusada pela própria sala', async () => {
     ip = newNet();
-    const cookie = cookieOf(await post(signupBody('Corrida_Sus')));
+    const cookie = cookieOf(await legacy('Corrida_Sus'));
     expect((await admin({ action: 'suspend', nickname: 'corrida_sus' })).status).toBe(200);
     d1("UPDATE users SET status = 'active' WHERE nickname_norm = 'corrida_sus'"); // leitura antiga do Worker
     const a = ws(cookie);
@@ -223,7 +251,21 @@ describe('identidade com D1 local (wrangler dev)', () => {
     const b = ws(cookie);
     await until(() => b.msgs.some((m) => m.t === 'welcome'), 8000, 'welcome após reativar');
     b.sock.close();
-  });
+  }, 20_000);
+
+  it('visitante: upgrade atrasado após logout é recusado pela sala', async () => {
+    ip = newNet();
+    const response = await post(signupBody('Corrida_Visitante'));
+    const cookie = cookieOf(response);
+    const body = await response.json() as { user: { id: string } };
+    const out = await fetch(`${base()}/api/session`, { method: 'DELETE', headers: { Origin: ORIGIN, Cookie: cookie } });
+    expect(out.status).toBe(200);
+    d1(`UPDATE guest_sessions SET revoked_at = NULL WHERE user_id = '${body.user.id}'`);
+    const socket = ws(cookie);
+    await until(() => socket.close !== null, 5000, 'upgrade atrasado recusado');
+    expect(socket.open).toBe(false);
+    d1(`UPDATE guest_sessions SET revoked_at = 1 WHERE user_id = '${body.user.id}'`);
+  }, 20_000);
 
   it('A0 corrida: admissão com leitura anterior ao fechamento emergencial é recusada pela própria sala', async () => {
     ip = newNet();

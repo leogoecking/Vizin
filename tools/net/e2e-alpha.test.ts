@@ -67,7 +67,7 @@ describe.skipIf(process.env.VZ_E2E === '0')('E2E: alpha experimental', () => {
       await until('entrada na URL principal', () => entryOpen(ANA));
       const links = js<string[]>(ANA, `JSON.stringify([...document.querySelectorAll('.vz-entry-links a')].map((a) => a.getAttribute('href')))`);
       expect(links).toEqual(['/alpha/termos.html', '/alpha/privacidade.html', '/alpha/regras.html']);
-      const docs = await Promise.all(links.map(async (h) => { const r = await fetch(`${dev.url}${h}`); return { h, status: r.status, type: r.headers.get('content-type'), version: (await r.text()).includes('2026-12-alpha1') }; }));
+      const docs = await Promise.all(links.map(async (h) => { const r = await fetch(`${dev.url}${h}`); return { h, status: r.status, type: r.headers.get('content-type'), version: (await r.text()).includes('2026-12-alpha2') }; }));
       for (const d of docs) expect(d, d.h).toMatchObject({ status: 200, version: true });
       report.docs = docs;
       report.offlineButton = js<string>(ANA, `document.querySelector('.vz-entry-offline')?.textContent ?? ''`);

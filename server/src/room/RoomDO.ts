@@ -9,6 +9,7 @@ import type { Env } from '../env';
 import { CHAT_RETENTION_MS, MARK_RETENTION_MS, type Attachment, type ChatGuard, type ChatRecord, type Conn, type Host, type ResumePoint, type RoomCore } from './core';
 import { createRoom, lookTools, roomCapacity } from './factory';
 import { AdmissionGate } from './gate';
+import { Guard } from '../auth/guard';
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 /** Ponto de retomada gravado por nós mesmos; ainda assim, forma conferida (registro corrompido = spawn). */
@@ -44,12 +45,14 @@ export class RoomDO extends DurableObject<Env> {
   /** Cache dos anexos desta instância (deserializar a cada acesso custa CPU). */
   private readonly atts = new WeakMap<WebSocket, Attachment>();
   private readonly conns = new WeakMap<WebSocket, Conn>();
+  private readonly nets = new WeakMap<WebSocket, string>();
   private readonly bornAt = Date.now();
   private events = 0;
   /** Maior anexo escrito (bytes JSON); só medido com DEV_PROBES (custa CPU). */
   private maxAtt = 0;
   /** A0: bloqueios da moderação conferidos em cada upgrade (corrida com a leitura do Worker). */
   private readonly gate: AdmissionGate;
+  private readonly nicknameGuard = new Guard();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -58,6 +61,9 @@ export class RoomDO extends DurableObject<Env> {
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS marks (
       user TEXT NOT NULL, cs TEXT NOT NULL, last_q INTEGER NOT NULL, closed_at INTEGER NOT NULL,
       PRIMARY KEY (user, cs))`);
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS nickname_leases (name TEXT PRIMARY KEY, user TEXT NOT NULL, expires_at INTEGER NOT NULL)');
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS guest_revocations (user TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)');
+    ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS guest_revocations_expiry ON guest_revocations (expires_at)');
     // P1.1: ponto de retomada no mesmo registro (sem escrita extra); migra tabelas da P1.0
     const cols = ctx.storage.sql.exec<{ name: string }>('PRAGMA table_info(marks)').toArray().map((c) => c.name);
     if (!cols.includes('back')) ctx.storage.sql.exec('ALTER TABLE marks ADD COLUMN back TEXT');
@@ -69,6 +75,18 @@ export class RoomDO extends DurableObject<Env> {
       now: () => Date.now(),
       conns: () => ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).map((ws) => this.conn(ws)),
       random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32,
+      nicknameBlocked: (net, now) => this.nicknameGuard.suspicious(net, now),
+      nicknameCollision: (net, now) => this.nicknameGuard.flag(net, now),
+      claimName: (name, user, now) => {
+        ctx.storage.sql.exec('DELETE FROM nickname_leases WHERE expires_at <= ?', now);
+        const rows = ctx.storage.sql.exec<{ user: string }>('SELECT user FROM nickname_leases WHERE name = ?', name).toArray();
+        if (rows.length && rows[0].user !== user) return false;
+        ctx.storage.sql.exec('INSERT INTO nickname_leases (name, user, expires_at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET user = excluded.user, expires_at = excluded.expires_at', name, user, now + 60_000);
+        return true;
+      },
+      holdName: (name, user, until) => {
+        ctx.storage.sql.exec('INSERT INTO nickname_leases (name, user, expires_at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET expires_at = excluded.expires_at WHERE user = excluded.user', name, user, until);
+      },
       saveMark: (user, cs, lastQ, at, back, chat, guard) => {
         // 1 linha escrita por desconexão; limpeza das expiradas junto da escrita (sem alarme):
         // marco sem chat vale 5 min; com chat, 72 h (contexto de denúncia, ADR-0007)
@@ -113,6 +131,7 @@ export class RoomDO extends DurableObject<Env> {
       send(text: string) { ws.send(text); },
       close(code: number, reason: string) { try { ws.close(code, reason); } catch { /* já fechada */ } },
       lastPing() { return self.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? null; },
+      network() { return self.nets.get(ws) ?? null; },
     };
     this.conns.set(ws, c);
     return c;
@@ -130,6 +149,14 @@ export class RoomDO extends DurableObject<Env> {
         maxAttachment: this.maxAtt, upgrades: this.upgrades,
       });
     }
+    // Roster para a moderação autenticada no Worker. A ação posterior usa o id da sessão.
+    if (url.pathname === '/active' && req.method === 'POST') {
+      const users = this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN)
+        .map((ws) => this.conn(ws).att)
+        .filter((a) => a.hello && !a.replaced)
+        .map((a) => ({ userId: a.id, nickname: a.name }));
+      return Response.json({ users });
+    }
     // revogação de sessão (P1.2a): só o Worker alcança o objeto (binding); fecha as conexões do usuário
     // A0: o mesmo caminho expulsa suspensos (4007) e expulsos (4006); logout segue 4003.
     // Suspensão/exclusão bloqueiam o usuário na sala ANTES de fechar: um upgrade já admitido pelo
@@ -139,9 +166,20 @@ export class RoomDO extends DurableObject<Env> {
       if (!user) return Response.json({ error: 'user' }, { status: 400 });
       const reason = req.headers.get('X-Vz-Revoke-Reason');
       if (reason === 'suspended') this.gate.deny(user, Date.now());
+      if (reason === 'guest_logout') {
+        const now = Date.now();
+        this.ctx.storage.sql.exec('DELETE FROM guest_revocations WHERE expires_at <= ?', now);
+        this.ctx.storage.sql.exec('INSERT OR REPLACE INTO guest_revocations (user, expires_at) VALUES (?, ?)', user, now + 30 * 86400_000);
+      }
       const [code, why] = reason === 'suspended' ? [CLOSE.banned, 'suspended'] : reason === 'kicked' ? [CLOSE.kicked, 'kicked'] : [CLOSE.unauthorized, 'revoked'];
       let closed = 0;
-      for (const ws of this.ctx.getWebSockets(`u:${user}`)) { this.conn(ws).close(code, why); closed++; }
+      this.ctx.storage.sql.exec('DELETE FROM nickname_leases WHERE user = ?', user);
+      for (const ws of this.ctx.getWebSockets(`u:${user}`)) {
+        const conn = this.conn(ws);
+        conn.setAtt({ ...conn.att, releaseName: true });
+        conn.close(code, why);
+        closed++;
+      }
       return Response.json({ closed });
     }
     if (url.pathname === '/allow' && req.method === 'POST') {
@@ -163,8 +201,10 @@ export class RoomDO extends DurableObject<Env> {
     }
     const raw = req.headers.get('X-Vz-Identity');
     if (!raw || req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('forbidden', { status: 403 });
-    const who = JSON.parse(raw) as { id: string; name: string };
+    const who = JSON.parse(raw) as { id: string; name: string; net?: string };
     // A0: bloqueio da moderação vale aqui também (a leitura do Worker pode ser anterior a ele)
+    const guestRevoked = this.ctx.storage.sql.exec('SELECT 1 FROM guest_revocations WHERE user = ? AND expires_at > ?', who.id, Date.now()).toArray().length > 0;
+    if (guestRevoked) return Response.json({ error: 'unauthorized' }, { status: 403 });
     const refused = this.gate.check(who.id);
     if (refused === 'budget_closed') return Response.json({ error: 'budget_closed' }, { status: 503 });
     if (refused === 'denied') return Response.json({ error: 'unauthorized' }, { status: 403 });
@@ -172,6 +212,7 @@ export class RoomDO extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [`u:${who.id}`]);
+    if (who.net) this.nets.set(server, who.net);
     const att = this.core.attach(who);
     server.serializeAttachment(att);
     this.atts.set(server, att);

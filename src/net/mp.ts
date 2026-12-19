@@ -46,6 +46,7 @@ export function wsUrl(mode: string): string | null {
 const LABEL: Record<NetStatus, string> = {
   connecting: 'Conectando…', online: 'Online', reconnecting: 'Reconectando…', offline: 'Offline',
   replaced: 'Aberto em outra aba', outdated: 'Versão desatualizada — recarregue', denied: 'Acesso negado',
+  nickname_taken: 'Nickname em uso — clique para escolher outro',
   full: 'Sala cheia — tentando de novo · clique para jogar offline',
   closed: 'Multiplayer fechado agora · clique para jogar offline',
 };
@@ -105,7 +106,12 @@ export class Multiplayer {
     this.badge.setAttribute('aria-live', 'polite');
     this.badge.addEventListener('click', () => {
       const st = this.transport.status;
-      if (st === 'replaced' || st === 'denied') this.transport.reconnectNow();
+      if (st === 'nickname_taken') {
+        void fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' }).then((response) => {
+          if (response.ok) location.reload();
+          else this.badge.title = 'Não foi possível liberar a sessão. Clique para tentar novamente.';
+        }, () => { this.badge.title = 'Não foi possível liberar a sessão. Clique para tentar novamente.'; });
+      } else if (st === 'replaced' || st === 'denied') this.transport.reconnectNow();
       // sala cheia ou orçamento fechado: a alternativa é o modo offline (mesma página, ?net=off)
       else if (st === 'full' || st === 'closed') { this.transport.stop(); location.assign(offlineHref(location.href)); }
     });
@@ -128,7 +134,7 @@ export class Multiplayer {
   private showStatus(s: NetStatus): void {
     this.badge.dataset.state = s;
     this.badge.replaceChildren(Object.assign(document.createElement('i'), { ariaHidden: 'true' }), document.createTextNode(LABEL[s]));
-    this.badge.title = s === 'replaced' || s === 'denied' ? 'Clique para tentar de novo'
+    this.badge.title = s === 'nickname_taken' ? 'Clique para escolher outro nickname' : s === 'replaced' || s === 'denied' ? 'Clique para tentar de novo'
       : s === 'full' || s === 'closed' ? 'Clique para jogar offline (sem os outros jogadores)' : '';
   }
 

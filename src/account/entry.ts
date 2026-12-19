@@ -37,7 +37,7 @@ export const ALPHA_DOCS = [
 ] as const;
 
 /**
- * Mostra a tela e resolve com a conta criada (a sessão já está no cookie) ou com null, quando a
+ * Mostra a tela e resolve com a sessão criada (o cookie já está no navegador) ou com null, quando a
  * pessoa escolhe explorar offline.
  */
 export function showEntry(opts: { state: SignupState; look: unknown; fetch: Fetch }): Promise<Me | null> {
@@ -58,6 +58,7 @@ export function showEntry(opts: { state: SignupState; look: unknown; fetch: Fetc
     nickLabel.htmlFor = 'vz-entry-nick';
     const nick = el('input', 'vz-entry-input');
     Object.assign(nick, { id: 'vz-entry-nick', type: 'text', name: 'nickname', maxLength: NICK_MAX, autocomplete: 'off', spellcheck: false, autocapitalize: 'off' });
+    try { nick.value = localStorage.getItem('vizin.guest.nickname') ?? ''; } catch { /* armazenamento indisponível */ }
     nick.setAttribute('aria-describedby', 'vz-entry-hint vz-entry-err');
     const hint = el('p', 'vz-entry-hint', `3 a ${NICK_MAX} caracteres: letras, números, "_", "." ou "-". É assim que a resenha vai te ver.`);
     hint.id = 'vz-entry-hint';
@@ -80,10 +81,10 @@ export function showEntry(opts: { state: SignupState; look: unknown; fetch: Fetc
     const list = el('ul');
     for (const line of [
       'A Vizin é uma alpha experimental, só para maiores de 18 anos. A idade é autodeclarada.',
-      'Você entra como visitante: guardamos só o nickname, a aparência e a sessão deste navegador. Sem e-mail, sem senha.',
+      'Você entra como visitante. O nickname e a aparência ficam neste navegador, e a sessão identifica sua entrada. Sem e-mail, sem senha.',
       'O chat é público na sala; as mensagens recentes ficam guardadas para moderação e deixam de ser usadas após 72 horas.',
       'Seja gente boa: assédio, discurso de ódio, conteúdo sexual e golpes levam a suspensão.',
-      'A conta pode ser suspensa ou apagada durante a alpha, e o serviço pode sair do ar sem aviso.',
+      'A sessão pode ser suspensa durante a alpha, e o serviço pode sair do ar sem aviso.',
       'Você pode pedir acesso ou exclusão dos seus dados.',
     ]) list.append(el('li', undefined, line));
     const links = el('p', 'vz-entry-links');
@@ -96,7 +97,7 @@ export function showEntry(opts: { state: SignupState; look: unknown; fetch: Fetc
     details.append(list, links);
 
     const notice = el('p', 'vz-entry-notice',
-      'Acesso experimental: sua identidade de visitante fica guardada só neste navegador. Ainda não há recuperação de conta — se você limpar os dados do navegador, usar outro aparelho ou sair, este nickname não poderá ser recuperado. Mais adiante, será possível vincular um e-mail ou uma conta Google a ela, mantendo a aparência.');
+      'Acesso experimental: seu nickname não é reservado. Ele fica disponível para outras pessoas depois da sua saída. O nickname e a aparência são lembrados neste navegador.');
 
     const challenge = el('div', 'vz-entry-challenge');
     const btn = el('button', 'vz-entry-go', 'Colaí na resenha');
@@ -136,7 +137,10 @@ export function showEntry(opts: { state: SignupState; look: unknown; fetch: Fetc
       const r = await signup(opts.fetch, { nickname: nick.value, terms: opts.state.terms, look: opts.look, turnstile: turnstileToken });
       busy = false;
       btn.textContent = 'Colaí na resenha';
-      if (r.kind === 'ok') { root.remove(); resolve(r.me); return; }
+      if (r.kind === 'ok') {
+        try { localStorage.setItem('vizin.guest.nickname', r.me.user.nickname); } catch { /* armazenamento indisponível */ }
+        root.remove(); resolve(r.me); return;
+      }
       if (r.kind === 'challenge') {
         turnstileToken = undefined;
         err.textContent = 'Confirme que você é uma pessoa para continuar.';

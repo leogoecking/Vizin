@@ -48,3 +48,17 @@ export class SqliteD1 implements D1Like {
   }
   count(table: string): number { return Number((this.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n); }
 }
+
+/** Converte uma sessão sintética em conta legada para testar compatibilidade das rotas antigas. */
+export async function legacyAccountFixture(db: SqliteD1, response: Response): Promise<void> {
+  if (response.status !== 201) return;
+  const body = await response.clone().json() as { user: { id: string; nickname: string } };
+  const { normalizeNick } = await import('../../src/account/nickname');
+  const row = db.db.prepare('SELECT * FROM guest_sessions WHERE user_id = ?').get(body.user.id) as Record<string, string | number> | undefined;
+  if (!row) throw new Error('sessão de teste ausente');
+  db.db.prepare(`INSERT INTO users (id, nickname, nickname_norm, status, adult_declared_at, terms_version, terms_accepted_at, created_at)
+    VALUES (?, ?, ?, 'active', ?, ?, ?, ?)`).run(body.user.id, body.user.nickname, normalizeNick(body.user.nickname), row.adult_declared_at, row.terms_version, row.terms_accepted_at, row.created_at);
+  db.db.prepare('INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
+    .run(row.id_hash, body.user.id, row.created_at, row.expires_at, row.last_seen_at);
+  db.db.prepare('DELETE FROM guest_sessions WHERE user_id = ?').run(body.user.id);
+}

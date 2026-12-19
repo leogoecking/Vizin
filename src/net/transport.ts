@@ -15,7 +15,7 @@ export type NetStatus =
   | 'outdated'
   /** token recusado ou ausente */
   | 'denied'
-  | 'full' | 'closed';
+  | 'full' | 'closed' | 'nickname_taken';
 
 export interface WsLike {
   readonly readyState: number;
@@ -139,6 +139,7 @@ export class WsTransport {
       case CLOSE.replaced: this.set('replaced'); return;
       case CLOSE.proto_unsupported: this.set('outdated', reason); return;
       case CLOSE.unauthorized: case CLOSE.banned: case CLOSE.kicked: this.set('denied', reason); return;
+      case CLOSE.nickname_taken: this.set('nickname_taken'); return;
       case CLOSE.room_full: this.set('full'); return this.schedule(reason, 30_000);
       case CLOSE.budget_closed: this.set('closed'); return this.schedule(reason, 5 * 60_000);
       case CLOSE.rate_limited: return this.schedule(reason, 30_000);
