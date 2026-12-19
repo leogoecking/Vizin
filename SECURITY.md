@@ -2,7 +2,7 @@
 
 ## Versões cobertas
 
-A Vizin é um protótipo sem lançamento público. Só a branch `main` e o ambiente de staging que sai dela recebem correções. Não há versões antigas mantidas.
+A Vizin está em alpha experimental pública. A branch `main` e a alpha publicada recebem correções; não há versões antigas mantidas.
 
 ## Como relatar uma vulnerabilidade
 
@@ -15,7 +15,7 @@ Inclua no relato privado:
 
 - o que é afetado (componente, rota, tela) e o impacto que você espera;
 - passos mínimos para reproduzir, de preferência com dados fictícios;
-- a versão (commit da `main` ou data do teste no staging);
+- a versão (commit da `main` ou data do teste na alpha publicada);
 - se você já contou a mais alguém.
 
 Não inclua tokens, cookies, links de convite ou dados pessoais reais, seus ou de outras pessoas. Se encontrar uma credencial exposta, diga **onde** ela está, sem copiar o valor.
@@ -33,11 +33,11 @@ Pedimos que aguarde a correção, ou **90 dias** do relato (o que vier antes), a
 Dentro do escopo:
 
 - o código deste repositório (cliente, `server/`, ferramentas em `tools/`);
-- o staging publicado a partir da `main`, testado só com a sua própria sessão.
+- a alpha publicada a partir da `main`, testada só com a sua própria sessão.
 
 Fora do escopo:
 
-- negação de serviço, testes de carga e varreduras automatizadas contra o staging;
+- negação de serviço, testes de carga e varreduras automatizadas contra a alpha publicada;
 - engenharia social, acesso físico ou ataques à conta de outras pessoas;
 - vulnerabilidades na Cloudflare, no GitHub ou em dependências que não sejam exploráveis através da Vizin (relate ao projeto de origem);
 - relatos só de ferramentas automáticas, sem um caminho de exploração.
@@ -46,4 +46,4 @@ Fora do escopo:
 
 Teste só com as suas próprias contas e dados, não acesse nem altere dados de outras pessoas, pare assim que confirmar o problema e não mantenha acesso. Quem agir assim não será alvo de nenhuma ação por parte do projeto.
 
-Os relatos recebidos são tratados como conteúdo não confiável e analisados pelo mesmo processo isolado das contribuições externas ([CR.1.2](docs/cr.1.2-contribuicoes-externas.md)).
+Os relatos recebem revisão técnica e verificações de segurança antes de qualquer decisão.

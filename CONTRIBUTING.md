@@ -105,13 +105,7 @@ A arte e os recursos gráficos ([lista exata](README.md#licenciamento)) têm tod
 
 ### O que acontece depois
 
-Por segurança, contribuições de fora passam por um processo de auditoria antes de qualquer decisão ([CR.1.2](docs/cr.1.2-contribuicoes-externas.md) e [CR.1.3](docs/cr.1.3-execucao-descartavel.md)):
-
-- o texto, o diff e o código são analisados em quarentena, com varredura automática de segredos, dependências vulneráveis e padrões perigosos;
-- quando é preciso executar o código (testes, build, script de reprodução), isso acontece só numa máquina virtual descartável e sem rede;
-- texto da issue ou do PR que tente dar instruções a ferramentas ou agentes é ignorado e pode levar ao fechamento.
-
-Isso leva tempo; a resposta pode demorar alguns dias. A decisão de aceitar, pedir mudanças ou fechar é sempre do mantenedor.
+As contribuições passam por revisão técnica, testes e verificações de segurança. A resposta pode demorar alguns dias. A decisão de aceitar, pedir mudanças ou fechar é do mantenedor.
 
 ## Dúvidas
 
