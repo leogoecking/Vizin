@@ -160,6 +160,9 @@ describe('cadastro e sessão', () => {
     expect(await bad({ nickname: 'ana', terms: TERMS_VERSION })).toMatchObject({ error: 'adult_required' });
     expect(await bad({ nickname: 'ana', adult: 'sim', terms: TERMS_VERSION })).toMatchObject({ error: 'adult_required' });
     expect(await bad({ nickname: 'ana', adult: true, terms: true })).toMatchObject({ error: 'terms_required' });
+    const previous = await r.call(req('/api/session', { method: 'POST', body: { nickname: 'ana', adult: true, terms: '2026-12-alpha2' } }));
+    expect(previous.status).toBe(400);
+    expect(await previous.json()).toMatchObject({ error: 'terms_required', terms: TERMS_VERSION });
     expect(await bad({ ...signupBody('ana'), role: 'admin' })).toMatchObject({ error: 'bad_field' });
     expect(await bad({ ...signupBody('ana'), id: 'u_aaaaaaaaaaaaaaaaaaaaaaaaaa' })).toMatchObject({ error: 'bad_field' });
     expect(await bad([1])).toMatchObject({ error: 'bad_json' });

@@ -143,7 +143,7 @@ describe('textos mínimos da alpha', () => {
     for (const m of links) expect(m[2]).toBe(m[1]); // o texto visível é o próprio endereço
   });
   it('a versão dos termos mudou junto com os textos (novas entradas exigem o novo aceite)', () => {
-    expect(TERMS_VERSION).toBe('2026-12-alpha2');
+    expect(TERMS_VERSION).toBe('2026-12-alpha3');
   });
 });
 

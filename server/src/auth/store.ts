@@ -37,7 +37,7 @@ export interface AdminUser {
   look: string | null; lookUpdatedAt: number | null; sessions: number;
 }
 
-export const TERMS_VERSION = '2026-12-alpha2';
+export const TERMS_VERSION = '2026-12-alpha3';
 
 /** Erro de unicidade do SQLite/D1 (texto da mensagem; o D1 não expõe código estruturado). */
 export const isUniqueViolation = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e));
