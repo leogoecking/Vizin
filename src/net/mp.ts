@@ -80,7 +80,7 @@ export class Multiplayer {
   readonly sync: WorldSync;
 
   /** `seats`: geometria dos assentos da sala (P1.5a), para desenhar quem está sentado. */
-  constructor(private readonly world: World, private readonly playerId: string, url: string, token: string | null, look: Look, private readonly seats: (id: string) => SeatPose | undefined = () => undefined) {
+  constructor(private readonly world: World, private readonly playerId: string, url: string, token: string | null, look: Look, private readonly seats: (id: string) => SeatPose | undefined = () => undefined, onStatus?: (status: NetStatus) => void) {
     this.session = new NetSession({
       map: world.map, now: () => performance.now(), send: (t) => this.transport.send(t),
       build: import.meta.env.MODE, contentHash: CONTENT_HASH,
@@ -91,7 +91,7 @@ export class Multiplayer {
       create: (u, p) => new WebSocket(u, p) as unknown as import('./transport').WsLike,
       now: () => performance.now(), random: Math.random,
       setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (id) => clearTimeout(id as number),
-      onStatus: (s) => this.showStatus(s),
+      onStatus: (s) => { this.showStatus(s); onStatus?.(s); },
       probe: async () => {
         try {
           const r = await fetch(healthUrl(url), { cache: 'no-store' });
@@ -129,6 +129,12 @@ export class Multiplayer {
       if (JSON.stringify(look) !== JSON.stringify(this.world.get(this.playerId).look)) this.onSelfLook(look);
     };
     this.transport.start();
+  }
+
+  dispose(): void {
+    this.transport.stop();
+    this.badge.remove();
+    this.world.get(this.playerId).external = undefined;
   }
 
   private showStatus(s: NetStatus): void {

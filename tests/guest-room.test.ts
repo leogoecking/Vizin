@@ -10,6 +10,16 @@ function enter(room: MemoryRoom, id: string, name: string, net?: string) {
 }
 
 describe('nickname de visitante na sala', () => {
+  it('decide a disputa de conexões abertas antes do hello na própria sala', () => {
+    const room = new MemoryRoom(() => 1_000_000);
+    const a = room.connect('a', () => {}, () => {}, 'visitante');
+    const b = room.connect('b', () => {}, () => {}, 'VISITANTE');
+    const hello = (id: string) => JSON.stringify({ t: 'hello', proto: PROTO, build: 'test', catalog: CONTENT_HASH, cs: `cs-${id}-0001` });
+    room.message(b, hello('b'));
+    room.message(a, hello('a'));
+    expect(b.closed).toBeNull();
+    expect(a.closed?.code).toBe(CLOSE.nickname_taken);
+  });
   it('permite reconectar o ocupante mesmo após colisões na mesma rede', () => {
     let now = 1_000_000;
     const room = new MemoryRoom(() => now);

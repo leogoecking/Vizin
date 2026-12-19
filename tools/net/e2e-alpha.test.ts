@@ -2,7 +2,7 @@
 // RoomDO + D1 local (`wrangler dev`, AUTH_MODE=session, cadastro aberto só neste servidor de teste,
 // capacidade 1 para forçar a sala cheia).
 // Cobre: URL principal sem parâmetros abre a entrada (multiplayer padrão), links dos textos da alpha,
-// "Explorar offline", aviso offline clicável, sala cheia → "jogar offline" (?net=off) e ?net=off direto.
+// "Explorar offline", aviso offline clicável, sala cheia → explorar offline e ?net=off direto.
 // Evidência: docs/evidence/a0/e2e-alpha.json + capturas.
 //
 //   npm run net:e2e-alpha    (precisa do agent-browser; VZ_AGENT_BROWSER troca o comando)
@@ -45,12 +45,12 @@ const status = (s: string) => js<string>(s, `window.__vizin?.mp?.transport.statu
 const badge = (s: string) => js<string>(s, `document.querySelector('.vz-net')?.textContent ?? ''`);
 const search = (s: string) => js<string>(s, `location.search`);
 
-async function signup(s: string, nick: string): Promise<void> {
+async function signup(s: string, nick: string, waitForEntry = true): Promise<void> {
   ab(s, ['fill', '#vz-entry-nick', nick]);
   ab(s, ['check', '#vz-entry-adult']);
   ab(s, ['check', '#vz-entry-terms']);
   ab(s, ['click', '.vz-entry-go']);
-  await until(`${nick} saiu da entrada`, () => !entryOpen(s) && ready(s));
+  if (waitForEntry) await until(`${nick} saiu da entrada`, () => !entryOpen(s) && ready(s));
 }
 
 describe.skipIf(process.env.VZ_E2E === '0')('E2E: alpha experimental', () => {
@@ -90,17 +90,17 @@ describe.skipIf(process.env.VZ_E2E === '0')('E2E: alpha experimental', () => {
       // 3. Clique no aviso → volta à URL principal (entrada) → cadastro → sala cheia (capacidade 1)
       ab(BIA, ['click', 'button.vz-net']);
       await until('entrada de novo', () => entryOpen(BIA));
-      await signup(BIA, 'Bia_Alpha');
-      await until('sala cheia', () => status(BIA) === 'full', 30_000);
-      report.full = { status: status(BIA), badge: badge(BIA) };
-      expect(badge(BIA)).toContain('clique para jogar offline');
+      await signup(BIA, 'Bia_Alpha', false);
+      await until('sala cheia', () => js<string>(BIA, `document.querySelector('#vz-entry-err')?.textContent ?? ''`).includes('sala está cheia'), 30_000);
+      report.full = { entry: entryOpen(BIA), message: js<string>(BIA, `document.querySelector('#vz-entry-err')?.textContent ?? ''`) };
+      expect(report.full).toMatchObject({ entry: true, message: 'A sala está cheia. Tente novamente ou explore offline.' });
       ab(BIA, ['screenshot', `${OUT}/sala-cheia.png`]);
 
-      // 4. Sala cheia → jogar offline: mesma página com ?net=off, sem multiplayer nem entrada
-      ab(BIA, ['click', '.vz-net']);
-      await until('Bia em ?net=off', () => search(BIA) === '?net=off' && ready(BIA));
+      // 4. Sala cheia → explorar offline, sem multiplayer nem entrada
+      ab(BIA, ['click', '.vz-entry-offline']);
+      await until('Bia offline após sala cheia', () => !entryOpen(BIA) && ready(BIA));
       report.fullToOffline = { search: search(BIA), status: status(BIA), entry: entryOpen(BIA) };
-      expect(report.fullToOffline).toEqual({ search: '?net=off', status: 'sem-mp', entry: false });
+      expect(report.fullToOffline).toEqual({ search: '', status: 'sem-mp', entry: false });
       expect(status(ANA)).toBe('online'); // quem estava na sala segue
 
       // 5. ?net=off direto: offline, sem consultar a sessão

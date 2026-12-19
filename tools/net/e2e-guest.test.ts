@@ -34,12 +34,34 @@ describe('entrada visitante em dois navegadores', () => {
         run(session, 'check', '#vz-entry-adult');
         run(session, 'check', '#vz-entry-terms');
         if (session === sessions[0]) run(session, 'screenshot', `${output}/entrada.png`);
+        if (session === sessions[1]) evaluate(session, `(() => {
+          const original = window.fetch.bind(window);
+          let release;
+          const gate = new Promise(resolve => { release = resolve; });
+          window.__releaseEntry = release;
+          window.fetch = async (...args) => { if (args[0] === '/api/session' && args[1]?.method === 'POST') await gate; return original(...args); };
+          return true;
+        })()`);
         run(session, 'click', '.vz-entry-go');
+        if (session === sessions[1]) {
+          expect(evaluate(session, "({ text: document.querySelector('.vz-entry-go')?.textContent, busy: document.querySelector('.vz-entry-card')?.getAttribute('aria-busy'), visibility: getComputedStyle(document.querySelector('#app')).visibility, error: document.querySelector('#vz-entry-err')?.textContent })")).toEqual({ text: 'Entrando…', busy: 'true', visibility: 'hidden', error: '' });
+          evaluate(session, 'window.__releaseEntry()');
+        }
         if (session === sessions[0]) await until(session, "window.__vizin?.mp?.transport.status === 'online'");
       }
-      await until(sessions[1], "window.__vizin?.mp?.transport.status === 'nickname_taken'");
+      await until(sessions[1], "document.querySelector('#vz-entry-err')?.textContent === 'Este nickname já está em uso. Escolha outro.'");
       run(sessions[1], 'screenshot', `${output}/nickname-ocupado.png`);
-      expect(evaluate(sessions[1], "document.querySelector('.vz-net')?.textContent.includes('Nickname em uso')")).toBe(true);
+      expect(evaluate(sessions[1], "document.querySelector('#vz-entry-nick').value")).toBe('Visita.Teste');
+      expect(evaluate(sessions[1], "document.activeElement === document.querySelector('#vz-entry-nick')")).toBe(true);
+      expect(evaluate(sessions[1], "document.querySelector('#vz-entry-adult').checked && document.querySelector('#vz-entry-terms').checked")).toBe(true);
+      expect(evaluate(sessions[1], "getComputedStyle(document.querySelector('#app')).visibility")).toBe('hidden');
+      run(sessions[1], 'fill', '#vz-entry-nick', 'Outra.Visita');
+      run(sessions[1], 'click', '.vz-entry-go');
+      await until(sessions[1], "window.__vizin?.mp?.transport.status === 'online'");
+      expect(evaluate(sessions[1], "!document.querySelector('.vz-entry') && getComputedStyle(document.querySelector('#app')).visibility === 'visible'")).toBe(true);
+      run(sessions[1], 'reload');
+      await until(sessions[1], "window.__vizin?.mp?.transport.status === 'online'");
+      expect(evaluate(sessions[1], "!document.querySelector('.vz-entry')")).toBe(true);
       run(sessions[0], 'find', 'role', 'button', 'click', '--name', 'Personalizar');
       run(sessions[0], 'find', 'role', 'radio', 'click', '--name', 'Cacau');
       run(sessions[0], 'find', 'role', 'button', 'click', '--name', 'Salvar');
@@ -49,13 +71,11 @@ describe('entrada visitante em dois navegadores', () => {
       await until(sessions[0], "!!document.querySelector('#vz-entry-nick')");
       expect(evaluate(sessions[0], "document.querySelector('#vz-entry-nick').value")).toBe('Visita.Teste');
       expect(evaluate(sessions[0], "JSON.stringify(JSON.parse(localStorage.getItem('vizin.avatar')).look)")).toBe(savedLook);
-      run(sessions[1], 'click', '.vz-net');
-      await until(sessions[1], "!!document.querySelector('#vz-entry-nick')");
-      run(sessions[1], 'check', '#vz-entry-adult');
-      run(sessions[1], 'check', '#vz-entry-terms');
-      run(sessions[1], 'click', '.vz-entry-go');
-      await until(sessions[1], "window.__vizin?.mp?.transport.status === 'online'");
-      run(sessions[1], 'screenshot', `${output}/entrada-reutilizada.png`);
+      run(sessions[0], 'check', '#vz-entry-adult');
+      run(sessions[0], 'check', '#vz-entry-terms');
+      run(sessions[0], 'click', '.vz-entry-go');
+      await until(sessions[0], "window.__vizin?.mp?.transport.status === 'online'");
+      run(sessions[0], 'screenshot', `${output}/entrada-reutilizada.png`);
     } finally {
       for (const session of sessions) { try { run(session, 'close'); } catch { /* já fechada */ } }
       await server.stop();

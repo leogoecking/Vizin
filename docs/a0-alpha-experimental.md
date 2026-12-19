@@ -12,6 +12,10 @@ Na revisão de segurança foram examinados emissão e revogação da sessão, or
 
 O bloqueio temporário por colisões repetidas preserva a reconexão da identidade que já ocupa o nickname, inclusive durante a janela de retomada. **LOCAL:** teste reproduziu a recusa anterior e passou após a correção.
 
+Na entrada, a sessão HTTP não basta para mostrar a sala: o formulário permanece aberto, com indicador de espera, até o `welcome` do RoomDO. Se o nome estiver ocupado, o formulário mantém o nome e os aceites, devolve o foco ao campo e permite nova tentativa. A sessão recusada é liberada antes de criar outra; se a liberação falhar, a interface permite repeti-la. Sala cheia ou indisponível mantém a escolha de explorar offline. A disputa continua decidida pela sala, sem consulta prévia de disponibilidade.
+
+**LOCAL:** E2E com dois navegadores cobre espera, recusa, correção do nome, entrada e reutilização após saída; a captura `docs/evidence/p1.2a-visitante/nickname-ocupado.png` mostra a recusa. O teste da sala cobre conexões abertas antes dos pedidos de admissão. Revisão local: não há alteração das verificações de sessão, idade, termos ou antiautomação no servidor. **PENDENTE:** aprovação funcional e visual do proprietário e verificações de CI no PR.
+
 **ESTIMATIVA de franquia:** a sessão de visitante acrescenta uma linha e dois índices no D1, além dos dois contadores de entrada já existentes. A sala grava reservas temporárias de nickname e revogações em SQLite do Durable Object. As limpezas usam índices para limitar leituras de sessões e revogações expiradas. O consumo real depende de entradas, reconexões e saídas e permanece **PENDENTE** de medição na infraestrutura real.
 
 Registro da preparação da Vizin para uma alpha experimental com acesso online aberto. Muda o
