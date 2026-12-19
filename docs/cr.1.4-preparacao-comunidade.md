@@ -18,7 +18,7 @@
 | `package.json` | `"license": "AGPL-3.0-only"` (mantido `"private": true`) |
 | [`.github/workflows/dco.yml`](../.github/workflows/dco.yml), [`tools/ci/dco.sh`](../tools/ci/dco.sh) | Verificação **DCO (Signed-off-by)** em todo PR para a `main` |
 
-**Não entra:** funcionalidades do jogo, infraestrutura homologada (`tools/contrib/`, executor, `ci.yml`, `wrangler.jsonc`), validadores e manifestos de arte, cadastro público, dependências e configuração do repositório no GitHub.
+**Não entra:** funcionalidades do jogo, infraestrutura homologada (auditoria privada, executor, `ci.yml`, `wrangler.jsonc`), validadores e manifestos de arte, cadastro público, dependências e configuração do repositório no GitHub.
 
 ## 2. Pendência do proprietário: relato privado de vulnerabilidades
 
