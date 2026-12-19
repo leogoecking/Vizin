@@ -6,7 +6,7 @@
 // ainda anda. P1.5b: a pose sentada definitiva nos 7 tipos de móvel e nas 4 direções, a frente do
 // móvel cobrindo quem senta (inclusive com outro avatar passando na frente e atrás), nickname e
 // balão sentados, levantar e voltar a andar — visto pelo próprio jogador e pelo observador.
-// Evidência: docs/evidence/p1.5b/ (a da P1.5a, gravada antes, fica em docs/evidence/p1.5a/).
+// Evidência: evidence/p1.5b/ (a da P1.5a, gravada antes, fica em evidence/p1.5a/).
 //
 //   npm run net:e2e-seats    (precisa do agent-browser; VZ_AGENT_BROWSER troca o comando)
 import { describe, expect, it } from 'vitest';
@@ -15,7 +15,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { startDevServer, type DevServer } from './devserver';
 import { scene } from '../../server/src/room/factory';
 
-const OUT = 'docs/evidence/p1.5b';
+const OUT = 'evidence/p1.5b';
 const AB = (process.env.VZ_AGENT_BROWSER ?? 'agent-browser').split(' ');
 const PORT = Number(process.env.VZ_E2E_PORT ?? 8797);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

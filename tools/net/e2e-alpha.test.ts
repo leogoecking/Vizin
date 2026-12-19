@@ -3,7 +3,7 @@
 // capacidade 1 para forçar a sala cheia).
 // Cobre: URL principal sem parâmetros abre a entrada (multiplayer padrão), links dos textos da alpha,
 // "Explorar offline", aviso offline clicável, sala cheia → explorar offline e ?net=off direto.
-// Evidência: docs/evidence/a0/e2e-alpha.json + capturas.
+// Evidência: evidence/a0/e2e-alpha.json + capturas.
 //
 //   npm run net:e2e-alpha    (precisa do agent-browser; VZ_AGENT_BROWSER troca o comando)
 import { describe, expect, it } from 'vitest';
@@ -11,7 +11,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startDevServer, type DevServer } from './devserver';
 
-const OUT = 'docs/evidence/a0';
+const OUT = 'evidence/a0';
 const AB = (process.env.VZ_AGENT_BROWSER ?? 'agent-browser').split(' ');
 const PORT = Number(process.env.VZ_E2E_PORT ?? 8796);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

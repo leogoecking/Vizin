@@ -1,41 +1,10 @@
 # Roadmap de implementação
 
-**P0.5 · Versão 1.1 · 2026-12-06 · Situação: proposta, aguardando aprovação do proprietário**
+A alpha experimental está publicada. A P1.2b trouxe acesso como visitante: sessão autenticada, nickname exclusivo na sala durante a conexão e a janela de reconexão, e aparência lembrada no navegador. A entrada requer maioridade e aceite dos termos. Não há recuperação da identidade em outro dispositivo.
 
-A fundação (P0.1–P0.5) está concluída com esta fase. Daqui em diante, cada fase:
-- é uma entrega incremental, com PR e CI aprovada;
-- tem critérios de saída verificáveis e evidências reproduzíveis ([qualidade](quality-strategy.md));
-- **só começa com autorização explícita do proprietário.**
+O que já existe inclui multiplayer, chat, personalização de avatar, moderação manual e assentos. Prioridades futuras dependem de decisão do proprietário e incluem melhorias de convivência, moderação no jogo, estabilidade, acessibilidade e avaliação de acesso persistente. Não há compromisso de prazo ou escolha de provedor de identidade.
 
-**Princípio:** uma **alpha multiplayer fechada** vem antes de qualquer lançamento público. A capacidade gráfica de renderizar 500 avatares (P0.1–P0.4) **não é evidência de capacidade multiplayer**: a capacidade é medida nas fases P1.0, A1 e P1.8.
-
----
-
-## Visão geral
-
-```mermaid
-flowchart TD
-  P10[P1.0 Prova de conceito multiplayer<br/>staging · medições] --> P11[P1.1 Sincronização de avatares<br/>protocolo v1]
-  P11 --> P12[P1.2 Identidade e autenticação<br/>P1.2a nickname · D1 · sessão<br/>P1.2b deploy de produção · OIDC]
-  P12 --> P13[P1.3 Chat e presença<br/>modos de orçamento]
-  P13 --> P14[P1.4 Moderação base<br/>painel · auditoria]
-  P14 --> A1{{Alpha fechada 1<br/>até 25 convidados}}
-  A1 --> P15[P1.5 Mobiliário e emotes]
-  A1 --> P16[P1.6 Perfis e amizades]
-  P15 --> P17[P1.7 Áudio]
-  P16 --> A2{{Alpha fechada 2<br/>até 40 convidados}}
-  P17 --> A2
-  A2 --> P18[P1.8 Hardening e testes de carga]
-  P18 --> P19[P1.9 Lançamento público gratuito]
-  J[Avaliação jurídica<br/>S1–S7] -.-> A1
-  J -.-> P19
-```
-
-**Caminho crítico:** P1.0 → P1.1 → P1.2 → P1.3 → P1.4 → A1. A avaliação jurídica corre em paralelo e bloqueia a A1 (textos mínimos) e a P1.9 (textos revisados e política de idade).
-
-**Homologação (CR.1.5, 2026-12-09):** as versões passam pelo ambiente isolado `test` (Worker `vizin-test`, acesso por convite da P1.0) antes da alpha pública. A estrutura está em revisão, e o provisionamento é do proprietário ([registro](cr.1.5-ambiente-test.md)).
-
----
+Homologação local é o padrão; infraestrutura real de teste é reservada para quando necessária. O histórico abaixo registra planos e critérios das fases e não representa uma promessa de ordem ou status atual.
 
 ## P1.0 — Prova de conceito multiplayer
 
@@ -148,31 +117,9 @@ flowchart TD
 
 ## P1.2 — Identidade e autenticação
 
-**Objetivo:** contas reais sem senhas próprias.
+**Concluído para a alpha:** P1.2b, acesso por nickname como visitante com sessão emitida pelo servidor; unicidade autoritativa na sala e janela de reconexão; saída explícita; aparência e nickname locais. Controles de idade, termos e abuso foram preservados. A estrutura legada de contas permanece no código para evolução futura.
 
-> **Revisão 2026-12-06 (decisões do proprietário, [ADR-0010](adr/0010-identidade-por-nickname.md)):** entrada só por nickname, sem convite e sem OAuth obrigatório. A fase foi dividida:
-> - **P1.2a — Identidade e acesso simplificado** ([documento](p1.2a-identidade-acesso.md)): D1 `0001`, sessão `__Host-`, admissão autenticada, tela de entrada, proteção contra abuso e cadastro fechado por padrão. **Implementada, em revisão.**
-> - **P1.2b (a planejar):** deploy de produção, exportar/excluir (CA-12), preview do editor (D22) e vinculação Google OIDC (S10 passa a ser "quando vincular").
->
-> O escopo original abaixo fica como referência. "OAuth" e "lista de convidados" foram substituídos.
-
-**Escopo:**
-- **OAuth:** um ou dois provedores (S10, 👤).
-- **D1:** *migrations* `0001` (users, identities, sessions, looks).
-- **Sessão:** cookie `__Host-`; admissão autenticada no WebSocket com `Origin`.
-- **Cadastro:** declaração de 18+, nome e @handle; aparência salva na conta.
-- **Acesso:** lista de convidados.
-- **Esqueleto LGPD:** exportar e excluir.
-- **Editor:** preview com o piso novo (D22).
-- **Deploy de produção:** pipeline do GitHub Actions com *environment* protegido e *secrets*.
-
-**Critérios de saída:**
-- [ ] Revisão de segurança da autenticação (skill `security-review`) sem achados altos abertos.
-- [ ] Testes de autorização por rota.
-- [ ] CA-12 parcial (exclusão).
-- [ ] Deploy de produção reproduzível a partir da `main`.
-
-**Depende de:** P1.1; S2 e S10 decididos (👤).
+**Pendente:** avaliar acesso persistente, moderação de novas identidades e recuperação em etapa própria. OAuth, senha e e-mail não fazem parte do fluxo atual. A investigação preliminar de senha está preservada em [P1.2a](p1.2a-identidade-acesso.md).
 
 ## P1.3 — Chat e presença
 

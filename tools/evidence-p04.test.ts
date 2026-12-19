@@ -1,4 +1,4 @@
-// Pranchas de evidência da P0.4 (docs/evidence/p0.4). Uso: npm run evidence:p04
+// Pranchas de evidência da P0.4 (evidence/p0.4). Uso: npm run evidence:p04
 // Offline, com a mesma composição do jogo (src/world/compose.ts). A iluminação
 // noturna e as animações são registradas no navegador (capturas e vídeo).
 import { test } from 'vitest';
@@ -11,7 +11,7 @@ import { allActions } from '../src/world/interact';
 import type { RGBAImage } from '../src/world/compose';
 import type { Facing } from '../src/world/types';
 
-const OUT = 'docs/evidence/p0.4';
+const OUT = 'evidence/p0.4';
 const BG = 0x1b2232;
 
 class Board {

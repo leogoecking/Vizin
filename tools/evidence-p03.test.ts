@@ -1,4 +1,4 @@
-// Pranchas de evidência da P0.3 (docs/evidence/p0.3). Uso: npm run evidence:p03
+// Pranchas de evidência da P0.3 (evidence/p0.3). Uso: npm run evidence:p03
 import { test } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { encodePNG } from './png';
@@ -10,7 +10,7 @@ import { loadUrbanSheets, palettes } from './art/load';
 import { AMBIENT, AMBIENT_P02, LEGIBILITY_FLOOR } from '../src/render/art/palette';
 import type { Dir, Look } from '../src/avatar/types';
 
-const OUT = 'docs/evidence/p0.3';
+const OUT = 'evidence/p0.3';
 const BG = 0x2a3044;
 const sheets = loadUrbanSheets();
 const cache = new RecolorCache(palettes, 1024);

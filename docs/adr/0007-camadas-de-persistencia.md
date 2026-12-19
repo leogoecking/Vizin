@@ -1,5 +1,7 @@
 # ADR-0007 — Camadas de persistência: D1, SQLite do DO, anexo do WebSocket e memória
 
+> **P1.2b:** as decisões sobre entrada e persistência de visitantes deste registro foram parcialmente substituídas pelo [acesso como visitante](../a0-alpha-experimental.md#acesso-temporário-como-visitante). O texto abaixo preserva a decisão histórica.
+
 **Situação:** Proposta · **Data:** 2026-12-05 · **Revisão 1.1:** 2026-12-06 (marco de idempotência, custos por conexão e índices) · **Revisão 1.2:** 2026-12-06 (P1.2a: primeiras tabelas do D1) · **Revisão 1.3:** 2026-12-07 (P1.3a: chat) · **Revisão 1.4:** 2026-12-07 (P1.3a: revisão pré-merge) · **Fase:** P0.5
 
 > **P1.2a:** a migration `server/migrations/0001_identidade.sql` criou `users`, `identities`, `sessions` e `looks`, além de `counters` (cotas por janela conferidas na mesma transação: cadastros por dia e por rede/hora, com a rede em HMAC, e salvamentos de aparência por dia) e `flags` (interruptores sem deploy). A aparência vai ao D1 só quando a pessoa salva no editor; nada do tempo real grava no D1. O custo real por operação está no [orçamento](../infrastructure-budget.md), seção Identidade (P1.2a).

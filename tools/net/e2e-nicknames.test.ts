@@ -2,7 +2,7 @@
 // Worker + RoomDO + D1 local (`wrangler dev`, AUTH_MODE=session). Confere o que é DESENHADO (rótulos
 // do PixiRenderer), não só o que a sessão recebe: entrada, movimentação (o rótulo acompanha e nada é
 // recriado), zoom (tamanho constante na tela), ambiente escuro, reconexão (queda e recarga) e
-// desconexão (o rótulo some). Evidência: docs/evidence/p1.2a-nicknames/ (JSON + capturas).
+// desconexão (o rótulo some). Evidência: evidence/p1.2a-nicknames/ (JSON + capturas).
 //
 //   npm run net:e2e-nicknames    (precisa do agent-browser; VZ_AGENT_BROWSER troca o comando)
 import { describe, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startDevServer, type DevServer } from './devserver';
 
-const OUT = 'docs/evidence/p1.2a-nicknames';
+const OUT = 'evidence/p1.2a-nicknames';
 const AB = (process.env.VZ_AGENT_BROWSER ?? 'agent-browser').split(' ');
 const PORT = Number(process.env.VZ_E2E_PORT ?? 8795);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

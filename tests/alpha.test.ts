@@ -115,7 +115,9 @@ describe('textos mínimos da alpha', () => {
     const texts = Object.fromEntries(pages.map((p) => [p, readFileSync(p, 'utf8')]));
     const all = Object.values(texts).join('\n');
     expect(all).not.toMatch(/A DEFINIR|\[[A-ZÇÃÕ ]{6,}\]/);
-    for (const p of ['public/alpha/termos.html', 'public/alpha/privacidade.html']) expect(texts[p], p).toContain('Leandro Goecking');
+    const controller = /Controlador:\s*([^.<]+)/.exec(texts['public/alpha/privacidade.html'])?.[1].trim();
+    expect(controller).toMatch(/^\S+\s+\S+/);
+    expect(texts['public/alpha/termos.html']).toContain(`Controlador dos dados: ${controller}.`);
     const links = [...all.matchAll(/<a href="mailto:([^"?]+)">([^<]+)<\/a>/g)];
     for (const p of pages) expect(texts[p], p).toMatch(/href="mailto:/); // os três oferecem o contato
     expect(links.length).toBeGreaterThanOrEqual(4);

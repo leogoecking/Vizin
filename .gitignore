@@ -32,3 +32,6 @@ Thumbs.db
 # CR.1.6: configuração REAL dos ambientes remotos (ids de conta) e backups da migração
 wrangler.*.local.jsonc
 .config-backup/
+
+# Evidências geradas localmente
+/evidence/

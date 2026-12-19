@@ -45,7 +45,7 @@
 Cada fase entrega um registro `docs/p1.x-*.md`, no mesmo formato das fases P0. O registro traz:
 - tabela de entregas e de critérios com o resultado;
 - comandos para reproduzir as evidências (testes, bots com parâmetros e semente, scripts de pranchas);
-- evidências versionadas em `docs/evidence/p1.x/`: relatórios de carga em JSON + resumo em Markdown, capturas e vídeos curtos;
+- evidências geradas localmente em `evidence/`, com medições e registros técnicos relevantes preservados em `docs/evidence/`;
 - limitações e dívidas novas, consolidadas em [tech-debt.md](tech-debt.md).
 
 **Relatórios de carga** são gerados pelo próprio *harness*, com parâmetros, ambiente, horário UTC, versão (SHA) e métricas, e comparados ao modelo de orçamento. Um número de capacidade só vale com o relatório correspondente.
@@ -123,7 +123,7 @@ Cenários mínimos, cada um gravado como vídeo curto na alpha:
 ## 8. AccioQA e AccioCI
 
 Integração opcional e **não obrigatória** para o produto:
-- **Saídas padronizadas:** os testes e o *harness* geram relatórios JUnit XML, JSON e Markdown, além de evidências em `docs/evidence/`. Ferramentas como AccioQA (QA exploratório e relatórios) e AccioCI (orquestração de pipelines) podem consumir essas saídas.
+- **Saídas padronizadas:** os testes e o *harness* geram relatórios JUnit XML, JSON e Markdown, além de evidências locais em `evidence/`. Ferramentas como AccioQA (QA exploratório e relatórios) e AccioCI (orquestração de pipelines) podem consumir essas saídas.
 - **O CI oficial continua sendo o GitHub Actions** do repositório. Qualquer *job* adicional dessas ferramentas é complementar e não bloqueia o merge, salvo decisão do proprietário.
 - Nenhum código do produto (`src/`, `server/`) depende delas.
 

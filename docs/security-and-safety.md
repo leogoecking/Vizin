@@ -1,5 +1,7 @@
 # Segurança e convivência
 
+> **Estado atual:** a P1.2b usa sessão de visitante, nickname exclusivo na sala e aparência local. Afirmações antigas sobre conta persistente, cadastro fechado ou publicação pendente abaixo são históricas ou planos futuros. Veja [acesso como visitante](a0-alpha-experimental.md#acesso-temporário-como-visitante).
+
 **P0.5 · Versão 1.1 · 2026-12-06 · Situação: proposta, aguardando aprovação do proprietário**
 
 Este documento define os controles de segurança, privacidade e moderação do MVP.

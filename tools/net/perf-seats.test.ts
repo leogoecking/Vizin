@@ -3,7 +3,7 @@
 // (agent-browser). Senta um avatar em cada um dos 23 assentos d'A Resenha, põe 12 andando entre
 // pontos sorteados (semente fixa) e mede, em janelas de 6 s: quadro médio e p95, tempos do
 // renderer (sync, luz, desenho), texturas de avatar em cache, heap JS e o tamanho dos assets.
-// Não falha por desempenho: grava o relatório em docs/evidence/p1.5b/perf-<rótulo>.json.
+// Não falha por desempenho: grava o relatório em evidence/p1.5b/perf-<rótulo>.json.
 //
 //   npm run build && VZ_PERF_LABEL=depois npx vitest run --dir tools/net perf-seats --silent=false
 import { test } from 'vitest';
@@ -11,7 +11,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const OUT = 'docs/evidence/p1.5b';
+const OUT = 'evidence/p1.5b';
 const LABEL = process.env.VZ_PERF_LABEL ?? 'atual';
 const AB = (process.env.VZ_AGENT_BROWSER ?? 'agent-browser').split(' ');
 const PORT = Number(process.env.VZ_PERF_PORT ?? 4791);

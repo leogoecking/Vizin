@@ -1,68 +1,42 @@
 # Contribuindo com a Vizin
 
-Obrigado pelo interesse! A Vizin é um protótipo em desenvolvimento, mantido por uma pessoa. Este guia explica como rodar o projeto, como relatar problemas e o que acontece com o seu PR.
-
-> **Vulnerabilidade de segurança?** Não abra issue pública. Siga o [SECURITY.md](SECURITY.md).
-
-## Antes de começar
-
-- **Licença:** o código é [AGPL-3.0-only](LICENSE); a arte e os recursos gráficos têm todos os direitos reservados; a marca e a identidade visual têm uso reservado. O recorte exato está em [Licenciamento](README.md#licenciamento). Você pode usar a arte existente para executar, testar e preparar contribuições, localmente ou na CI do seu fork.
-- **DCO:** todo commit precisa de `Signed-off-by` (veja [abaixo](#certificado-de-origem-do-desenvolvedor-dco)). A CI confere.
-- **Escopo:** o trabalho segue o [roadmap](docs/roadmap.md). Para mudanças grandes, novas funcionalidades ou novas dependências, abra uma issue de sugestão antes e espere a resposta. Assim ninguém perde trabalho.
-- **Convivência:** trate todo mundo com respeito. Comentários ofensivos, assédio ou spam são removidos.
+Obrigado pelo interesse! Para vulnerabilidades, não abra issue pública: siga [SECURITY.md](SECURITY.md). O código é AGPL-3.0-only; arte e marca têm uso reservado, conforme o [licenciamento](README.md#licenciamento).
 
 ## Ambiente de desenvolvimento
 
-Requer **Node.js 26** ou superior e npm.
+Use Node.js 26 ou superior e npm:
 
-```bash
-npm ci                 # instala exatamente o package-lock.json
-npm run dev            # cliente em http://localhost:5173 (modo offline)
+```sh
+npm ci
+npm run dev
 ```
 
-Para o multiplayer local (Worker + sala + D1 no runtime local da Cloudflare, sem conta Cloudflare):
+O endereço `http://localhost:5173` abre o cliente offline. Para visitantes e multiplayer com Worker e D1 **locais**, sem conta Cloudflare, crie segredos descartáveis no arquivo ignorado pelo Git e aplique as migrations locais:
 
-```bash
-cp .dev.vars.example .dev.vars      # troque os segredos pelos gerados no próprio arquivo
+```sh
+node -e "const c=require('node:crypto');require('node:fs').writeFileSync('.dev.vars', ['AUTH_SECRET','STAGING_ADMISSION_SECRET'].map(k=>k+'='+c.randomBytes(32).toString('base64url')).join('\n')+'\n', {flag:'wx',mode:0o600})"
 npx wrangler d1 migrations apply DB --local
-npm run dev:worker                  # http://127.0.0.1:8787
+npm run dev:worker -- --var AUTH_MODE:session --var SIGNUP_ENABLED:1
 ```
 
-Detalhes: [P1.0 §2](docs/p1.0-multiplayer-poc.md#2-como-executar) e [P1.2a §9](docs/p1.2a-identidade-acesso.md#9-operação). Nunca use segredos reais em `.dev.vars` nem os envie em commits.
+Abra `http://127.0.0.1:8787`. O comando de criação não sobrescreve um `.dev.vars` existente. Nunca use segredos reais nem publique esse arquivo. Configuração e publicação remotas seguem [CR.1.6](docs/cr.1.6-configuracao-local.md).
 
 ## Testes
 
-São os mesmos passos da CI (`.github/workflows/ci.yml`). Rode antes de abrir o PR:
+Antes do PR, execute os passos da CI:
 
-```bash
-npm run typecheck          # cliente e server/
-npm test                   # testes unitários (tests/)
-npm run build              # build de produção
-npm run test:integration   # Worker + sala + D1 no runtime local (itests/)
+```sh
+npm run typecheck
+npm test
+npm run build
+npm run test:integration
 ```
 
-- Correção de bug vem com um teste que falha antes e passa depois.
-- Mudança de comportamento atualiza os testes e a documentação da fase em `docs/`.
-- Os testes E2E com navegador (`npm run net:e2e*`) e as medições (`npm run bench`, `net:*`) são opcionais para contribuidores; cite no PR se rodou.
+E2E e medições relevantes podem ser executados com os comandos em `package.json`; os arquivos gerados ficam em `evidence/`, fora do Git. Documente a verificação da mudança. Mantenha os testes de regressão e as proteções existentes.
 
-## Relatando problemas (issues)
+## Relatando problemas e enviando um pull request
 
-Use os modelos ao abrir uma issue:
-
-- **Bug:** o que você fez, o que esperava, o que aconteceu, navegador e sistema, e como reproduzir. Captura de tela ajuda; vídeo e arquivos executáveis não são abertos.
-- **Sugestão:** o problema ou desejo por trás da ideia, antes da solução.
-
-Procure antes se já existe uma issue parecida. Não cole tokens, cookies, senhas, links de convite nem dados pessoais (seus ou de outras pessoas).
-
-## Enviando um pull request
-
-1. Faça um fork e crie um branch a partir da `main`.
-2. Mantenha o PR **pequeno e focado** em um assunto. Refatorações amplas, mudanças de arte ou de infraestrutura precisam de issue aprovada antes.
-3. **Sem novas dependências** sem discussão prévia: o `package-lock.json` não deve mudar à toa. PRs que mudam dependências não conseguem ser reproduzidos no ambiente de auditoria offline e demoram mais.
-4. **Arte:** veja [Arte e identidade](#arte-e-identidade). PRs de arte sem combinação prévia são fechados.
-5. **Não mexa** nos arquivos `wrangler*.jsonc`, nos fluxos de CI, em `tools/contrib/` (auditoria de contribuições) ou em configurações de segurança sem combinar antes. Esses PRs são recusados sem discussão prévia.
-6. Preencha o modelo do PR: o que muda, por quê, como testou e o que ficou de fora.
-7. Commits em português ou inglês, com mensagem que diga o que muda (`fix(chat): …`, `feat(avatar): …`), **assinados com `git commit -s`**.
+Use os modelos de issue e PR. Para mudanças grandes ou novas dependências, converse primeiro em uma issue. Faça uma branch a partir da `main`, mantenha o PR focado e descreva o comportamento e os testes. Não inclua segredos, dados pessoais ou alterações de infraestrutura não combinadas. Trate todas as pessoas com respeito.
 
 ### Certificado de Origem do Desenvolvedor (DCO)
 

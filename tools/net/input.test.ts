@@ -1,7 +1,7 @@
 // Evidência do achado do staging (movimentação repetitiva → 4008) e do controle de frequência.
 // Matriz: 4 padrões de entrada × 50/150/250 ms ± 50 × 3 sementes × 120 s, ANTES (sem controle,
 // reprodução) e DEPOIS; mais reconexão no meio da rajada. Resultado LOCAL (simulação).
-// Uso: npm run net:input  → docs/evidence/p1.0/input-sim.json
+// Uso: npm run net:input  → evidence/p1.0/input-sim.json
 import { test } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { inputRun, type InputKind, type InputRun } from './input-sim';
@@ -55,7 +55,7 @@ test('entrada rápida: antes × depois', () => {
     normal.push({ script: name, base, ...latencySummary([r.a.session.stats.moveLatencyHist], r.a.session.stats.moveImmediate), deferred: r.a.session.stats.moveDeferred });
   }
   const summary = { kind: 'LOCAL (simulação determinística; RoomCore + NetSession reais; rede simulada)', antes: sum('antes'), depois: sum('depois'), jogoNormal: normal };
-  mkdirSync('docs/evidence/p1.0', { recursive: true });
-  writeFileSync('docs/evidence/p1.0/input-sim.json', JSON.stringify({ summary, rows }, null, 2) + '\n');
+  mkdirSync('evidence/p1.0', { recursive: true });
+  writeFileSync('evidence/p1.0/input-sim.json', JSON.stringify({ summary, rows }, null, 2) + '\n');
   console.log(JSON.stringify(summary, null, 2));
 }, 600_000);
