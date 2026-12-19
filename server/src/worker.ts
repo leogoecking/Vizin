@@ -43,7 +43,7 @@ async function admitSession(req: Request, env: Env, deps: AuthDeps, token: strin
   if (!s) return { ok: false, res: json({ error: 'unauthorized' }, 401) };
   // A0: interruptor de emergência no D1 (sem deploy), lido na mesma consulta da sessão
   if (s.user.mpClosed) return { ok: false, res: json({ error: 'budget_closed' }, 503) };
-  return { ok: true, who: { id: s.user.userId, name: s.user.nickname } };
+  return { ok: true, who: { id: s.user.userId, name: s.user.nickname, ...(s.user.guest ? { net } : {}) } };
 }
 
 export function createHandler(deps: AuthDeps = defaultDeps(new Guard())) {

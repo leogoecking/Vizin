@@ -26,6 +26,7 @@ export interface SessionUser {
   lastSeenAt: number;
   look: string | null;
   lookRev: number;
+  guest?: number;
   /** A0: interruptor `mp_closed` lido na mesma consulta (a admissão continua com 1 consulta ao D1). */
   mpClosed?: number;
 }
@@ -36,7 +37,7 @@ export interface AdminUser {
   look: string | null; lookUpdatedAt: number | null; sessions: number;
 }
 
-export const TERMS_VERSION = '2026-12-alpha1';
+export const TERMS_VERSION = '2026-12-alpha2';
 
 /** Erro de unicidade do SQLite/D1 (texto da mensagem; o D1 não expõe código estruturado). */
 export const isUniqueViolation = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e));
@@ -68,24 +69,42 @@ export class AuthStore {
     const r = await this.db.prepare(
       `SELECT s.user_id AS userId, u.nickname AS nickname, s.expires_at AS expiresAt, s.last_seen_at AS lastSeenAt,
               l.look AS look, COALESCE(l.rev, 0) AS lookRev,
-              EXISTS (SELECT 1 FROM flags WHERE key = 'mp_closed' AND value = '1') AS mpClosed
+              EXISTS (SELECT 1 FROM flags WHERE key = 'mp_closed' AND value = '1') AS mpClosed, 0 AS guest
          FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN looks l ON l.user_id = s.user_id
-        WHERE s.id_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active'`,
-    ).bind(idHash, now).first<SessionUser>();
+        WHERE s.id_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active'
+       UNION ALL
+       SELECT g.user_id, g.nickname, g.expires_at, g.last_seen_at, NULL, 0,
+              EXISTS (SELECT 1 FROM flags WHERE key = 'mp_closed' AND value = '1'), 1
+         FROM guest_sessions g
+        WHERE g.id_hash = ? AND g.revoked_at IS NULL AND g.suspended_at IS NULL AND g.expires_at > ?`,
+    ).bind(idHash, now, idHash, now).first<SessionUser>();
     return r ?? null;
   }
 
   /** Renovação deslizante: 1 linha gravada (sem índice afetado: só colunas não indexadas). */
-  async renew(idHash: string, now: number, ttlMs: number): Promise<void> {
-    await this.db.prepare('UPDATE sessions SET expires_at = ?, last_seen_at = ? WHERE id_hash = ? AND revoked_at IS NULL')
+  async renew(idHash: string, now: number, ttlMs: number, guest = false): Promise<void> {
+    const table = guest ? 'guest_sessions' : 'sessions';
+    await this.db.prepare(`UPDATE ${table} SET expires_at = ?, last_seen_at = ? WHERE id_hash = ? AND revoked_at IS NULL`)
       .bind(now + ttlMs, now, idHash).run();
   }
 
   /** Logout: 1 linha gravada. */
-  async revoke(idHash: string, now: number): Promise<string | null> {
-    const r = await this.db.prepare('UPDATE sessions SET revoked_at = ? WHERE id_hash = ? AND revoked_at IS NULL RETURNING user_id AS userId')
+  async revoke(idHash: string, now: number, guest = false): Promise<string | null> {
+    const table = guest ? 'guest_sessions' : 'sessions';
+    const r = await this.db.prepare(`UPDATE ${table} SET revoked_at = ? WHERE id_hash = ? AND revoked_at IS NULL RETURNING user_id AS userId`)
       .bind(now, idHash).first<{ userId: string }>();
     return r?.userId ?? null;
+  }
+
+  /** Identifica uma sessão para logout ou repetição da liberação da sala. */
+  async logoutUser(idHash: string, now: number): Promise<{ userId: string; guest: number; revoked: number } | null> {
+    return await this.db.prepare(`SELECT s.user_id AS userId, 0 AS guest, 0 AS revoked
+      FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.id_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active'
+      UNION ALL
+      SELECT g.user_id, 1, CASE WHEN g.revoked_at IS NULL THEN 0 ELSE 1 END
+      FROM guest_sessions g WHERE g.id_hash = ? AND g.expires_at > ? AND g.suspended_at IS NULL`)
+      .bind(idHash, now, idHash, now).first();
   }
 
   /** "Sair de todos os dispositivos" / moderação: 1 linha gravada por sessão ativa. */
@@ -113,6 +132,21 @@ export class AuthStore {
       FROM users u LEFT JOIN looks l ON l.user_id = u.id WHERE u.nickname_norm = ?`).bind(norm).first<AdminUser>();
   }
 
+  async guestById(userId: string): Promise<{ id: string; nickname: string; createdAt: number; expiresAt: number; suspendedAt: number | null; adultDeclaredAt: number; termsVersion: string; termsAcceptedAt: number } | null> {
+    return await this.db.prepare(`SELECT user_id AS id, nickname, created_at AS createdAt, expires_at AS expiresAt,
+      suspended_at AS suspendedAt, adult_declared_at AS adultDeclaredAt, terms_version AS termsVersion,
+      terms_accepted_at AS termsAcceptedAt FROM guest_sessions WHERE user_id = ?`).bind(userId).first();
+  }
+
+  async deleteGuest(userId: string): Promise<boolean> {
+    return (await this.db.prepare('DELETE FROM guest_sessions WHERE user_id = ? RETURNING user_id').bind(userId).first()) !== null;
+  }
+
+  /** Suspensão de uma sessão de visitante identificada pelo id emitido pelo servidor. */
+  async suspendGuest(userId: string, now: number): Promise<boolean> {
+    return (await this.db.prepare('UPDATE guest_sessions SET suspended_at = COALESCE(suspended_at, ?) WHERE user_id = ? RETURNING user_id').bind(now, userId).first()) !== null;
+  }
+
   async setStatus(userId: string, status: 'active' | 'suspended'): Promise<void> {
     await this.db.prepare('UPDATE users SET status = ? WHERE id = ?').bind(status, userId).run();
   }
@@ -128,6 +162,33 @@ export class AuthStore {
   async revokeAll(userId: string, now: number): Promise<number> {
     const r = await this.db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, userId).run();
     return r.meta?.changes ?? 0;
+  }
+
+  /** Cria uma sessão de visitante e aplica as cotas globais na mesma transação. */
+  async createGuest(u: { id: string; nickname: string; idHash: string; now: number; ttlMs: number; net: string; caps: SignupCaps }): Promise<SignupResult> {
+    const { id, nickname, idHash, now, ttlMs, net, caps } = u;
+    const exists = 'EXISTS (SELECT 1 FROM guest_sessions WHERE id_hash = ?)';
+    const result = await this.db.batch([
+      this.db.prepare(`INSERT INTO guest_sessions (id_hash, user_id, nickname, created_at, expires_at, last_seen_at, adult_declared_at, terms_version, terms_accepted_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM flags WHERE key = 'signup_paused' AND value = '1')
+          AND COALESCE((SELECT n FROM counters WHERE win = ? AND net = '*'), 0) < ?
+          AND COALESCE((SELECT n FROM counters WHERE win = ? AND net = ?), 0) < ?`)
+        .bind(idHash, id, nickname, now, now + ttlMs, now, now, TERMS_VERSION, now, dayWin(now), caps.daily, hourWin(now), net, caps.netHourly),
+      this.db.prepare(`INSERT INTO counters (win, net, n) SELECT ?, '*', 1 WHERE ${exists} ON CONFLICT (win, net) DO UPDATE SET n = n + 1`).bind(dayWin(now), idHash),
+      this.db.prepare(`INSERT INTO counters (win, net, n) SELECT ?, ?, 1 WHERE ${exists} ON CONFLICT (win, net) DO UPDATE SET n = n + 1`).bind(hourWin(now), net, idHash),
+      this.db.prepare("DELETE FROM counters WHERE (win LIKE 'd:%' AND win < ?) OR (win LIKE 'h:%' AND win < ?) OR (win LIKE 'l:%' AND win < ?)")
+        .bind(dayWin(now - 2 * 86400_000), hourWin(now - 2 * 3600_000), lookWin(now - 2 * 86400_000)),
+      this.db.prepare('DELETE FROM guest_sessions WHERE id_hash IN (SELECT id_hash FROM guest_sessions WHERE expires_at <= ? LIMIT 100)').bind(now),
+    ]);
+    if (changesOf(result[0]) === 1) return 'ok';
+    const r = await this.db.prepare(`SELECT EXISTS (SELECT 1 FROM flags WHERE key = 'signup_paused' AND value = '1') AS paused,
+      COALESCE((SELECT n FROM counters WHERE win = ? AND net = '*'), 0) AS day,
+      COALESCE((SELECT n FROM counters WHERE win = ? AND net = ?), 0) AS netHour`)
+      .bind(dayWin(now), hourWin(now), net).first<{ paused: number; day: number; netHour: number }>();
+    if (r?.paused) return 'paused';
+    if ((r?.day ?? 0) >= caps.daily) return 'daily_cap';
+    return 'net_cap';
   }
 
   /**

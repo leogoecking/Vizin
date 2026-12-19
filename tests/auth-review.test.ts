@@ -5,7 +5,7 @@ import type { Env } from '../server/src/env';
 import { Guard, RULES } from '../server/src/auth/guard';
 import { TERMS_VERSION } from '../server/src/auth/store';
 import { SUBPROTOCOL } from '../src/net/protocol';
-import { SqliteD1 } from './helpers/d1-sqlite';
+import { SqliteD1, legacyAccountFixture } from './helpers/d1-sqlite';
 
 const ORIGIN = 'https://colai.vizin.workers.dev';
 const SECRET = 'segredo-de-teste-com-mais-de-32-caracteres';
@@ -43,8 +43,8 @@ describe('achado 1: limites de cadastro atômicos no D1', () => {
     r.db.delay = 2; // I/O intercala: as leituras de todos acontecem antes de qualquer gravação
     const all = await Promise.all(Array.from({ length: 20 }, (_, i) => signup(r, `pessoa${i}`, `198.51.100.${i + 1}`)));
     expect(all.filter((x) => x.status === 201)).toHaveLength(5);
-    expect(r.db.count('users')).toBe(5);
-    expect(r.db.count('sessions')).toBe(5);
+    expect(r.db.count('users')).toBe(0);
+    expect(r.db.count('guest_sessions')).toBe(5);
   });
 
   it('teto por rede/hora: 8 simultâneos da mesma rede com teto 3 criam exatamente 3', async () => {
@@ -53,7 +53,7 @@ describe('achado 1: limites de cadastro atômicos no D1', () => {
     const all = await Promise.all(Array.from({ length: 8 }, (_, i) => signup(r, `rede${i}`)));
     expect(all.filter((x) => x.status === 201)).toHaveLength(3);
     expect(all.filter((x) => x.status === 429)).toHaveLength(5);
-    expect(r.db.count('users')).toBe(3);
+    expect(r.db.count('guest_sessions')).toBe(3);
   });
 
   it('interruptor ligado durante cadastros em voo: nenhum cadastro passa depois que a linha existe', async () => {
@@ -117,6 +117,7 @@ describe('achado 2: limites antes do D1 em todas as rotas autenticadas', () => {
 describe('achado 3 (servidor): aparência sem regressão de versão e com cotas atômicas', () => {
   async function account(r: ReturnType<typeof rig>, nick = 'ana', ip = '203.0.113.7') {
     const s = await signup(r, nick, ip);
+    await legacyAccountFixture(r.db, s);
     return (s.headers.get('set-cookie') ?? '').split(';')[0];
   }
   const put = (r: ReturnType<typeof rig>, cookie: string, look: unknown, rev: number, ip = '203.0.113.7') =>
@@ -176,7 +177,7 @@ describe('achado 3 (servidor): aparência sem regressão de versão e com cotas 
     const r = rig({ TURNSTILE_SITE_KEY: '1x00000000000000000000AA', TURNSTILE_SECRET: '1x0000000000000000000000000000000AA' },
       async () => Response.json({ success: true, hostname: 'example.com' }));
     await signup(r, 'ana');
-    for (let i = 0; i < 5; i++) await signup(r, 'ana');
+    for (let i = 0; i < 5; i++) await signup(r, '_invalido');
     const res = await r.call(req('/api/session', { method: 'POST', body: { nickname: 'teste_ok', adult: true, terms: TERMS_VERSION, turnstile: 'XXXX.DUMMY.TOKEN.XXXX' } }));
     expect(res.status).toBe(201);
   });

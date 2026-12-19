@@ -19,17 +19,20 @@ import {
 } from '../../../src/net/protocol';
 import { Bucket, take, type BucketState } from './limits';
 import { CHAT_LIMITS, CHAT_SLOW, cleanChatText } from '../../../src/net/chat-text';
+import { normalizeNick } from '../../../src/account/nickname';
 
-export interface Identity { id: string; name: string }
+export interface Identity { id: string; name: string; net?: string }
 
 /** Tudo o que a sala sabe de uma conexão. Serializável (structured clone), < 16 KB. */
 export interface Attachment {
   id: string;
   name: string;
+  requiresNet?: boolean;
   connectedAt: number;
   hello: boolean;
   /** Conexão substituída por outra da mesma identidade: o close dela não gera leave. */
   replaced?: boolean;
+  releaseName?: boolean;
   look?: unknown;
   dir?: Direction;
   m?: MotionWire;
@@ -71,6 +74,7 @@ export interface Conn {
   close(code: number, reason: string): void;
   /** Último heartbeat respondido pela auto-resposta (ms), se houver. */
   lastPing(): number | null;
+  network?(): string | null;
 }
 
 /** Onde e com que crédito o avatar estava ao sair (retomada em até RESUME_MS). */
@@ -93,6 +97,11 @@ export interface Host {
   now(): number;
   conns(): Conn[];
   random(): number;
+  claimName?(name: string, user: string, now: number): boolean;
+  ownsName?(name: string, user: string, now: number): boolean;
+  holdName?(name: string, user: string, until: number): void;
+  nicknameBlocked?(net: string, now: number): boolean;
+  nicknameCollision?(net: string, now: number): void;
   /**
    * Marco da conexão encerrada: idempotência (lastQ), ponto de retomada (P1.1: sobrevive à
    * hibernação) e, na P1.3a, o chat recente e o `ChatGuard`. Uma linha por (user, cs). Com `chat`,
@@ -243,7 +252,7 @@ export class RoomCore {
   /** Nova conexão aceita (identidade verificada pelo Worker). */
   attach(id: Identity, now = this.host.now()): Attachment {
     return {
-      id: id.id, name: id.name, connectedAt: now, hello: false, lastMsgAt: now,
+      id: id.id, name: id.name, ...(id.net ? { requiresNet: true } : {}), connectedAt: now, hello: false, lastMsgAt: now,
       buckets: {}, rejects: { n: 0, since: now }, stats: { in: 0, cuts: 0, rejects: 0 },
     };
   }
@@ -324,6 +333,26 @@ export class RoomCore {
       c.setAtt(a);
       this.sendTo(c, { t: 'notice', code: 'room_full' });
       c.close(CLOSE.room_full, 'room_full');
+      return;
+    }
+    const net = c.network?.() ?? null;
+    if (a.requiresNet && !net) {
+      c.setAtt(a);
+      c.close(CLOSE.unauthorized, 'network_unavailable');
+      return;
+    }
+    const nickname = normalizeNick(a.name);
+    if (net && this.host.nicknameBlocked?.(net, now) && !inherited && !this.host.ownsName?.(nickname, a.id, now)) {
+      c.setAtt(a);
+      c.close(CLOSE.rate_limited, 'nickname_rate_limited');
+      return;
+    }
+    const occupied = this.live().some((other) => other !== c && other.att.id !== a.id && normalizeNick(other.att.name) === nickname);
+    if (occupied || (this.host.claimName && !this.host.claimName(nickname, a.id, now))) {
+      if (net) this.host.nicknameCollision?.(net, now);
+      c.setAtt(a);
+      this.sendTo(c, { t: 'notice', code: 'nickname_taken' });
+      c.close(CLOSE.nickname_taken, 'nickname_taken');
       return;
     }
     // marco de idempotência: anexo antigo (mesma cs) ou SQLite (até 5 min após o close)
@@ -735,6 +764,7 @@ export class RoomCore {
     const a = c.att;
     if (!a.hello || a.replaced) return;
     const now = this.host.now();
+    if (!a.releaseName) this.host.holdName?.(normalizeNick(a.name), a.id, now + RESUME_MS);
     let back: ResumePoint | null = null;
     if (a.m) {
       const ex = evaluate(this.scene.map, this.motion(a), now).p;

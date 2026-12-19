@@ -44,6 +44,7 @@ export const CLOSE = {
   kicked: 4006,
   banned: 4007,
   rate_limited: 4008,
+  nickname_taken: 4009,
 } as const;
 export type CloseName = keyof typeof CLOSE;
 

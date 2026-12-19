@@ -27,7 +27,7 @@ import { MP_ROOM_ID } from '../../../src/net/content';
 import type { Env } from '../env';
 import { json } from '../http';
 import type { AuthDeps } from './api';
-import { hmacHex, netKey, sha256Hex } from './primitives';
+import { hmacHex, netKey, sha256Hex, USER_ID_RE } from './primitives';
 import { AuthStore } from './store';
 
 export const ADMIN_PATH = '/api/admin';
@@ -35,7 +35,7 @@ export const ADMIN_BODY_MAX = 1024;
 const DAY_MS = 86400_000;
 
 export const ADMIN_ACTIONS = [
-  'status', 'suspend', 'unsuspend', 'kick', 'signup-pause', 'signup-resume', 'mp-close', 'mp-open', 'proof-check', 'export', 'delete',
+  'active-users', 'suspend-guest', 'status', 'suspend', 'unsuspend', 'kick', 'signup-pause', 'signup-resume', 'mp-close', 'mp-open', 'proof-check', 'export', 'delete',
 ] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
 
@@ -133,12 +133,26 @@ export async function adminApi(req: Request, env: Env, deps: AuthDeps): Promise<
   if (Number(req.headers.get('Content-Length') ?? '0') > ADMIN_BODY_MAX) return json({ error: 'too_large' }, 413);
   const text = await req.text();
   if (text.length > ADMIN_BODY_MAX) return json({ error: 'too_large' }, 413);
-  let body: { action?: unknown; nickname?: unknown; code?: unknown };
+  let body: { action?: unknown; nickname?: unknown; code?: unknown; userId?: unknown };
   try { body = JSON.parse(text); } catch { return json({ error: 'bad_json' }, 400); }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return json({ error: 'bad_json' }, 400);
   const action = body.action as AdminAction;
   if (!ADMIN_ACTIONS.includes(action)) return json({ error: 'bad_action', actions: ADMIN_ACTIONS }, 400);
   const store = new AuthStore(env.DB);
+
+  if (action === 'active-users') {
+    try {
+      const room = env.ROOM.get(env.ROOM.idFromName(`${MP_ROOM_ID}#1`) as never);
+      const response = await room.fetch(new Request('https://room/active', { method: 'POST' }));
+      if (!response.ok) return json({ error: 'room_unavailable' }, 503);
+      const data = await response.json() as { users?: unknown };
+      if (!Array.isArray(data.users)) return json({ error: 'room_unavailable' }, 503);
+      audit(action, true);
+      return json({ ok: true, users: data.users });
+    } catch {
+      return json({ error: 'room_unavailable' }, 503);
+    }
+  }
 
   // interruptores globais
   if (action === 'signup-pause' || action === 'signup-resume') {
@@ -157,6 +171,28 @@ export async function adminApi(req: Request, env: Env, deps: AuthDeps): Promise<
     const room = await roomCall(env, '/open');
     if (room.ok) await store.setFlag('mp_closed', false, now);
     return outcome(action, room, { mpClosed: !room.ok });
+  }
+
+  if ((action === 'proof-check' || action === 'export' || action === 'delete') && body.userId !== undefined) {
+    if (typeof body.userId !== 'string' || !USER_ID_RE.test(body.userId)) return json({ error: 'user_required' }, 400);
+    const guest = await store.guestById(body.userId);
+    if (!guest) return json({ error: 'not_found' }, 404);
+    if (!(await checkProof(env.AUTH_SECRET, guest.id, body.code, now))) return json({ error: 'proof_invalid' }, 403);
+    if (action === 'proof-check') return json({ ok: true, valid: true });
+    if (action === 'export') return json({ ok: true, data: guest });
+    await store.suspendGuest(guest.id, now);
+    const room = await roomCall(env, '/revoke', { 'X-Vz-Revoke': guest.id, 'X-Vz-Revoke-Reason': 'suspended' });
+    if (!room.ok) return outcome(action, room, { deleted: false }, guest.id);
+    const deleted = await store.deleteGuest(guest.id);
+    audit(action, deleted, guest.id);
+    return json({ ok: deleted, deleted, room });
+  }
+
+  if (action === 'suspend-guest') {
+    if (typeof body.userId !== 'string' || !USER_ID_RE.test(body.userId)) return json({ error: 'user_required' }, 400);
+    const suspended = await store.suspendGuest(body.userId, now);
+    if (!suspended) return json({ error: 'not_found' }, 404);
+    return outcome(action, await roomCall(env, '/revoke', { 'X-Vz-Revoke': body.userId, 'X-Vz-Revoke-Reason': 'suspended' }), { status: 'suspended' }, body.userId);
   }
 
   // ações sobre uma conta

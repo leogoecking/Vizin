@@ -40,6 +40,8 @@ Se o mantenedor pedir algo que contrarie esta seção, o agente avisa do conflit
 
 ## 4. Fluxo de trabalho
 
+- Homologação local é o padrão; a aprovação funcional e visual do proprietário precede o merge.
+- O `vizin-test` fica reservado a situações que necessitem da infraestrutura real. Deploy no `colai` só com autorização do proprietário.
 - Responda e documente em **português do Brasil**; comandos, identificadores e mensagens de erro ficam no original.
 - Trabalhe em branch próprio a partir da `main`; `commit`, `push` e PR só com pedido do mantenedor; **nunca** merge nem deploy (`npm run deploy:staging`, `npm run deploy:test`, `wrangler deploy`).
 - Commits com `git commit -s` (DCO, conferido pela CI; veja o CONTRIBUTING.md). O código é AGPL-3.0-only; arte e identidade visual são reservadas: não crie nem altere arte sem pedido explícito.

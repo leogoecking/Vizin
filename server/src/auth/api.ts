@@ -1,7 +1,7 @@
 // API de identidade (P1.2a, ADR-0010). Ativa só com AUTH_MODE=session.
 //
 //   GET    /api/session   → sessão atual (identidade + aparência salva) ou 401 com o estado do cadastro
-//   POST   /api/session   → cadastro por nickname (18+ e termos); cria conta e sessão; cookie
+//   POST   /api/session   → entrada de visitante (18+ e termos); cria sessão e cookie
 //   DELETE /api/session   → logout: revoga no D1, apaga o cookie e fecha a conexão na sala
 //   PUT    /api/look      → grava a aparência (saneada) da conta
 //
@@ -66,7 +66,7 @@ export async function gate(req: Request, deps: AuthDeps, net: string, action: Se
   if (!token) return { kind: 'none' };
   const idHash = await sha256Hex(token);
   const now = deps.now();
-  if (deps.guard.isMiss(idHash, now)) return { kind: 'none' };
+  if (action !== 'logoutSession' && deps.guard.isMiss(idHash, now)) return { kind: 'none' };
   if (action) {
     const v = deps.guard.take(action, `s:${idHash}`, now);
     if (!v.ok) return { kind: 'limited', res: limited(v) };
@@ -91,7 +91,7 @@ export async function lookupSession(env: Env, deps: AuthDeps, g: { token: string
   if (!user) { deps.guard.markMiss(g.idHash, now); return null; }
   let setCookie: string | null = null;
   if (opts.renew !== false && now - user.lastSeenAt >= SESSION_RENEW_MS) {
-    await store.renew(g.idHash, now, SESSION_TTL_MS);
+    await store.renew(g.idHash, now, SESSION_TTL_MS, !!user.guest);
     user.expiresAt = now + SESSION_TTL_MS;
     user.lastSeenAt = now;
     setCookie = sessionCookie(g.token);
@@ -141,6 +141,7 @@ const publicUser = (u: SessionUser) => ({
   user: { id: u.userId, nickname: u.nickname },
   look: u.look ? safeParse(u.look) : null,
   lookRev: u.lookRev,
+  guest: !!u.guest,
   expiresAt: u.expiresAt,
 });
 function safeParse(s: string): unknown { try { return JSON.parse(s); } catch { return null; } }
@@ -176,18 +177,20 @@ export async function authApi(req: Request, env: Env, deps: AuthDeps): Promise<R
     const s = g.kind === 'ok' ? await lookupSession(env, deps, g, { renew: false }) : null;
     if (!s) return json({ error: 'no_session' }, 401);
     const p = await ownershipProof(env.AUTH_SECRET!, s.user.userId, now);
-    return json({ nickname: s.user.nickname, code: p.code, validUntil: new Date(p.validUntil).toISOString(),
+    return json({ nickname: s.user.nickname, ...(s.user.guest ? { userId: s.user.userId } : {}), code: p.code, validUntil: new Date(p.validUntil).toISOString(),
       uso: 'Envie este código junto com o pedido de acesso ou exclusão dos dados. Ele prova que você usa esta conta; não o publique.' });
   }
 
   if (pathname === '/api/session' && method === 'DELETE') {
     const g = await gate(req, deps, net, 'logoutSession');
     if (g.kind === 'limited') return g.res;
-    const s = g.kind === 'ok' ? await lookupSession(env, deps, g, { renew: false }) : null;
-    if (!s) return json({ ok: true }, 200, { 'set-cookie': clearSessionCookie() });
-    await store.revoke(s.idHash, now);
-    deps.guard.markMiss(s.idHash, now);
-    await notifyRevoked(env, s.user.userId);
+    if (g.kind === 'none') return json({ ok: true }, 200, { 'set-cookie': clearSessionCookie() });
+    const user = await store.logoutUser(g.idHash, now);
+    if (!user) return json({ ok: true }, 200, { 'set-cookie': clearSessionCookie() });
+    if (!user.revoked) await store.revoke(g.idHash, now, !!user.guest);
+    deps.guard.markMiss(g.idHash, now);
+    const released = await notifyRevoked(env, user.userId, !!user.guest);
+    if (user.guest && !released.ok) return json({ error: 'room_unavailable' }, 503);
     return json({ ok: true }, 200, { 'set-cookie': clearSessionCookie() });
   }
 
@@ -201,6 +204,7 @@ export async function authApi(req: Request, env: Env, deps: AuthDeps): Promise<R
     if (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev <= 0) return json({ error: 'bad_rev' }, 400);
     const s = await lookupSession(env, deps, g);
     if (!s) return json({ error: 'unauthorized' }, 401);
+    if (s.user.guest) return json({ error: 'not_available' }, 403);
     const look = JSON.stringify(sanitizeLook(r.body.look).look);
     const extra: Record<string, string> = s.setCookie ? { 'set-cookie': s.setCookie } : {};
     const res = await store.saveLook(s.user.userId, look, rev, now, {
@@ -231,7 +235,7 @@ async function signup(req: Request, env: Env, deps: AuthDeps, store: AuthStore, 
   const nick = checkNickname(body.nickname);
   if (!nick.ok) { deps.guard.flag(net, now); return json({ error: 'nickname', reason: nick.error }, 400); }
 
-  // já tem sessão válida neste navegador: não cria outra conta por cima (o signupNet já limitou a rede)
+  // Uma sessão válida já existe neste navegador (o signupNet já limitou a rede).
   const g = await gate(req, deps, net, null, null);
   if (g.kind === 'ok' && (await lookupSession(env, deps, g, { renew: false }))) return json({ error: 'already_signed_in' }, 409);
 
@@ -247,13 +251,12 @@ async function signup(req: Request, env: Env, deps: AuthDeps, store: AuthStore, 
     deps.guard.clear(net);
   }
 
-  const look = body.look === undefined ? null : JSON.stringify(sanitizeLook(body.look).look);
   const token = newSessionToken(deps.rand);
   const idHash = await sha256Hex(token);
   const id = newUserId(deps.rand);
-  // interruptor e tetos (dia, rede/hora) conferidos na MESMA transação que cria a conta
-  const res = await store.createUser({
-    id, nickname: nick.display, norm: nick.norm, idHash, now, ttlMs: SESSION_TTL_MS, net, look,
+  // Interruptor e tetos (dia, rede/hora) são conferidos na transação que cria a sessão.
+  const res = await store.createGuest({
+    id, nickname: nick.display, idHash, now, ttlMs: SESSION_TTL_MS, net,
     caps: { daily: capOf(env.SIGNUP_DAILY_CAP, DEFAULT_DAILY_CAP), netHourly: capOf(env.SIGNUP_NET_HOURLY_CAP, DEFAULT_NET_HOURLY_CAP) },
   });
   if (res === 'taken') { deps.guard.flag(net, now); return json({ error: 'nickname', reason: 'taken' }, 409); }
@@ -261,13 +264,13 @@ async function signup(req: Request, env: Env, deps: AuthDeps, store: AuthStore, 
   if (res === 'daily_cap') return json({ error: 'signup_closed', reason: 'daily_cap' }, 403);
   if (res === 'net_cap') { deps.guard.flag(net, now, 2); return json({ error: 'try_later', retryAfter: 3600 }, 429, { 'retry-after': '3600' }); }
   return json(
-    { user: { id, nickname: nick.display }, look: look ? JSON.parse(look) : null, lookRev: 0, expiresAt: now + SESSION_TTL_MS },
+    { user: { id, nickname: nick.display }, look: null, lookRev: 0, guest: true, expiresAt: now + SESSION_TTL_MS },
     201, { 'set-cookie': sessionCookie(token) },
   );
 }
 
 /** Revogação em tempo real no logout: a sala fecha as conexões do usuário (4003). 1 pedido ao DO. */
-export async function notifyRevoked(env: Env, userId: string): Promise<RoomResult> {
+export async function notifyRevoked(env: Env, userId: string, guest = false): Promise<RoomResult> {
   // falha aqui não muda o logout: a sessão já foi revogada no D1 e a reconexão é recusada
-  return roomCall(env, '/revoke', { 'X-Vz-Revoke': userId, 'X-Vz-Revoke-Reason': 'logout' });
+  return roomCall(env, '/revoke', { 'X-Vz-Revoke': userId, 'X-Vz-Revoke-Reason': guest ? 'guest_logout' : 'logout' });
 }

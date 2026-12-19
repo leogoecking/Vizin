@@ -5,12 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { createHandler } from '../server/src/worker';
 import type { Env } from '../server/src/env';
 import { Guard, BLOCK_BASE_MS, RULES } from '../server/src/auth/guard';
-import { netPrefix, sessionCookie, sessionTokenFrom, sha256Hex, newUserId, USER_ID_RE, SESSION_TTL_MS, SESSION_RENEW_MS } from '../server/src/auth/primitives';
+import { netKey, netPrefix, sessionCookie, sessionTokenFrom, sha256Hex, newUserId, USER_ID_RE, SESSION_TTL_MS, SESSION_RENEW_MS } from '../server/src/auth/primitives';
 import { TERMS_VERSION } from '../server/src/auth/store';
 import { checkNickname, normalizeNick } from '../src/account/nickname';
 import { SUBPROTOCOL, TOKEN_PREFIX } from '../src/net/protocol';
 import { mint } from '../tools/net/mint-token.mjs';
-import { SqliteD1 } from './helpers/d1-sqlite';
+import { SqliteD1, legacyAccountFixture } from './helpers/d1-sqlite';
 
 const ORIGIN = 'https://colai.vizin.workers.dev';
 const SECRET = 'segredo-de-teste-com-mais-de-32-caracteres';
@@ -33,7 +33,7 @@ function rig(over: Partial<Env> = {}, opts: { fetch?: (u: string, i: RequestInit
     AUTH_MODE: 'session', AUTH_SECRET: SECRET, SIGNUP_ENABLED: '1', DB: db,
     ROOM: {
       idFromName: (n: string) => n,
-      get: () => ({ fetch: async (r: Request | string) => { doCalls.push(typeof r === 'string' ? new Request(r) : r); return new Response('do'); } }),
+      get: () => ({ fetch: async (r: Request | string) => { const request = typeof r === 'string' ? new Request(r) : r; doCalls.push(request); return new URL(request.url).pathname === '/revoke' ? Response.json({ closed: 1 }) : new Response('do'); } }),
     },
     ASSETS: { fetch: async () => new Response('asset') },
     ...over,
@@ -134,11 +134,11 @@ describe('cadastro e sessão', () => {
     const user = json.user as { id: string; nickname: string };
     expect(user.nickname).toBe('Léo_Silva');
     expect(user.id).toMatch(USER_ID_RE);
-    const row = r.db.db.prepare('SELECT * FROM sessions').get() as Record<string, unknown>;
+    const row = r.db.db.prepare('SELECT * FROM guest_sessions').get() as Record<string, unknown>;
     expect(row.id_hash).toBe(await sha256Hex(token));
-    expect(JSON.stringify(r.db.db.prepare('SELECT * FROM sessions, users').all())).not.toContain(token);
-    const u = r.db.db.prepare('SELECT * FROM users').get() as Record<string, unknown>;
-    expect(u).toMatchObject({ nickname: 'Léo_Silva', nickname_norm: 'leo_silva', terms_version: TERMS_VERSION, adult_declared_at: T0 });
+    expect(JSON.stringify(r.db.db.prepare('SELECT * FROM guest_sessions').all())).not.toContain(token);
+    const u = r.db.db.prepare('SELECT * FROM guest_sessions').get() as Record<string, unknown>;
+    expect(u).toMatchObject({ nickname: 'Léo_Silva', terms_version: TERMS_VERSION, adult_declared_at: T0 });
     // nada derivado do IP fica na conta
     expect(JSON.stringify(u)).not.toContain('203.0.113.7');
     expect(JSON.stringify(r.db.db.prepare('SELECT * FROM counters').all())).not.toContain('203.0.113');
@@ -150,8 +150,8 @@ describe('cadastro e sessão', () => {
     const me = await (await r.call(req('/api/session', { cookie }))).json();
     expect(me.user.nickname).toBe('ana');
     expect(me.look).toEqual(json.look);
-    expect(me.look.body).toBe('urban');
-    expect(JSON.stringify(me.look)).not.toContain('nao-existe');
+    expect(me.look).toBeNull();
+    expect(me.guest).toBe(true);
   });
 
   it('exige 18+ e aceite da versão vigente dos termos; recusa campos desconhecidos', async () => {
@@ -179,27 +179,12 @@ describe('cadastro e sessão', () => {
     expect(r.db.count('users')).toBe(0);
   });
 
-  it('nickname duplicado pela forma canônica: 409 e nenhuma gravação parcial', async () => {
+  it('sessões diferentes podem usar o mesmo nickname antes da entrada na sala', async () => {
     const r = rig();
-    expect((await signup(r, 'Léo_Silva')).res.status).toBe(201);
-    for (const n of ['leo.silva', 'LEO-SILVA', 'léo_silva']) {
-      const { res, json } = await signup(r, n, { ip: '198.51.100.9' });
-      expect(res.status).toBe(409);
-      expect(json).toMatchObject({ error: 'nickname', reason: 'taken' });
-    }
-    expect(r.db.count('users')).toBe(1);
-    expect(r.db.count('sessions')).toBe(1);
-  });
-
-  it('concorrência: 12 cadastros simultâneos do mesmo nickname criam exatamente 1 conta', async () => {
-    const r = rig();
-    r.db.delay = 2; // I/O intercala os pedidos
     const all = await Promise.all(Array.from({ length: 12 }, (_, i) => signup(r, i % 2 ? 'Zé.Mané' : 'ze_mane', { ip: `198.51.100.${i + 1}` })));
-    expect(all.filter((x) => x.res.status === 201)).toHaveLength(1);
-    expect(all.filter((x) => x.res.status === 409)).toHaveLength(11);
-    expect(r.db.count('users')).toBe(1);
-    expect(r.db.count('sessions')).toBe(1);
-    expect(r.db.count('looks')).toBe(0);
+    expect(all.filter((x) => x.res.status === 201)).toHaveLength(12);
+    expect(r.db.count('users')).toBe(0);
+    expect(r.db.count('guest_sessions')).toBe(12);
   });
 
   it('não cria segunda conta por cima de uma sessão válida no mesmo navegador', async () => {
@@ -207,13 +192,13 @@ describe('cadastro e sessão', () => {
     const { cookie } = await signup(r, 'ana');
     const res = await r.call(req('/api/session', { method: 'POST', body: signupBody('bia'), cookie }));
     expect(res.status).toBe(409);
-    expect(r.db.count('users')).toBe(1);
+    expect(r.db.count('guest_sessions')).toBe(1);
   });
 
   it('expiração em 30 dias; renovação deslizante grava no máximo 1×/dia', async () => {
     const r = rig();
     const { cookie } = await signup(r, 'ana');
-    const writes = () => (r.db.db.prepare('SELECT last_seen_at AS l FROM sessions').get() as { l: number }).l;
+    const writes = () => (r.db.db.prepare('SELECT last_seen_at AS l FROM guest_sessions').get() as { l: number }).l;
     r.clock.t = T0 + 3600_000;
     const a = await r.call(req('/api/session', { cookie }));
     expect(a.status).toBe(200);
@@ -254,14 +239,15 @@ describe('cadastro e sessão', () => {
   it('conta suspensa perde o acesso mesmo com sessão válida', async () => {
     const r = rig();
     const { cookie } = await signup(r, 'ana');
-    r.db.db.exec("UPDATE users SET status = 'suspended'");
+    r.db.db.exec("UPDATE guest_sessions SET suspended_at = 1");
     expect((await r.call(req('/api/session', { cookie }))).status).toBe(401);
     expect((await r.call(wsReq({ cookie }))).status).toBe(401);
   });
 
   it('aparência: PUT saneado com revisão; revisão antiga não grava; limitado por sessão', async () => {
     const r = rig();
-    const { cookie } = await signup(r, 'ana');
+    const { cookie, res } = await signup(r, 'ana');
+    await legacyAccountFixture(r.db, res);
     const put = (look: unknown, rev: number) => r.call(req('/api/look', { method: 'PUT', cookie, body: { look, rev } }));
     expect(await (await put({ body: 'urban' }, 10)).json()).toMatchObject({ applied: true, rev: 10 });
     const at = (r.db.db.prepare('SELECT updated_at AS u FROM looks').get() as { u: number }).u;
@@ -284,7 +270,7 @@ describe('admissão no WebSocket pelo modo sessão', () => {
     const res = await r.call(wsReq({ cookie, headers: { 'X-Vz-Identity': '{"id":"admin","name":"x"}' } }));
     expect(await res.text()).toBe('do');
     const fwd = r.doCalls.at(-1)!;
-    expect(JSON.parse(fwd.headers.get('X-Vz-Identity')!)).toEqual({ id: (json.user as { id: string }).id, name: 'ana' });
+    expect(JSON.parse(fwd.headers.get('X-Vz-Identity')!)).toEqual({ id: (json.user as { id: string }).id, name: 'ana', net: await netKey(SECRET, '203.0.113.7') });
     expect(fwd.headers.get('Cookie')).toBeNull();
   });
 
@@ -375,7 +361,7 @@ describe('proteção contra abuso no cadastro', () => {
   it('suspeita por falhas repetidas: sem Turnstile, espera; com Turnstile, desafio verificado no servidor', async () => {
     const noTs = rig();
     await signup(noTs, 'ana');
-    for (let i = 0; i < 5; i++) await signup(noTs, 'ana'); // 5 × nickname em uso
+    for (let i = 0; i < 5; i++) await signup(noTs, '_invalido'); // 5 × nickname em uso
     const wait = await signup(noTs, 'outro_nick');
     expect(wait.res.status).toBe(429);
     expect(wait.json).toMatchObject({ error: 'try_later' });
@@ -383,7 +369,7 @@ describe('proteção contra abuso no cadastro', () => {
     let verdict = false, host = 'colai.vizin.workers.dev', action = 'signup';
     const ts = rig({ TURNSTILE_SITE_KEY: '1x00000000000000000000AA', TURNSTILE_SECRET: 'segredo-ts' }, { fetch: async () => Response.json({ success: verdict, hostname: host, action }) });
     await signup(ts, 'ana');
-    for (let i = 0; i < 5; i++) await signup(ts, 'ana');
+    for (let i = 0; i < 5; i++) await signup(ts, '_invalido');
     const ch = await signup(ts, 'outro_nick');
     expect(ch.res.status).toBe(403);
     expect(ch.json).toMatchObject({ error: 'challenge', turnstile: '1x00000000000000000000AA' });

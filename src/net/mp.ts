@@ -46,6 +46,7 @@ export function wsUrl(mode: string): string | null {
 const LABEL: Record<NetStatus, string> = {
   connecting: 'Conectando…', online: 'Online', reconnecting: 'Reconectando…', offline: 'Offline',
   replaced: 'Aberto em outra aba', outdated: 'Versão desatualizada — recarregue', denied: 'Acesso negado',
+  nickname_taken: 'Nickname em uso — clique para escolher outro',
   full: 'Sala cheia — tentando de novo · clique para jogar offline',
   closed: 'Multiplayer fechado agora · clique para jogar offline',
 };
@@ -79,7 +80,7 @@ export class Multiplayer {
   readonly sync: WorldSync;
 
   /** `seats`: geometria dos assentos da sala (P1.5a), para desenhar quem está sentado. */
-  constructor(private readonly world: World, private readonly playerId: string, url: string, token: string | null, look: Look, private readonly seats: (id: string) => SeatPose | undefined = () => undefined) {
+  constructor(private readonly world: World, private readonly playerId: string, url: string, token: string | null, look: Look, private readonly seats: (id: string) => SeatPose | undefined = () => undefined, onStatus?: (status: NetStatus) => void) {
     this.session = new NetSession({
       map: world.map, now: () => performance.now(), send: (t) => this.transport.send(t),
       build: import.meta.env.MODE, contentHash: CONTENT_HASH,
@@ -90,7 +91,7 @@ export class Multiplayer {
       create: (u, p) => new WebSocket(u, p) as unknown as import('./transport').WsLike,
       now: () => performance.now(), random: Math.random,
       setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (id) => clearTimeout(id as number),
-      onStatus: (s) => this.showStatus(s),
+      onStatus: (s) => { this.showStatus(s); onStatus?.(s); },
       probe: async () => {
         try {
           const r = await fetch(healthUrl(url), { cache: 'no-store' });
@@ -105,7 +106,12 @@ export class Multiplayer {
     this.badge.setAttribute('aria-live', 'polite');
     this.badge.addEventListener('click', () => {
       const st = this.transport.status;
-      if (st === 'replaced' || st === 'denied') this.transport.reconnectNow();
+      if (st === 'nickname_taken') {
+        void fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' }).then((response) => {
+          if (response.ok) location.reload();
+          else this.badge.title = 'Não foi possível liberar a sessão. Clique para tentar novamente.';
+        }, () => { this.badge.title = 'Não foi possível liberar a sessão. Clique para tentar novamente.'; });
+      } else if (st === 'replaced' || st === 'denied') this.transport.reconnectNow();
       // sala cheia ou orçamento fechado: a alternativa é o modo offline (mesma página, ?net=off)
       else if (st === 'full' || st === 'closed') { this.transport.stop(); location.assign(offlineHref(location.href)); }
     });
@@ -125,10 +131,16 @@ export class Multiplayer {
     this.transport.start();
   }
 
+  dispose(): void {
+    this.transport.stop();
+    this.badge.remove();
+    this.world.get(this.playerId).external = undefined;
+  }
+
   private showStatus(s: NetStatus): void {
     this.badge.dataset.state = s;
     this.badge.replaceChildren(Object.assign(document.createElement('i'), { ariaHidden: 'true' }), document.createTextNode(LABEL[s]));
-    this.badge.title = s === 'replaced' || s === 'denied' ? 'Clique para tentar de novo'
+    this.badge.title = s === 'nickname_taken' ? 'Clique para escolher outro nickname' : s === 'replaced' || s === 'denied' ? 'Clique para tentar de novo'
       : s === 'full' || s === 'closed' ? 'Clique para jogar offline (sem os outros jogadores)' : '';
   }
 

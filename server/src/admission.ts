@@ -7,7 +7,7 @@
 // O token viaja no subprotocolo do WebSocket (nunca na URL: não cai em logs de acesso nem no
 // histórico). Identidades distintas por jogador; revogar = trocar o segredo ou deixar expirar.
 
-export interface Identity { id: string; name: string }
+export interface Identity { id: string; name: string; net?: string }
 
 const enc = new TextEncoder();
 const ID = /^[a-z0-9-]{2,24}$/;

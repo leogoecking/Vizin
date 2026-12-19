@@ -2,12 +2,13 @@
 // close assíncrono que notifica a sala, marcos em "SQLite" (Map) e relógio injetado.
 import { CHAT_RETENTION_MS, type Attachment, type ChatGuard, type ChatRecord, type Conn, type Host, type ResumePoint, type RoomCore } from './core';
 import { createRoom, lookTools } from './factory';
+import { Guard } from '../auth/guard';
 
 export class MemoryConn implements Conn {
   att: Attachment;
   closed: { code: number; reason: string } | null = null;
   ping: number | null = null;
-  constructor(att: Attachment, private readonly deliver: (text: string) => void, private readonly onClosed: (code: number, reason: string) => void) {
+  constructor(att: Attachment, private readonly deliver: (text: string) => void, private readonly onClosed: (code: number, reason: string) => void, private readonly net?: string) {
     this.att = att;
   }
   setAtt(a: Attachment): void {
@@ -23,10 +24,12 @@ export class MemoryConn implements Conn {
     this.onClosed(code, reason);
   }
   lastPing(): number | null { return this.ping; }
+  network(): string | null { return this.net ?? null; }
 }
 
 export class MemoryRoom {
   conns: MemoryConn[] = [];
+  names = new Map<string, { user: string; until: number }>();
   marks = new Map<string, { lastQ: number; at: number; back: ResumePoint | null; chat: ChatRecord | null; guard?: ChatGuard | null }>();
   /** Linhas "gravadas" (medição de custo: cada marco = 1; limpar o chat de outra linha = 1 cada). */
   rowsWritten = 0;
@@ -46,10 +49,28 @@ export class MemoryRoom {
   private build(opts: { probes?: boolean; capacity?: number; chatTerms?: string }, rand: () => number): RoomCore {
     this.opts = opts;
     this.rand = rand;
+    const nicknameGuard = new Guard();
     const host: Host = {
       now: () => this.now(),
       conns: () => this.conns.filter((c) => !c.closed),
       random: () => this.rand(),
+      nicknameBlocked: (net, now) => nicknameGuard.suspicious(net, now),
+      nicknameCollision: (net, now) => nicknameGuard.flag(net, now),
+      ownsName: (name, user, now) => {
+        const entry = this.names.get(name);
+        return !!entry && entry.user === user && entry.until > now;
+      },
+      claimName: (name, user, now) => {
+        for (const [key, entry] of this.names) if (entry.until <= now) this.names.delete(key);
+        const entry = this.names.get(name);
+        if (entry && entry.until > now && entry.user !== user) return false;
+        this.names.set(name, { user, until: now + 60_000 });
+        return true;
+      },
+      holdName: (name, user, until) => {
+        const entry = this.names.get(name);
+        if (!entry || entry.user === user) this.names.set(name, { user, until });
+      },
       saveMark: (user, cs, lastQ, at, back, chat, guard) => {
         for (const [k, m] of this.marks) if (m.at < at - CHAT_RETENTION_MS || (!m.chat && m.at < at - 5 * 60_000)) this.marks.delete(k);
         if (chat) for (const [k, m] of this.marks) if (k.startsWith(`${user}|`) && k !== `${user}|${cs}` && m.chat) { m.chat = null; this.rowsWritten++; }
@@ -74,12 +95,12 @@ export class MemoryRoom {
   }
 
   /** Nova conexão (identidade já verificada). `deliver` recebe as mensagens do servidor. */
-  connect(id: string, deliver: (text: string) => void, onClosed: (code: number, reason: string) => void = () => {}): MemoryConn {
-    const att = this.core.attach({ id, name: id });
+  connect(id: string, deliver: (text: string) => void, onClosed: (code: number, reason: string) => void = () => {}, name = id, net?: string): MemoryConn {
+    const att = this.core.attach({ id, name, ...(net ? { net } : {}) });
     const c: MemoryConn = new MemoryConn(att, deliver, (code, reason) => {
       onClosed(code, reason);
       this.core.onClose(c);
-    });
+    }, net);
     this.conns.push(c);
     return c;
   }

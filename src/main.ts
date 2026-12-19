@@ -26,6 +26,8 @@ import { getSession, type Me } from './account/client';
 import { AccountLookSync, lookSyncLabel } from './account/look-sync';
 import { ChatPanel } from './ui/chat';
 
+// A sala só fica visível depois da escolha offline ou da admissão confirmada pelo servidor.
+document.getElementById('app')!.style.visibility = 'hidden';
 const params = new URLSearchParams(location.search);
 // Multiplayer: padrão na URL principal quando o servidor da mesma origem o anuncia (alpha
 // experimental, src/net/mode.ts). ?net=off força o offline; ?net=staging|local como na P1.0.
@@ -145,21 +147,34 @@ let account: Me | null = null;
 let lookSync: AccountLookSync | null = null;
 let meStatus: HTMLElement | null = null;
 let netToken: string | null = null;
+let admittedMp: Multiplayer | null = null;
 if (netUrl) {
   const auth = NET === 'staging' ? NET_CHOICE.auth ?? await authMode() : 'token';
   if (auth === 'session') {
     const s = await getSession((i, init) => fetch(i, init));
-    if (s.kind === 'signed_in') account = s.me;
-    else if (s.kind === 'signed_out') {
+    if (s.kind === 'signed_in' || s.kind === 'signed_out') {
       const { showEntry } = await import('./account/entry');
+      const admit = async (): Promise<'online' | 'nickname_taken' | 'full' | 'closed' | 'unavailable'> => {
+        let candidate!: Multiplayer;
+        const result = await new Promise<'online' | 'nickname_taken' | 'full' | 'closed' | 'unavailable'>((resolve) => {
+          const timer = setTimeout(() => resolve('unavailable'), 15_000);
+          candidate = new Multiplayer(world, player.id, netUrl, null, player.look, (id) => (scene ? seatPose(scene, id) : undefined), (status) => {
+            if (status === 'online' || status === 'nickname_taken' || status === 'full' || status === 'closed') { clearTimeout(timer); resolve(status); }
+            else if (status === 'denied' || status === 'outdated' || status === 'replaced') { clearTimeout(timer); resolve('unavailable'); }
+          });
+        });
+        if (result === 'online') admittedMp = candidate;
+        else candidate.dispose();
+        return result;
+      };
       // null: a pessoa escolheu explorar offline (ou o cadastro está fechado)
-      account = await showEntry({ state: s.state, look: player.look, fetch: (i, init) => fetch(i, init) });
+      account = await showEntry({ state: s.kind === 'signed_out' ? s.state : { signup: true, terms: '' }, initialSession: s.kind === 'signed_in' ? s.me : undefined, look: player.look, fetch: (i, init) => fetch(i, init), admit });
       if (!account) showOfflineNotice('chosen');
     } else {
       console.warn('[vizin] identidade indisponível agora; seguindo offline');
       showOfflineNotice('unavailable');
     }
-    if (account) {
+    if (account && !account.guest) {
       // aparência na conta: só "salva" depois da confirmação do servidor (src/account/look-sync.ts)
       lookSync = new AccountLookSync({
         userId: account.user.id, serverRev: account.lookRev ?? 0, fetch: (i, init) => fetch(i, init), now: () => Date.now(),
@@ -184,7 +199,10 @@ if (!NET && NET_CHOICE.reason) showOfflineNotice(NET_CHOICE.reason);
 async function authMode(): Promise<'session' | 'token'> {
   try { const h = await (await fetch('/api/health', { cache: 'no-store' })).json(); return h?.auth === 'session' ? 'session' : 'token'; } catch { return 'token'; }
 }
-const mp = netUrl && (netToken || account) ? new Multiplayer(world, player.id, netUrl, netToken, player.look, (id) => (scene ? seatPose(scene, id) : undefined)) : null;
+const mp = admittedMp ?? (netUrl && netToken ? new Multiplayer(world, player.id, netUrl, netToken, player.look, (id) => (scene ? seatPose(scene, id) : undefined)) : null);
+// A conexão já recebeu o welcome; sincroniza a aparência recuperada da conta também na sala.
+if (mp && account && !account.guest) mp.setLook(player.look);
+document.getElementById('app')!.style.visibility = '';
 if (NET && !mp) console.warn('[vizin] multiplayer: modo de rede desconhecido, sem sessão ou sem token (#token=...)');
 // N4: no multiplayer, as ações da sala passam pelo cliente de rede (P1.5a: sentar é pedido ao servidor)
 const roomUI: RoomUI | null = scene
@@ -241,6 +259,24 @@ if (mp) {
   chat = panel;
   const prev = mp.session.onEvent;
   mp.session.onEvent = (e) => { prev(e); panel.onSession(e); };
+}
+
+if (account?.guest) {
+  const leave = h('button', 'Sair', 'vz-guest-leave') as HTMLButtonElement;
+  leave.type = 'button';
+  leave.addEventListener('click', async () => {
+    leave.disabled = true;
+    try {
+      const response = await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' });
+      if (!response.ok) throw new Error('logout');
+      mp?.transport.stop();
+      location.reload();
+    } catch {
+      leave.disabled = false;
+      leave.textContent = 'Não foi possível sair. Tente novamente.';
+    }
+  });
+  document.body.append(leave);
 }
 
 // ---- editor de avatar + retrato no HUD ----
