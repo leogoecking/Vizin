@@ -107,7 +107,7 @@ Homologação local é o padrão; infraestrutura real de teste é reservada para
 
 **Critérios de saída:** CA-01, CA-02, CA-09 e CA-11 (sem persistência em conta) do [PRD](prd.md#8-critérios-de-aceitação-do-mvp-verificáveis), mais testes de contrato do protocolo no CI.
 
-**Situação (2026-12-06):** implementada e em revisão (PR aberto, sem merge nem deploy). Registro e evidências em [p1.1-sincronizacao-avatares.md](p1.1-sincronizacao-avatares.md).
+**Situação:** a P1.1 foi integrada e faz parte da alpha experimental pública. O [registro histórico](p1.1-sincronizacao-avatares.md) conserva as verificações da fase.
 - [x] Testes de contrato do protocolo e *golden files* no CI (`tests/protocol-contract.test.ts`).
 - [x] CA-11: aparência pelo editor visível ao outro navegador em 121–269 ms (5 gravações na execução registrada, com os limites revisados antes do merge; máx. < 1 s em todas as execuções do roteiro; LOCAL); aparência adulterada enviada à mão saneada.
 - [x] CA-09: queda de 20 s com reconexão automática, mesma posição e mesma aparência (LOCAL, workerd + Chromium).
@@ -124,8 +124,8 @@ Homologação local é o padrão; infraestrutura real de teste é reservada para
 ## P1.3 — Chat e presença
 
 > **Antecipação 2026-12-07 (decisão do proprietário, para testes sociais):**
-> - **P1.3a — Chat público** ([documento](p1.3a-chat-publico.md)): chat da sala, balões, histórico de sessão, texto puro, limites, modo lento, silenciamento local e filtro configurável (lista 👤 pendente). **Implementada, em revisão.**
-> - A antecipação não conclui etapas anteriores: a **P1.2b continua a planejar**, os critérios de saída da P1.2 continuam abertos, e o resto desta fase (presença, indicador de digitação, `usage_daily`, modos de orçamento, CSP) e a P1.4 (bloqueio, denúncia) continuam pendentes. Os critérios abaixo só fecham com a fase inteira.
+> - **P1.3a — Chat público** ([documento](p1.3a-chat-publico.md)): chat da sala, balões, histórico de sessão, texto puro, limites, modo lento, silenciamento local e filtro configurável (lista 👤 pendente). **Integrada à alpha.**
+> - A P1.2b também foi integrada e publicada. O restante desta fase (presença, indicador de digitação, `usage_daily`, modos de orçamento, CSP) e a P1.4 (bloqueio, denúncia) continuam pendentes. Os critérios abaixo só fecham com a fase inteira.
 
 **Escopo:**
 - **Chat:** chat da sala, balões e histórico de sessão; texto puro; filtro de termos graves (S8, 👤); limites e modo lento.
@@ -172,7 +172,7 @@ Homologação local é o padrão; infraestrutura real de teste é reservada para
 
 **Critérios de saída:** CA-03; legibilidade das novas animações nas sete zonas (Art Bible §10); regressão de avatar.
 
-**Situação (2026-12-10):** P1.5a implementada: RF-40 e CA-03 verificados LOCAL (unidade, workerd e dois navegadores). P1.5b implementada (PR em revisão), com a arte de sentar nas 4 direções e a oclusão pela frente dos móveis nos 23 assentos, verificadas LOCAL ([registro](p1.5b-arte-assentos.md)). Homologação no staging PENDENTE (sem deploy). P1.5c–P1.5d não iniciadas.
+**Situação:** P1.5a e P1.5b foram integradas à alpha publicada. As verificações locais de assentos e arte permanecem nos [registros](p1.5b-arte-assentos.md). P1.5c–P1.5d não foram iniciadas.
 
 ## P1.6 — Perfis e amizades
 

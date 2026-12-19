@@ -1,6 +1,6 @@
 # CR.1.4 — Preparação da Vizin para contribuições da comunidade
 
-**Status:** em revisão no PR #18 (sem merge nem deploy); licença decidida pelo proprietário (§4) · **Data:** 2026-12-08 · **Base:** `main` em `2e8d81f` (CR.1.2 e CR.1.3 homologadas e mergeadas)
+**Registro histórico:** preparado em 2026-12-08 e integrado à `main`. A alpha experimental está publicada; o estado atual para colaboradores está no [README](../README.md) e no [guia de contribuição](../CONTRIBUTING.md).
 
 ## 1. Escopo
 
@@ -8,12 +8,12 @@
 
 | Arquivo | Conteúdo |
 |---|---|
-| [`README.md`](../README.md) | Estado real: P1.1, P1.2a, P1.3a, CR.1.2 e CR.1.3 na `main`; staging fechado por convite; cadastro público desligado; estrutura com `server/`, `src/net`, `src/account`, `itests/`; seção "Contribuir" |
-| [`CONTRIBUTING.md`](../CONTRIBUTING.md) | Ambiente (Node 26, `npm ci`, Worker local), testes iguais à CI, issues, PRs, regras de dependências, arte e áreas protegidas, e o que acontece depois (auditoria isolada) |
+| [`README.md`](../README.md) | Apresentação, estado atual da alpha, desenvolvimento e licença. |
+| [`CONTRIBUTING.md`](../CONTRIBUTING.md) | Ambiente local, testes da CI, issues, PRs, DCO e regras de arte. |
 | [`SECURITY.md`](../SECURITY.md) | Relato privado (GitHub *Report a vulnerability*; alternativa sem detalhes), prazos, escopo, pesquisa de boa-fé |
 | [`.github/ISSUE_TEMPLATE/`](../.github/ISSUE_TEMPLATE/) | `bug.md` (rótulo `bug`), `sugestao.md` (rótulo `enhancement`), `config.yml` sem issue em branco |
 | [`.github/pull_request_template.md`](../.github/pull_request_template.md) | O que muda, por quê, testes da CI, confirmações (dependências, arte, segredos, áreas protegidas) |
-| [`AGENTS.md`](../AGENTS.md) | Uso **obrigatório** do workflow da CR.1.2/CR.1.3 para conteúdo externo, **inclusive títulos** de issues e PRs, nomes de branch e mensagens de commit; o que um agente comum não pode fazer; infraestrutura homologada; segredos; fluxo de trabalho com `git commit -s` |
+| [`AGENTS.md`](../AGENTS.md) | Instruções de segurança e trabalho para agentes de IA, incluindo o tratamento de conteúdo externo e o fluxo de contribuição. |
 | [`LICENSE`](../LICENSE) | Texto oficial da GNU AGPL-3.0 (`gnu.org/licenses/agpl-3.0.txt`, 34.523 bytes, SHA-256 `0d96a4ff…079abcb0`), sem alteração |
 | `package.json` | `"license": "AGPL-3.0-only"` (mantido `"private": true`) |
 | [`.github/workflows/dco.yml`](../.github/workflows/dco.yml), [`tools/ci/dco.sh`](../tools/ci/dco.sh) | Verificação **DCO (Signed-off-by)** em todo PR para a `main` |
@@ -22,7 +22,7 @@
 
 ## 2. Pendência do proprietário: relato privado de vulnerabilidades
 
-O `SECURITY.md` aponta para o relato privado do GitHub, mas ele está **desativado** no repositório (LOCAL, `GET /repos/…/private-vulnerability-reporting` → `{"enabled":false}`). Mudar a configuração do repositório ficou fora desta CR. Até ativar, vale a alternativa do próprio `SECURITY.md` (issue sem detalhes pedindo contato). Para ativar: *Settings → Code security → Private vulnerability reporting → Enable*.
+Na revisão de 2026-12-08, o relato privado ainda não estava habilitado. A [política de segurança](../SECURITY.md) informa o canal privado e a alternativa sem detalhes técnicos caso ele esteja indisponível.
 
 ## 3. Licenciamento: o que existe hoje (LOCAL, 2026-12-08)
 
