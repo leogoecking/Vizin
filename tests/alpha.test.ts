@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { chooseNet, offlineHref, type HealthFetch } from '../src/net/mode';
 import { TERMS_VERSION } from '../server/src/auth/store';
-import { CHAT_RETENTION_MS } from '../server/src/room/core';
-import { SESSION_TTL_MS } from '../server/src/auth/primitives';
+import { CHAT_RETENTION_MS, RESUME_MS } from '../server/src/room/core';
+import { SESSION_RENEW_MS, SESSION_TTL_MS } from '../server/src/auth/primitives';
 
 const health = (body: unknown, status = 200): HealthFetch => async () =>
   new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
@@ -102,14 +102,29 @@ describe('textos mínimos da alpha', () => {
     const priv = readFileSync('public/alpha/privacidade.html', 'utf8');
     expect(CHAT_RETENTION_MS).toBe(72 * 3600_000);
     expect(SESSION_TTL_MS).toBe(30 * 24 * 3600_000);
-    for (const s of ['72 horas', 'remoção física acontece na próxima vez que alguém sai da sala', '30 dias depois do último uso',
-      'registro expirado é removido gradualmente', 'em até 2 dias', 'Workers Logs', 'sem o nickname']) expect(priv).toContain(s);
+    expect(SESSION_RENEW_MS).toBe(24 * 3600_000);
+    for (const s of ['72 horas', 'limpeza física acontece em desconexões posteriores', '30 dias a partir da criação ou da última renovação',
+      'no máximo uma vez por dia', 'registro expirado é removido gradualmente', 'Contadores diários com mais de dois dias e horários com mais de duas horas',
+      'Workers Logs', 'até 7 dias no plano gratuito', 'sem o nickname']) expect(priv).toContain(s);
   });
-  it('pedidos de acesso/exclusão exigem o código de titularidade, obtido só com a sessão', () => {
+  it('descreve a comprovação de titularidade com sessão válida e o atendimento quando o código é perdido', () => {
     const priv = readFileSync('public/alpha/privacidade.html', 'utf8');
-    expect(priv).toContain('href="/api/account/proof"');
-    expect(priv).toContain('Sem o código não conseguimos confirmar que a conta é sua');
+    for (const s of ['href="/api/account/proof"', 'enquanto sua sessão estiver válida', 'identificador de visitante (<code>userId</code>)',
+      'Conferimos o código', 'Se perdeu a sessão ou o código, você ainda pode enviar seu pedido',
+      'O nickname sozinho não comprova titularidade', 'Se não for possível atender à solicitação, informaremos o motivo']) expect(priv).toContain(s);
     expect(readFileSync('public/alpha/termos.html', 'utf8')).toContain('código de titularidade');
+  });
+  it('descreve o acesso como visitante, a persistência local e os limites de moderação', () => {
+    const termos = readFileSync('public/alpha/termos.html', 'utf8');
+    const priv = readFileSync('public/alpha/privacidade.html', 'utf8');
+    const regras = readFileSync('public/alpha/regras.html', 'utf8');
+    expect(RESUME_MS).toBe(60_000);
+    for (const s of ['Não há cadastro de conta permanente', '60 segundos após a desconexão', 'você o libera imediatamente',
+      'Não há reserva permanente de nickname', 'armazenamento local do navegador']) expect(termos).toContain(s);
+    for (const s of ['A aparência de visitante não fica cadastrada no D1', 'permanecem no armazenamento local do navegador mesmo após sair',
+      'A exclusão no servidor não limpa automaticamente o navegador']) expect(priv).toContain(s);
+    for (const s of ['O efeito é local', 'A suspensão bloqueia a identidade daquela sessão',
+      'a mesma pessoa pode tentar voltar criando outra sessão']) expect(regras).toContain(s);
   });
   it('controlador e contato preenchidos: sem campos pendentes; contato como mailto, o mesmo nos três textos', () => {
     const texts = Object.fromEntries(pages.map((p) => [p, readFileSync(p, 'utf8')]));
