@@ -266,12 +266,20 @@ describe('CR.1.6: modelos versionados', () => {
   });
 
   it('as cópias locais e os backups ficam fora do git', () => {
-    const cwd = new URL('..', import.meta.url);
-    for (const f of ['wrangler.staging.local.jsonc', 'wrangler.test.local.jsonc', `${BACKUP_DIR}/wrangler.jsonc.x`]) {
-      expect(spawnSync('git', ['check-ignore', '-q', f], { cwd }).status, f).toBe(0);
-    }
-    for (const f of ['wrangler.jsonc', 'wrangler.staging.jsonc', 'wrangler.test.jsonc']) {
-      expect(spawnSync('git', ['check-ignore', '-q', f], { cwd }).status, f).toBe(1);
+    const dir = mkdtempSync(join(tmpdir(), 'vz-ignore-'));
+    try {
+      const env = { PATH: process.env.PATH ?? '', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+      const git = (...args: string[]) => spawnSync('git', ['-c', 'core.excludesFile=', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: dir, env });
+      copyFileSync(new URL('../.gitignore', import.meta.url), join(dir, '.gitignore'));
+      expect(git('init', '-q').status).toBe(0);
+      for (const f of ['wrangler.staging.local.jsonc', 'wrangler.test.local.jsonc', `${BACKUP_DIR}/wrangler.jsonc.x`]) {
+        expect(git('check-ignore', '-q', f).status, f).toBe(0);
+      }
+      for (const f of ['wrangler.jsonc', 'wrangler.staging.jsonc', 'wrangler.test.jsonc']) {
+        expect(git('check-ignore', '-q', f).status, f).toBe(1);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

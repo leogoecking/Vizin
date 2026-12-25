@@ -120,3 +120,4 @@ As cópias ficam em `wrangler.<alvo>.local.jsonc`, na raiz, porque o Wrangler re
 | Migração do checkout do proprietário (§4, passo 1): backup e cópia idênticos ao original (SHA-256); a trava aprova a cópia local real, também contra o modelo do `test` (só aprovado ou recusado impresso) | aprovado | LOCAL |
 | Bateria: typecheck, `npm test` (776), build, `npm run test:integration` (37) | ok | LOCAL; CI no PR |
 | Passo 2 da migração (depois do merge) e `deploy:staging -- --dry-run` com a cópia real | — | **PENDENTE** (proprietário) |
+| Hermeticidade do teste de `.gitignore` (`tests/deploy-guard.test.ts`): em vez de depender de `.git/` no checkout (que falha com código 128 em sandbox sem metadados Git, como na campanha Quick #26 do AccioQA em `3b7a02c37dbe`), o teste valida o `.gitignore` versionado em um repositório Git sintético temporário com `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null` e `core.excludesFile=` vazio | 37/37 | LOCAL (com e sem `.git`) |
