@@ -25,6 +25,8 @@ import { chooseNet } from './net/mode';
 import { getSession, type Me } from './account/client';
 import { AccountLookSync, lookSyncLabel } from './account/look-sync';
 import { ChatPanel } from './ui/chat';
+import { AudioMixer } from './audio/mixer';
+import { mountAudioPanel } from './ui/audio-panel';
 
 // A sala só fica visível depois da escolha offline ou da admissão confirmada pelo servidor.
 document.getElementById('app')!.style.visibility = 'hidden';
@@ -243,6 +245,32 @@ const input = new InputController({
   onClick: (x, y) => roomUI?.click(x, y) ?? false,
 });
 
+// Áudio da Resenha: o ciclo de vida pertence à página, inclusive ao explorar offline.
+const audioBase = `${import.meta.env.BASE_URL}audio/`;
+const audio = ROOM_ID === 'a-resenha' ? new AudioMixer({
+  music: [
+    { id: 'late-night-radio', title: 'Late Night Radio', artist: 'Kevin MacLeod', src: `${audioBase}music/late-night-radio.mp3` },
+    { id: 'past-sadness', title: 'Past Sadness', artist: 'Kevin MacLeod', src: `${audioBase}music/past-sadness.mp3` },
+  ],
+  ambience: [
+    { id: 'chuva', label: 'Chuva', src: `${audioBase}chuva.mp3` },
+    { id: 'cafeteria', label: 'Cafeteria', src: `${audioBase}cafeteria.mp3` },
+    { id: 'noite', label: 'Noite', src: `${audioBase}noite.mp3` },
+    { id: 'lareira', label: 'Lareira', src: `${audioBase}lareira.mp3` },
+  ],
+  effects: `${audioBase}clique-suave.wav`,
+}, storage) : null;
+const audioPanel = audio ? mountAudioPanel(audio, () => input.release()) : null;
+if (audio) {
+  addEventListener('pagehide', (event) => {
+    if (event.persisted) audio.pause();
+    else {
+      audioPanel?.destroy();
+      audio.dispose();
+    }
+  });
+}
+
 // ---- chat público (P1.3a): só no multiplayer; nada de rede ou D1 além do WebSocket da sala ----
 if (mp) {
   const panel = new ChatPanel({
@@ -269,6 +297,7 @@ if (account?.guest) {
     try {
       const response = await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' });
       if (!response.ok) throw new Error('logout');
+      audio?.pause();
       mp?.transport.stop();
       location.reload();
     } catch {
@@ -317,6 +346,10 @@ function openEditor() {
   if (mp) mp.setIntent({ x: 0, y: 0 }); else world.setIntent(player.id, { x: 0, y: 0 });
   roomUI?.cancelPending('paused'); // R2: nenhuma ação dispara com o editor aberto
   meBtn.inert = true;
+  if (audioPanel) {
+    audioPanel.close();
+    audioPanel.root.inert = true;
+  }
   editor = new AvatarEditor({
     assets,
     look: player.look,
@@ -327,12 +360,14 @@ function openEditor() {
       const r = saveLook(storage, look);
       if (!r.ok) return { ok: false, error: r.error ?? 'erro desconhecido' };
       persistedLook = look;
+      audio?.playEffect();
       // não afirma "salvo na conta" antes da confirmação: o estado da conta aparece no botão do visual
       return lookSync ? { ok: true, text: 'Visual salvo neste navegador. Enviando para a conta…' } : { ok: true };
     },
     onClose: (look) => {
       applyLook(look);
       meBtn.inert = false;
+      if (audioPanel) audioPanel.root.inert = false;
       editor = null;
     },
   });

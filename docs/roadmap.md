@@ -187,6 +187,8 @@ Homologação local é o padrão; infraestrutura real de teste é reservada para
 
 ## P1.7 — Áudio
 
+A [SX.1.1](p1.7-audio.md) entrega o primeiro incremento de ambiência, mixer local, efeito e animação da sanca da Resenha. A estação musical e as trilhas por zona seguem como itens posteriores.
+
 **Escopo:**
 - música ambiente original em loop (licença registrada no manifesto, como na arte; **👤** origem da trilha);
 - volume e mudo persistentes; efeitos sonoros discretos;

@@ -1,0 +1,18 @@
+{
+  "result": "ok",
+  "viewport": [
+    390,
+    680
+  ],
+  "playingPeak": 0.034099288284778595,
+  "mutedPeak": 0,
+  "reconnectMs": 6231,
+  "opensBefore": 1,
+  "opensAfter": 2,
+  "loopSeconds": 20.5,
+  "loopsAfterReconnect": 1,
+  "effectsOnSave": 1,
+  "freshMediaBeforeActivation": 0,
+  "masterRestored": 66,
+  "panelFits": true
+}
