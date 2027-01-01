@@ -23,6 +23,7 @@ import { RecolorCache, recolorKey } from '../../avatar/composite';
 import { rgbaToCanvas, type AvatarAssets } from '../avatar-assets';
 import type { ResolvedLayer } from '../../avatar/types';
 import { AMBIENT, LEGIBILITY_FLOOR, PAL } from '../art/palette';
+import { clampZoom, computeInitialZoom } from '../camera';
 import type { DebugFlags, RenderStats, WorldRenderer } from '../types';
 import type { PlacedFurniture, ResolvedLight, RoomScene } from '../../world/room';
 import { composeStatic, spritePlacement, type RGBAImage, type SpritePlacement } from '../../world/compose';
@@ -32,8 +33,6 @@ export interface RoomVisual {
   scene: RoomScene;
   images: Map<string, RGBAImage>;
 }
-
-const MAX_ZOOM = 8;
 
 function tex(pc: PixelCanvas): Texture {
   return Texture.from(pc.toCanvas());
@@ -690,10 +689,13 @@ export class PixiRenderer implements WorldRenderer {
   // ---------- câmera / zoom ----------
 
   private fitZoom(): number {
-    const dpr = window.devicePixelRatio || 1;
-    const fit = Math.min((window.innerWidth * dpr) / this.bounds.width, (window.innerHeight * dpr) / this.bounds.height);
-    // Aceita cortar até ~20% da cena (a câmera segue o jogador) para não cair um nível inteiro de zoom.
-    return Math.max(1, Math.min(MAX_ZOOM, Math.floor(fit + 0.4)));
+    return computeInitialZoom({
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      boundsWidth: this.bounds.width,
+      boundsHeight: this.bounds.height,
+      dpr: window.devicePixelRatio || 1,
+    });
   }
 
   private onResize(): void {
@@ -706,7 +708,7 @@ export class PixiRenderer implements WorldRenderer {
   }
 
   zoomBy(steps: number): void {
-    this.zoom = Math.max(1, Math.min(MAX_ZOOM, this.zoom + steps));
+    this.zoom = clampZoom(this.zoom + steps);
     this.userZoomed = true;
   }
 
