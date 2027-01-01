@@ -19,6 +19,20 @@ function button(text: string): HTMLButtonElement {
   return el;
 }
 
+function wireRadioGroup(list: HTMLElement, buttons: HTMLButtonElement[], select: (el: HTMLButtonElement) => void): void {
+  list.addEventListener('keydown', (event) => {
+    const dir = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+    if (!dir) return;
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (current === -1) return;
+    event.preventDefault();
+    const nextBtn = buttons[(current + dir + buttons.length) % buttons.length];
+    nextBtn.focus();
+    select(nextBtn);
+  });
+}
+
 export function mountAudioPanel(mixer: AudioMixer, release: () => void) {
   const root = document.createElement('div');
   root.className = 'vz-audio';
@@ -42,6 +56,99 @@ export function mountAudioPanel(mixer: AudioMixer, release: () => void) {
   actions.append(play, stop, mute);
   panel.append(status, actions);
 
+  let stationLofi: HTMLButtonElement | null = null;
+  let stationOff: HTMLButtonElement | null = null;
+  let trackLabel: HTMLParagraphElement | null = null;
+  let nextBtn: HTMLButtonElement | null = null;
+  if (mixer.available('music')) {
+    const fieldset = document.createElement('fieldset');
+    fieldset.className = 'vz-audio-radio';
+    const legend = document.createElement('legend');
+    legend.textContent = 'Rádio';
+    const stationGroup = document.createElement('div');
+    stationGroup.className = 'vz-audio-radio-station';
+    stationGroup.setAttribute('role', 'radiogroup');
+    stationGroup.setAttribute('aria-label', 'Estação de rádio');
+
+    stationLofi = button('Lo-fi da Resenha');
+    stationLofi.setAttribute('role', 'radio');
+    stationLofi.dataset.station = 'lofi';
+    stationLofi.addEventListener('click', () => { void mixer.setMusicEnabled(true); });
+
+    stationOff = button('Desligada');
+    stationOff.setAttribute('role', 'radio');
+    stationOff.dataset.station = 'off';
+    stationOff.addEventListener('click', () => { void mixer.setMusicEnabled(false); });
+
+    stationGroup.append(stationLofi, stationOff);
+    wireRadioGroup(stationGroup, [stationLofi, stationOff], (el) => {
+      void mixer.setMusicEnabled(el.dataset.station === 'lofi');
+    });
+
+    const nowRow = document.createElement('div');
+    nowRow.className = 'vz-audio-radio-now';
+    trackLabel = document.createElement('p');
+    trackLabel.className = 'vz-audio-track';
+
+    nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'vz-audio-next';
+    nextBtn.setAttribute('aria-label', 'Próxima faixa');
+    const nextIcon = document.createElement('span');
+    nextIcon.setAttribute('aria-hidden', 'true');
+    nextIcon.textContent = ' ⏭';
+    nextBtn.append('Próxima', nextIcon);
+    nextBtn.addEventListener('click', () => { void mixer.nextTrack(); });
+
+    nowRow.append(trackLabel, nextBtn);
+    fieldset.append(legend, stationGroup, nowRow);
+    panel.append(fieldset);
+  }
+
+  const ambienceButtons = new Map<string, HTMLButtonElement>();
+  const tracks = mixer.ambiences;
+  if (tracks.length > 0) {
+    const fieldset = document.createElement('fieldset');
+    fieldset.className = 'vz-audio-ambience';
+    const legend = document.createElement('legend');
+    legend.textContent = 'Ambiente';
+    const list = document.createElement('div');
+    list.className = 'vz-audio-ambience-list';
+    list.setAttribute('role', 'radiogroup');
+    list.setAttribute('aria-label', 'Ambiente');
+
+    const ordered: HTMLButtonElement[] = [];
+    for (const track of tracks) {
+      const opt = button(track.label);
+      opt.setAttribute('role', 'radio');
+      opt.dataset.ambience = track.id;
+      opt.addEventListener('click', () => {
+        void mixer.selectAmbience(track.id);
+      });
+      list.append(opt);
+      ambienceButtons.set(track.id, opt);
+      ordered.push(opt);
+    }
+
+    const noneBtn = button('Sem ambiente');
+    noneBtn.className = 'vz-audio-ambience-off';
+    noneBtn.setAttribute('role', 'radio');
+    noneBtn.dataset.ambience = '';
+    noneBtn.addEventListener('click', () => {
+      void mixer.selectAmbience('');
+    });
+    list.append(noneBtn);
+    ambienceButtons.set('', noneBtn);
+    ordered.push(noneBtn);
+
+    wireRadioGroup(list, ordered, (el) => {
+      void mixer.selectAmbience(el.dataset.ambience ?? '');
+    });
+
+    fieldset.append(legend, list);
+    panel.append(fieldset);
+  }
+
   const sliders = new Map<Volume, HTMLInputElement>();
   for (const [channel, title] of CONTROLS) {
     const label = document.createElement('label');
@@ -54,7 +161,7 @@ export function mountAudioPanel(mixer: AudioMixer, release: () => void) {
     slider.addEventListener('input', () => mixer.setVolume(channel, slider.valueAsNumber));
     if (slider.disabled) {
       const unavailable = document.createElement('small');
-      unavailable.textContent = 'Sem estação disponível';
+      unavailable.textContent = 'Indisponível';
       label.append(unavailable);
     }
     label.append(slider);
@@ -86,7 +193,7 @@ export function mountAudioPanel(mixer: AudioMixer, release: () => void) {
   mute.addEventListener('click', () => mixer.setMuted(!mixer.state.preferences.muted));
   root.addEventListener('focusin', release);
   root.addEventListener('keydown', (event) => {
-    event.stopPropagation(); // setas nativas dos sliders; nenhuma tecla vira movimento/chat.
+    event.stopPropagation(); // setas nativas dos sliders e seletores; nenhuma tecla vira movimento/chat.
     if (event.key === 'Escape' && !panel.hidden) {
       event.preventDefault();
       setOpen(false);
@@ -94,7 +201,7 @@ export function mountAudioPanel(mixer: AudioMixer, release: () => void) {
   });
 
   const unsubscribe = mixer.subscribe(() => {
-    const { status: mode, preferences, failed } = mixer.state;
+    const { status: mode, preferences, failed, currentTrack } = mixer.state;
     const muted = preferences.muted || preferences.master === 0;
     const statusText = `${STATUS[mode]}${muted ? ' · sem som' : ''}${failed.length && mode === 'playing' ? ' · alguns sons indisponíveis' : ''}`;
     if (status.textContent !== statusText) status.textContent = statusText;
@@ -106,6 +213,27 @@ export function mountAudioPanel(mixer: AudioMixer, release: () => void) {
     if ((mode === 'off' || mode === 'error') && document.activeElement === stop) play.focus();
     stop.hidden = mode === 'off' || mode === 'error';
     mute.setAttribute('aria-pressed', String(preferences.muted));
+
+    if (stationLofi && stationOff && trackLabel && nextBtn) {
+      stationLofi.setAttribute('aria-checked', String(preferences.musicEnabled));
+      stationLofi.tabIndex = preferences.musicEnabled ? 0 : -1;
+      stationOff.setAttribute('aria-checked', String(!preferences.musicEnabled));
+      stationOff.tabIndex = preferences.musicEnabled ? -1 : 0;
+      const trackText = preferences.musicEnabled && currentTrack
+        ? `${currentTrack.title} — ${currentTrack.artist}`
+        : 'Estação desligada';
+      if (trackLabel.textContent !== trackText) {
+        trackLabel.textContent = trackText;
+        trackLabel.title = trackText;
+      }
+      nextBtn.disabled = !preferences.musicEnabled;
+    }
+
+    for (const [id, opt] of ambienceButtons) {
+      const selected = preferences.ambienceId === id;
+      opt.setAttribute('aria-checked', String(selected));
+      opt.tabIndex = selected ? 0 : -1;
+    }
     for (const [channel, slider] of sliders) slider.value = String(preferences[channel]);
   });
 

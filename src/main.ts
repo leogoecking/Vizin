@@ -246,9 +246,19 @@ const input = new InputController({
 });
 
 // Áudio da Resenha: o ciclo de vida pertence à página, inclusive ao explorar offline.
+const audioBase = `${import.meta.env.BASE_URL}audio/`;
 const audio = ROOM_ID === 'a-resenha' ? new AudioMixer({
-  ambience: `${import.meta.env.BASE_URL}audio/chuva-na-resenha.mp3`,
-  effects: `${import.meta.env.BASE_URL}audio/clique-suave.wav`,
+  music: [
+    { id: 'late-night-radio', title: 'Late Night Radio', artist: 'Kevin MacLeod', src: `${audioBase}music/late-night-radio.mp3` },
+    { id: 'past-sadness', title: 'Past Sadness', artist: 'Kevin MacLeod', src: `${audioBase}music/past-sadness.mp3` },
+  ],
+  ambience: [
+    { id: 'chuva', label: 'Chuva', src: `${audioBase}chuva.mp3` },
+    { id: 'cafeteria', label: 'Cafeteria', src: `${audioBase}cafeteria.mp3` },
+    { id: 'noite', label: 'Noite', src: `${audioBase}noite.mp3` },
+    { id: 'lareira', label: 'Lareira', src: `${audioBase}lareira.mp3` },
+  ],
+  effects: `${audioBase}clique-suave.wav`,
 }, storage) : null;
 const audioPanel = audio ? mountAudioPanel(audio, () => input.release()) : null;
 if (audio) {

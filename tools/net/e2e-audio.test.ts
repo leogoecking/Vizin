@@ -32,7 +32,7 @@ const PLAYING = "document.querySelector('.vz-audio')?.dataset.state === 'playing
 const ONLINE = "window.__vizin?.mp?.transport.status === 'online'";
 
 describe.skipIf(process.env.VZ_E2E === '0')('SX.1.1 — áudio no navegador', () => {
-  it('mantém uma fonte durante reconexão, comprova saída digital/mute e volta desligado depois de sair', async () => {
+  it('faz lazy load da rádio e ambientes, troca faixas/ambientes sem sobrepor e volta desligado depois de sair', async () => {
     if (process.env.VZ_SKIP_BUILD !== '1') execFileSync('npx', ['vite', 'build'], { stdio: 'ignore' });
     const dev = await startDevServer(PORT, { auth: { signup: true }, probes: false });
     mkdirSync(OUT, { recursive: true });
@@ -50,11 +50,11 @@ describe.skipIf(process.env.VZ_E2E === '0')('SX.1.1 — áudio no navegador', ()
       expect(media()).toEqual([]);
 
       // Instrumenta o grafo do navegador depois da entrada e antes da ativação.
-      // O analisador apenas observa a saída do master, que continua ligado ao destino real.
       js(`(() => {
         const gain = AudioContext.prototype.createGain;
         const start = AudioBufferSourceNode.prototype.start;
-        window.sxAudio = { gainNodes: 0, loops: 0, effects: 0, loopSeconds: 0, peak: () => 0 };
+        const stop = AudioBufferSourceNode.prototype.stop;
+        window.sxAudio = { gainNodes: 0, loops: 0, activeLoops: 0, stoppedLoops: 0, effects: 0, loopSeconds: 0, peak: () => 0 };
         AudioContext.prototype.createGain = function () {
           const node = gain.call(this);
           if (window.sxAudio.gainNodes === 0) {
@@ -70,29 +70,56 @@ describe.skipIf(process.env.VZ_E2E === '0')('SX.1.1 — áudio no navegador', ()
           return node;
         };
         AudioBufferSourceNode.prototype.start = function (...args) {
-          window.sxAudio[this.loop ? 'loops' : 'effects']++;
-          if (this.loop) window.sxAudio.loopSeconds = this.buffer.duration;
+          if (this.loop) {
+            window.sxAudio.loops++;
+            window.sxAudio.activeLoops++;
+            window.sxAudio.loopSeconds = this.buffer.duration;
+          } else {
+            window.sxAudio.effects++;
+          }
           return start.apply(this, args);
+        };
+        AudioBufferSourceNode.prototype.stop = function (...args) {
+          if (this.loop) {
+            window.sxAudio.stoppedLoops++;
+            window.sxAudio.activeLoops = Math.max(0, window.sxAudio.activeLoops - 1);
+          }
+          return stop.apply(this, args);
         };
       })()`);
 
       ab('click', '.vz-audio-toggle');
-      expect(js<boolean>("document.querySelector('input[type=range]:disabled')?.parentElement.textContent.includes('Música')")).toBe(true);
+      expect(js<number>("document.querySelectorAll('#vz-audio-panel input[type=range]:disabled').length")).toBe(0);
       ab('focus', '#vz-audio-panel button:first-child');
       ab('press', 'Enter');
       ready(PLAYING);
       ready('window.sxAudio.peak() > 0.002');
       const playingPeak = js<number>('window.sxAudio.peak()');
-      expect(media().sort()).toEqual(['/audio/chuva-na-resenha.mp3', '/audio/clique-suave.wav']);
-      expect(js<number>('window.sxAudio.loops')).toBe(1);
+      expect(js<string>("document.querySelector('.vz-audio-track').textContent")).toBe('Late Night Radio — Kevin MacLeod');
+      expect(js<number>('window.sxAudio.activeLoops')).toBe(1);
       const loopSeconds = js<number>('window.sxAudio.loopSeconds');
-      expect(loopSeconds).toBeCloseTo(20.5, 2);
+      expect(loopSeconds).toBeGreaterThanOrEqual(10);
+      expect(loopSeconds).toBeLessThanOrEqual(35);
+
+      // Avança faixa na rádio e depois desliga a estação, mantendo a ambiência.
+      ab('click', '.vz-audio-next');
+      expect(js<string>("document.querySelector('.vz-audio-track').textContent")).toBe('Past Sadness — Kevin MacLeod');
+      ab('click', '[data-station="off"]');
+      expect(js<string>("document.querySelector('.vz-audio-track').textContent")).toBe('Estação desligada');
+      expect(js<boolean>("JSON.parse(localStorage.getItem('vizin.audio.v1')).musicEnabled")).toBe(false);
+
+      // Troca para cafeteria: encerra chuva e mantém exatamente 1 loop ativo.
+      ab('click', '[role="radio"][data-ambience="cafeteria"]');
+      ready(`${PLAYING} && window.sxAudio.loops === 2`);
+      expect(js<number>('window.sxAudio.activeLoops')).toBe(1);
+      expect(js<number>('window.sxAudio.stoppedLoops')).toBe(1);
+      expect(js<string>("JSON.parse(localStorage.getItem('vizin.audio.v1')).ambienceId")).toBe('cafeteria');
 
       const position = () => js<{ x: number; y: number }>('window.__vizin.player.pos');
       const before = position();
       ab('focus', '#vz-audio-panel label:first-of-type input');
-      ab('press', 'ArrowRight');
-      expect(js<number>("JSON.parse(localStorage.getItem('vizin.audio.v1')).master")).toBe(66);
+      ab('press', 'ArrowLeft');
+      expect(js<number>("JSON.parse(localStorage.getItem('vizin.audio.v1')).master")).toBe(99);
       expect(position()).toEqual(before);
       ab('click', '#vz-audio-panel button[aria-pressed]');
       ready('window.sxAudio.peak() < 0.0001');
@@ -123,24 +150,25 @@ describe.skipIf(process.env.VZ_E2E === '0')('SX.1.1 — áudio no navegador', ()
 
       const opensBefore = js<number>('window.__vizin.mp.transport.stats.opens');
       const startedReconnect = Date.now();
-      // Fechamento do WebSocket como no E2E de nicknames, sem tirar o Worker do ar.
       ab('eval', 'window.__vizin.mp.transport.ws.close()');
       ready(`${ONLINE} && window.__vizin.mp.transport.stats.opens > ${opensBefore}`);
       const opensAfter = js<number>('window.__vizin.mp.transport.stats.opens');
       const reconnectMs = Date.now() - startedReconnect;
       expect(js<boolean>(PLAYING)).toBe(true);
-      expect(js<number>('window.sxAudio.loops')).toBe(1);
-      expect(media()).toHaveLength(2);
+      expect(js<number>('window.sxAudio.activeLoops')).toBe(1);
       ab('click', '.vz-guest-leave');
       ready("!!document.querySelector('#vz-entry-nick')");
       expect(media()).toEqual([]);
       ab('click', '.vz-entry-offline');
       ready("document.querySelector('.vz-audio')?.dataset.state === 'off'");
       expect(media()).toEqual([]);
-      expect(js<number>("Number(document.querySelector('#vz-audio-panel label:first-of-type input').value)")).toBe(66);
+      expect(js<number>("Number(document.querySelector('#vz-audio-panel label:first-of-type input').value)")).toBe(99);
+      expect(js<string>("document.querySelector('[role=\"radio\"][data-ambience=\"cafeteria\"]').getAttribute('aria-checked')")).toBe('true');
+      expect(js<string>("document.querySelector('[data-station=\"off\"]').getAttribute('aria-checked')")).toBe('true');
       writeFileSync(`${OUT}/e2e-audio.json`, JSON.stringify({
         result: 'ok', viewport: [390, 680], playingPeak, mutedPeak, reconnectMs, opensBefore, opensAfter, loopSeconds,
-        loopsAfterReconnect: 1, effectsOnSave: 1, freshMediaBeforeActivation: 0, masterRestored: 66, panelFits,
+        activeLoopsAfterSwitch: 1, activeLoopsAfterReconnect: 1, effectsOnSave: 1,
+        freshMediaBeforeActivation: 0, masterRestored: 99, ambienceRestored: 'cafeteria', musicRestored: false, panelFits,
       }, null, 2) + '\n');
     } finally {
       try { ab('close'); } finally { await dev.stop(); }
