@@ -19,6 +19,10 @@ A Vizin é um mundo virtual social em pixel art isométrica: um espaço urbano e
 
 A alpha é experimental e destinada a maiores de 18 anos. O nickname não é reservado: ele é exclusivo na sala enquanto você está conectado e durante a janela de reconexão. Seu nickname e sua aparência são lembrados neste navegador; ao limpar seus dados ou trocar de dispositivo, não há recuperação de identidade. Leia os [termos](public/alpha/termos.html), a [privacidade](public/alpha/privacidade.html) e as [regras](public/alpha/regras.html).
 
+## Áudio da Resenha
+
+No build que inclui a SX.1.1, abra **Áudio** e escolha **Ativar** para ouvir a ambiência. O mixer lembra volumes e mudo neste navegador. Os créditos e as permissões estão no [manifesto de áudio](public/audio/ASSETS.json).
+
 ## Tecnologia
 
 Cliente em TypeScript, Vite e PixiJS; servidor em Cloudflare Workers, Durable Objects e D1. A lógica do mundo e do avatar é independente do renderizador. Consulte a [arquitetura](docs/architecture.md), as [decisões técnicas](docs/adr/README.md) e o [roadmap](docs/roadmap.md).
@@ -36,11 +40,12 @@ Abra `http://localhost:5173` para explorar offline. Para executar visitantes e m
 
 ## Licenciamento
 
-A Vizin tem três partes com regras diferentes. Na dúvida sobre um arquivo, vale a primeira linha da tabela que o descreve.
+A Vizin tem regras distintas para arte, áudio, marca e código. Na dúvida sobre um arquivo, vale a primeira linha da tabela que o descreve.
 
 | Parte | Licença | O que inclui |
 |---|---|---|
 | **Arte e recursos gráficos** | **Todos os direitos reservados** (`LicenseRef-Vizin-AllRightsReserved`) | `assets/` inteiro (imagens, paletas, catálogos de arte e salas); os desenhos e paletas que geram a arte em código: `tools/art/urban/`, `tools/art/env/`, `tools/art/ramps.ts`, `tools/samples/` e `src/render/art/`; imagens em `docs/` (capturas, pranchas e evidências visuais) |
+| **Áudio da Resenha** | **CC0-1.0** para os arquivos declarados | [Manifesto por arquivo](public/audio/ASSETS.json) em `public/audio/`, com origem, créditos e permissões |
 | **Marca e identidade visual** | **Uso reservado** | O nome "Vizin", o slogan "Colaí na resenha. O mundo do seu jeito.", logotipos e a identidade visual descrita no [Art Bible](docs/art-bible.md) |
 | **Código-fonte** | **[GNU AGPL-3.0-only](LICENSE)** | Todo o resto: `src/` (exceto `src/render/art/`), `server/`, `tests/`, `itests/`, `bench/`, `tools/` (exceto as pastas de arte acima), configurações e o texto da documentação |
 

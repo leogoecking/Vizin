@@ -1,0 +1,37 @@
+{
+  "schema": "vizin.audio-assets/1",
+  "assets": [
+    {
+      "id": "chuva-na-resenha",
+      "file": "chuva-na-resenha.mp3",
+      "channel": "ambience",
+      "title": "Raining In the City Ambience",
+      "author": "RyanKingArt",
+      "source": "https://freesound.org/people/RyanKingArt/sounds/607228/",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "verifiedAt": "2027-01-01",
+      "attribution": "Raining In the City Ambience — RyanKingArt, Freesound (CC0 1.0). Crédito voluntário.",
+      "permissions": "Distribuição no repositório e no jogo web, modificação, loop, reprodução e uso comercial permitidos pelo CC0, na extensão dos direitos do autor.",
+      "edits": "A partir do preview MP3 de alta qualidade. Trecho de 24 a 46 s, mono a 24 kHz, filtro 100 Hz–5,8 kHz, crossfade circular de 1,5 s, fades de 4 ms na emenda, ganho de +4 dB e MP3 a 48 kHz e 48 kb/s.",
+      "bytes": 123501,
+      "sha256": "3a48ce34ea6cd53c68f52ba5b587ecc9ca30d7e12654a492945433c327abb0a7"
+    },
+    {
+      "id": "clique-suave",
+      "file": "clique-suave.wav",
+      "channel": "effects",
+      "title": "Normal click",
+      "author": "Breviceps",
+      "source": "https://freesound.org/people/Breviceps/sounds/448086/",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "verifiedAt": "2027-01-01",
+      "attribution": "Normal click — Breviceps, Freesound (CC0 1.0). Crédito voluntário.",
+      "permissions": "Distribuição no repositório e no jogo web, modificação, reprodução e uso comercial permitidos pelo CC0, na extensão dos direitos do autor.",
+      "edits": "A partir do preview MP3 de alta qualidade. Mono a 24 kHz, redução de 10 dB e fades de entrada/saída, exportado em WAV.",
+      "bytes": 2392,
+      "sha256": "02b4e5547838d89ef6aed166cdef4532b063748ef4dc310f5defb0d11bfbe200"
+    }
+  ]
+}

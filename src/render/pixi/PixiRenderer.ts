@@ -43,6 +43,7 @@ interface Light {
   sprite: Sprite;
   base: number; // alpha base
   flicker: number;
+  loungePulse: boolean;
   rx: number; // raio da textura de luz (px de mundo)
   ry: number;
   /** Troca de cor em ciclo (telas). */
@@ -492,6 +493,7 @@ export class PixiRenderer implements WorldRenderer {
   private userZoomed = false;
   private cam = { x: 0, y: 0, init: false };
   private time = 0;
+  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   private lastOrder = '';
 
   private constructor(private readonly app: Application, private readonly playerId: string) {}
@@ -626,7 +628,7 @@ export class PixiRenderer implements WorldRenderer {
     const mid = tex(lightTexture(90, 45));
     const small = tex(lightTexture(46, 23));
     const radius = new Map<Texture, [number, number]>([[big, [170, 85]], [mid, [90, 45]], [small, [46, 23]]]);
-    const addLight = (t: Texture, x: number, y: number, tint: number, alpha: number, flicker = 0, cycle?: Light['cycle']) => {
+    const addLight = (t: Texture, x: number, y: number, tint: number, alpha: number, flicker = 0, cycle?: Light['cycle'], loungePulse = false) => {
       const s = new Sprite(t);
       s.anchor.set(0.5);
       s.position.set(Math.round(x), Math.round(y));
@@ -635,13 +637,15 @@ export class PixiRenderer implements WorldRenderer {
       s.blendMode = 'add';
       lightsLayer.addChild(s);
       const [rx, ry] = radius.get(t)!;
-      this.lights.push({ sprite: s, base: alpha, flicker, rx, ry, cycle });
+      this.lights.push({ sprite: s, base: alpha, flicker, loungePulse, rx, ry, cycle });
       return s;
     };
     const byRadius = { small, mid, big };
     for (const l of roomLights) {
       const c = gridToScreen(l.x, l.y);
-      addLight(byRadius[l.radius], c.x, c.y - l.z, l.color, l.intensity, l.flicker, l.cycle);
+      // Anima só a sanca existente, no passe de luz local. O catálogo continua igual.
+      const loungePulse = room?.scene.def.id === 'a-resenha' && l.id === 'sanca-lounge';
+      addLight(byRadius[l.radius], c.x, c.y - l.z, l.color, l.intensity, l.flicker, l.cycle, loungePulse);
     }
     for (const o of room ? [] : map.objects) {
       const c = gridToScreen(o.x + o.w / 2, o.y + o.h / 2);
@@ -862,7 +866,9 @@ export class PixiRenderer implements WorldRenderer {
     this.lightSprite.visible = lit;
     if (lit) {
       for (const l of this.lights) {
-        l.sprite.alpha = l.base * (1 + l.flicker * (Math.sin(this.time * 13) * 0.5 + Math.sin(this.time * 31) * 0.5));
+        const flicker = l.flicker * (Math.sin(this.time * 13) * 0.5 + Math.sin(this.time * 31) * 0.5);
+        const pulse = l.loungePulse && !this.reducedMotion.matches ? 0.12 * Math.sin(this.time * Math.PI / 6) : 0;
+        l.sprite.alpha = l.base * (1 + flicker + pulse);
       }
       if (this.tvLight) this.tvLight.tint = [PAL.ciano, 0x8fb8e8, PAL.coral][Math.floor(this.time / 0.9) % 3];
       for (const l of this.lights) if (l.cycle) l.sprite.tint = l.cycle.colors[Math.floor(this.time / l.cycle.period) % l.cycle.colors.length];

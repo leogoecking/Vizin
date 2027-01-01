@@ -127,9 +127,9 @@ Os itens estão ordenados por fase do [roadmap](roadmap.md) e, dentro de cada fa
 
 | Id | Item | Prio. | Ref. |
 |---|---|---|---|
-| B-090 | Trilha ambiente original + manifesto de licença de áudio | P0 | RF-70 |
-| B-091 | Volume e mudo persistentes; política de *autoplay* | P0 | RF-70 |
-| B-092 | Efeitos sonoros discretos | P1 | RF-71 |
+| B-090 | Trilha ambiente original + manifesto de licença de áudio — manifesto e ambiência na [SX.1.1](p1.7-audio.md); trilha musical pendente | P0 | RF-70 |
+| B-091 | Volume e mudo persistentes; política de *autoplay* — [SX.1.1](p1.7-audio.md) | P0 | RF-70 |
+| B-092 | Efeitos sonoros discretos — confirmação de visual salvo na [SX.1.1](p1.7-audio.md) | P1 | RF-71 |
 | B-093 | Trilhas por zona | P2 | — |
 
 ## P1.8 — Hardening e testes de carga
